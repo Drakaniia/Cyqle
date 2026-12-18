@@ -373,10 +373,32 @@ async fn predictions_match_the_golden_fixtures() {
                     .unwrap();
             }
         }
+        for b in &f.input.bbt {
+            let put = api_types::BbtLogPut {
+                celsius: b.celsius,
+                time: None,
+                disturbed: b.disturbed,
+            };
+            api::bbt::put(&mut c, &keys, u, b.date, 0, None, &put)
+                .await
+                .unwrap();
+        }
+        for &lh_date in &f.input.lh_positive {
+            let put = api_types::TestLogPut {
+                kind: api_types::TestType::Lh,
+                result: api_types::TestResult::Positive,
+            };
+            api::fertility_tests::put(&mut c, &keys, u, lh_date, 0, None, &put)
+                .await
+                .unwrap();
+        }
         let tx = api::db::as_user(&mut c, u).await.unwrap();
-        let input = predictions::input(&tx, u).await.unwrap();
+        let (dek, _) = api::write::read_context(&tx, &keys, u).await.unwrap();
+        let input = predictions::input(&tx, &dek, u).await.unwrap();
         tx.commit().await.unwrap();
         assert_eq!(input.periods, f.input.periods, "{}", path.display());
+        assert_eq!(input.bbt, f.input.bbt, "{}", path.display());
+        assert_eq!(input.lh_positive, f.input.lh_positive, "{}", path.display());
         // Life stages reach the API in Epic 5.1; until then only stage-free fixtures predict alike.
         if f.input.stages.is_empty() {
             assert_eq!(predict(&input, f.today), f.expected, "{}", path.display());
@@ -384,4 +406,115 @@ async fn predictions_match_the_golden_fixtures() {
         }
     }
     assert!(checked >= 4);
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn bbt_tests_luteal_and_snapshot_round_trip() {
+    let (mut c, keys) = (connect().await, keys());
+    let u = user(&c, &keys).await;
+    let day = d("2026-06-10");
+
+    // BBT put, range, encrypted at rest, update, and snapshot.
+    let bbt_put = api_types::BbtLogPut {
+        celsius: 36.72,
+        time: Some("06:40".into()),
+        disturbed: false,
+    };
+    let r = api::bbt::put(&mut c, &keys, u, day, 0, None, &bbt_put)
+        .await
+        .unwrap();
+    assert_eq!((r.status, r.etag), (201, Some(1)));
+    let list = api::bbt::range(&mut c, &keys, u, d("2026-06-01"), d("2026-06-30"))
+        .await
+        .unwrap();
+    assert_eq!(list.len(), 1);
+    assert!((list[0].celsius - 36.72).abs() < 1e-9);
+    assert_eq!(list[0].time.as_deref(), Some("06:40"));
+
+    // LH and pregnancy tests on the same day do not collide.
+    let lh_put = api_types::TestLogPut {
+        kind: api_types::TestType::Lh,
+        result: api_types::TestResult::Peak,
+    };
+    let preg_put = api_types::TestLogPut {
+        kind: api_types::TestType::Pregnancy,
+        result: api_types::TestResult::Negative,
+    };
+    assert_eq!(
+        api::fertility_tests::put(&mut c, &keys, u, day, 0, None, &lh_put)
+            .await
+            .unwrap()
+            .status,
+        201
+    );
+    assert_eq!(
+        api::fertility_tests::put(&mut c, &keys, u, day, 0, None, &preg_put)
+            .await
+            .unwrap()
+            .status,
+        201
+    );
+    let tests = api::fertility_tests::range(&mut c, &keys, u, day, day)
+        .await
+        .unwrap();
+    assert_eq!(tests.len(), 2);
+
+    // Luteal override on /me: set to 12, then clear to null.
+    let (_, v) = api::me::get(&mut c, u).await.unwrap();
+    let (me, v) = api::me::patch(
+        &mut c,
+        u,
+        v,
+        &api_types::MePatch {
+            luteal_length: Some(Some(12)),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(me.luteal_length, Some(12));
+    let (me, _) = api::me::patch(
+        &mut c,
+        u,
+        v,
+        &api_types::MePatch {
+            luteal_length: Some(None),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(me.luteal_length, None);
+
+    // Full snapshot includes BBT and tests; delta snapshot includes tombstones after delete.
+    let snap = api::snapshot::get(&mut c, &keys, u, 0).await.unwrap();
+    assert_eq!(snap.bbt.len(), 1);
+    assert_eq!(snap.tests.len(), 2);
+
+    assert_eq!(
+        api::bbt::delete(&mut c, &keys, u, day, 1, None)
+            .await
+            .unwrap()
+            .status,
+        204
+    );
+    assert_eq!(
+        api::fertility_tests::delete(&mut c, &keys, u, day, api_types::TestType::Lh, 1, None)
+            .await
+            .unwrap()
+            .status,
+        204
+    );
+    let delta = api::snapshot::get(&mut c, &keys, u, snap.rev)
+        .await
+        .unwrap();
+    assert_eq!(delta.deleted_bbt, vec![day]);
+    assert_eq!(
+        delta.deleted_tests,
+        vec![api_types::DeletedTest {
+            date: day,
+            kind: api_types::TestType::Lh,
+        }]
+    );
 }

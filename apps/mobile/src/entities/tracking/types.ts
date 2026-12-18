@@ -92,12 +92,90 @@ export type Prediction =
 	| { Pregnant: { due_date: string; gestational_age_days: number } }
 	| { Cycle: Forecast };
 
+export type Temperature = 'c' | 'f';
+
+export type TestType = 'lh' | 'pregnancy';
+
+export type TestResult = 'negative' | 'positive' | 'peak' | 'faint' | 'invalid';
+
+export interface BbtLog {
+	date: string;
+	celsius: number;
+	time?: string | null;
+	disturbed: boolean;
+	version: number;
+}
+
+export interface BbtLogPut {
+	celsius: number;
+	time?: string | null;
+	disturbed: boolean;
+}
+
+export interface TestLog {
+	date: string;
+	type: TestType;
+	result: TestResult;
+	version: number;
+}
+
+export interface BbtShift {
+	ovulation: string;
+	cover_line: number;
+}
+
+export interface LengthStats {
+	count: number;
+	mean: number;
+	sd: number;
+	min: number;
+	max: number;
+}
+
+export interface CycleRecord {
+	start: string;
+	length: number;
+	excluded: boolean;
+	outlier: boolean;
+}
+
+export interface Insights {
+	cycle_length: LengthStats | null;
+	period_length: LengthStats | null;
+	regularity: number | null;
+	history: CycleRecord[];
+}
+
+export interface SymptomPhaseCount {
+	key: string;
+	menstrual: number;
+	follicular: number;
+	ovulatory: number;
+	luteal: number;
+	total: number;
+}
+
+export interface Me {
+	id: string;
+	locale: string;
+	timezone: string;
+	units: { temperature: Temperature };
+	typical_cycle_length?: number | null;
+	luteal_length?: number | null;
+}
+
 export interface Tracking {
 	today: string;
 	cycles: Cycle[];
 	logs: DayLog[];
+	bbt: BbtLog[];
+	tests: TestLog[];
+	bbt_shift: BbtShift | null;
 	prediction: Prediction;
 	phase: Phase | null;
+	insights: Insights;
+	symptom_by_phase: SymptomPhaseCount[];
 	catalog: SymptomCatalog | null;
+	me: Me | null;
 	synced: boolean;
 }

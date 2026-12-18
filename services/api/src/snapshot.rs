@@ -11,14 +11,21 @@ use crate::crypto::ServerKeys;
 use crate::db::as_user;
 use crate::error::{ApiError, ApiResult};
 use crate::write::sync_context;
-use crate::{cycles, logs};
-use api_types::Snapshot;
+use crate::{bbt, cycles, fertility_tests, logs};
+use api_types::{DeletedTest, Snapshot, TestType};
 use tokio_postgres::Client;
 use tokio_postgres::types::Type;
 use uuid::Uuid;
 
-/// Rows per page, cycles and logs together. Sized from the spike's decrypt cost per field.
+/// Rows per page, across all synced tables. Sized from the spike's decrypt cost per field.
 pub const PAGE: usize = 100;
+
+enum ChangeKind {
+    Cycle,
+    Log,
+    Bbt,
+    Test,
+}
 
 pub async fn get(
     client: &mut Client,
@@ -61,13 +68,33 @@ pub async fn get(
             &params,
         )
         .await?;
+    let bbt_rows = tx
+        .query_typed(
+            "select date, temp_enc, time_enc, disturbed_enc, version, rev, deleted_at is not null \
+             from bbt_logs \
+             where user_id = $1 and rev > $2 and not ($3 and deleted_at is not null) \
+             order by rev limit $4",
+            &params,
+        )
+        .await?;
+    let test_rows = tx
+        .query_typed(
+            "select date, test_type, result_enc, version, rev, deleted_at is not null \
+             from test_logs \
+             where user_id = $1 and rev > $2 and not ($3 and deleted_at is not null) \
+             order by rev limit $4",
+            &params,
+        )
+        .await?;
     tx.commit().await?;
 
-    // Merge both rev-ordered lists and keep the oldest PAGE changes.
-    let mut changes: Vec<(i64, bool, &tokio_postgres::Row)> = cycle_rows
+    // Merge all rev-ordered streams and keep the oldest PAGE changes.
+    let mut changes: Vec<(i64, ChangeKind, &tokio_postgres::Row)> = cycle_rows
         .iter()
-        .map(|r| (r.get(7), true, r))
-        .chain(log_rows.iter().map(|r| (r.get(4), false, r)))
+        .map(|r| (r.get(7), ChangeKind::Cycle, r))
+        .chain(log_rows.iter().map(|r| (r.get(4), ChangeKind::Log, r)))
+        .chain(bbt_rows.iter().map(|r| (r.get(5), ChangeKind::Bbt, r)))
+        .chain(test_rows.iter().map(|r| (r.get(4), ChangeKind::Test, r)))
         .collect();
     changes.sort_unstable_by_key(|c| c.0);
     let more = changes.len() > PAGE;
@@ -78,12 +105,43 @@ pub async fn get(
         more,
         ..Snapshot::default()
     };
-    for (_, is_cycle, row) in changes {
-        match (is_cycle, row.get::<_, bool>(if is_cycle { 8 } else { 5 })) {
-            (true, true) => snap.deleted_cycles.push(row.get::<_, Uuid>(0).to_string()),
-            (true, false) => snap.cycles.push(cycles::cycle(row)?),
-            (false, true) => snap.deleted_logs.push(row.get(0)),
-            (false, false) => snap.logs.push(logs::day_log(row, &dek, user)?),
+    for (_, kind, row) in changes {
+        match kind {
+            ChangeKind::Cycle => {
+                if row.get::<_, bool>(8) {
+                    snap.deleted_cycles.push(row.get::<_, Uuid>(0).to_string());
+                } else {
+                    snap.cycles.push(cycles::cycle(row)?);
+                }
+            }
+            ChangeKind::Log => {
+                if row.get::<_, bool>(5) {
+                    snap.deleted_logs.push(row.get(0));
+                } else {
+                    snap.logs.push(logs::day_log(row, &dek, user)?);
+                }
+            }
+            ChangeKind::Bbt => {
+                if row.get::<_, bool>(6) {
+                    snap.deleted_bbt.push(row.get(0));
+                } else {
+                    snap.bbt.push(bbt::bbt_log(row, &dek, user)?);
+                }
+            }
+            ChangeKind::Test => {
+                if row.get::<_, bool>(5) {
+                    let kind_str: String = row.get(1);
+                    let kind = TestType::parse(&kind_str).ok_or_else(|| {
+                        ApiError::Internal(format!("test_logs.test_type: {kind_str}"))
+                    })?;
+                    snap.deleted_tests.push(DeletedTest {
+                        date: row.get(0),
+                        kind,
+                    });
+                } else {
+                    snap.tests.push(fertility_tests::test_log(row, &dek, user)?);
+                }
+            }
         }
     }
     Ok(snap)

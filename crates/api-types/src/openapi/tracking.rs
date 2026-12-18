@@ -9,20 +9,23 @@
 use utoipa::OpenApi;
 
 use crate::{
-    Confidence, Cycle, CycleCreate, CyclePatch, DayData, DayLog, DayLogConflict, DayLogPut,
-    ExcludeReason, Flow, Forecast, Mucus, OvulationSource, Page, Prediction, Problem, Projection,
-    Sex, Snapshot, Symptom, SymptomCatalog, SymptomCategory,
+    BbtLog, BbtLogPut, Confidence, Cycle, CycleCreate, CyclePatch, DayData, DayLog, DayLogConflict,
+    DayLogPut, DeletedTest, ExcludeReason, Flow, Forecast, Mucus, OvulationSource, Page,
+    Prediction, Problem, Projection, Sex, Snapshot, Symptom, SymptomCatalog, SymptomCategory,
+    TestLog, TestLogPut, TestResult, TestType,
 };
 
 #[derive(OpenApi)]
 #[openapi(
     paths(
         list_cycles, create_cycle, patch_cycle, delete_cycle, list_logs, put_log, delete_log,
+        list_bbt, put_bbt, delete_bbt, list_tests, put_test, delete_test,
         symptom_catalog, predictions, snapshot
     ),
     components(schemas(
         Cycle, CycleCreate, CyclePatch, ExcludeReason, Page<Cycle>, Flow, Mucus, Sex, DayData,
-        DayLogPut, DayLog, DayLogConflict, SymptomCategory, Symptom, SymptomCatalog, Prediction,
+        DayLogPut, DayLog, DayLogConflict, BbtLog, BbtLogPut, TestType, TestResult, TestLog,
+        TestLogPut, DeletedTest, SymptomCategory, Symptom, SymptomCatalog, Prediction,
         Forecast, Projection, Confidence, OvulationSource, Snapshot,
     ))
 )]
@@ -132,6 +135,97 @@ fn put_log() {}
     )
 )]
 fn delete_log() {}
+
+#[utoipa::path(
+    get, path = "/v1/bbt", tag = "fertility", security(("bearerAuth" = [])),
+    params(
+        ("from" = String, Query, description = "First date, YYYY-MM-DD"),
+        ("to" = String, Query, description = "Last date, inclusive; at most 400 days after `from`")
+    ),
+    responses(
+        (status = 200, description = "BBT logs in °C, oldest first", body = Vec<BbtLog>),
+        (status = 400, description = "Invalid date range", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn list_bbt() {}
+
+#[utoipa::path(
+    put, path = "/v1/bbt/{date}", tag = "fertility", security(("bearerAuth" = [])),
+    params(
+        ("date" = String, Path, description = "YYYY-MM-DD"),
+        ("If-Match" = String, Header, description = "Version the client last saw; \"0\" when absent"),
+        ("Idempotency-Key" = Option<String>, Header)
+    ),
+    request_body = BbtLogPut,
+    responses(
+        (status = 200, description = "Replaced", body = BbtLog, headers(("ETag" = String))),
+        (status = 201, description = "Created", body = BbtLog, headers(("ETag" = String))),
+        (status = 412, description = "Version changed", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Invalid temperature, time, or future date", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn put_bbt() {}
+
+#[utoipa::path(
+    delete, path = "/v1/bbt/{date}", tag = "fertility", security(("bearerAuth" = [])),
+    params(
+        ("date" = String, Path),
+        ("If-Match" = String, Header),
+        ("Idempotency-Key" = Option<String>, Header)
+    ),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 404, description = "No BBT log that day", body = Problem, content_type = "application/problem+json"),
+        (status = 412, description = "Version changed", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn delete_bbt() {}
+
+#[utoipa::path(
+    get, path = "/v1/tests", tag = "fertility", security(("bearerAuth" = [])),
+    params(
+        ("from" = String, Query, description = "First date, YYYY-MM-DD"),
+        ("to" = String, Query, description = "Last date, inclusive; at most 400 days after `from`")
+    ),
+    responses(
+        (status = 200, description = "LH and pregnancy test logs, oldest first", body = Vec<TestLog>),
+        (status = 400, description = "Invalid date range", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn list_tests() {}
+
+#[utoipa::path(
+    put, path = "/v1/tests/{date}", tag = "fertility", security(("bearerAuth" = [])),
+    params(
+        ("date" = String, Path, description = "YYYY-MM-DD"),
+        ("If-Match" = String, Header, description = "Version the client last saw; \"0\" when absent"),
+        ("Idempotency-Key" = Option<String>, Header)
+    ),
+    request_body = TestLogPut,
+    responses(
+        (status = 200, description = "Replaced", body = TestLog, headers(("ETag" = String))),
+        (status = 201, description = "Created", body = TestLog, headers(("ETag" = String))),
+        (status = 412, description = "Version changed", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Invalid test result or future date", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn put_test() {}
+
+#[utoipa::path(
+    delete, path = "/v1/tests/{date}/{type}", tag = "fertility", security(("bearerAuth" = [])),
+    params(
+        ("date" = String, Path),
+        ("type" = TestType, Path),
+        ("If-Match" = String, Header),
+        ("Idempotency-Key" = Option<String>, Header)
+    ),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 404, description = "No test log for that day and type", body = Problem, content_type = "application/problem+json"),
+        (status = 412, description = "Version changed", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn delete_test() {}
 
 #[utoipa::path(
     get, path = "/v1/catalog/symptoms", tag = "catalog",

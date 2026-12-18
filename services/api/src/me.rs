@@ -7,17 +7,19 @@ use tokio_postgres::Client;
 use tokio_postgres::types::Type;
 use uuid::Uuid;
 
-/// Bounds of `users.typical_cycle_length`, as in the migration's check.
+/// Bounds of `users.typical_cycle_length` and `users.luteal_length`, as in the migrations.
 const MIN_CYCLE: i32 = 18;
 const MAX_CYCLE: i32 = 60;
+const MIN_LUTEAL: i32 = 10;
+const MAX_LUTEAL: i32 = 16;
 
 /// The user's settings and their version.
 pub async fn get(client: &mut Client, user: Uuid) -> ApiResult<(Me, i32)> {
     let tx = as_user(client, user).await?;
     let rows = tx
         .query_typed(
-            "select locale, timezone, units::text, version, typical_cycle_length from users \
-             where id = $1 and deleted_at is null",
+            "select locale, timezone, units::text, version, typical_cycle_length, luteal_length \
+             from users where id = $1 and deleted_at is null",
             &[(&user, Type::UUID)],
         )
         .await?;
@@ -34,6 +36,7 @@ pub async fn get(client: &mut Client, user: Uuid) -> ApiResult<(Me, i32)> {
             timezone: row.get(1),
             units,
             typical_cycle_length: row.get(4),
+            luteal_length: row.get(5),
         },
         row.get(3),
     ))
@@ -61,6 +64,15 @@ pub async fn patch(
     {
         return Err(ApiError::client(400, "Invalid Cycle Length"));
     }
+    if patch
+        .luteal_length
+        .flatten()
+        .is_some_and(|l| !(MIN_LUTEAL..=MAX_LUTEAL).contains(&l))
+    {
+        return Err(ApiError::client(400, "Invalid Luteal Length"));
+    }
+    let set_luteal = patch.luteal_length.is_some();
+    let luteal_val = patch.luteal_length.flatten();
     let units = patch
         .units
         .map(|u| serde_json::to_string(&u))
@@ -83,7 +95,9 @@ pub async fn patch(
         .execute_typed(
             "update users set locale = coalesce($3, locale), timezone = coalesce($4, timezone), \
                units = coalesce($5::text::jsonb, units), \
-               typical_cycle_length = coalesce($6, typical_cycle_length), version = version + 1 \
+               typical_cycle_length = coalesce($6, typical_cycle_length), \
+               luteal_length = case when $7 then $8 else luteal_length end, \
+               version = version + 1 \
              where id = $1 and version = $2 and deleted_at is null",
             &[
                 (&user, Type::UUID),
@@ -92,6 +106,8 @@ pub async fn patch(
                 (&patch.timezone, Type::TEXT),
                 (&units, Type::TEXT),
                 (&patch.typical_cycle_length, Type::INT4),
+                (&set_luteal, Type::BOOL),
+                (&luteal_val, Type::INT4),
             ],
         )
         .await?;

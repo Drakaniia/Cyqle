@@ -273,7 +273,7 @@ pub struct SymptomCatalog {
 }
 
 /// Serde for `Option<Option<T>>`: absent is `None`, `null` is `Some(None)`.
-mod double_option {
+pub(crate) mod double_option {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
     pub fn serialize<T: Serialize, S: Serializer>(
@@ -296,7 +296,7 @@ mod double_option {
 /// `GET /v1/snapshot?since=`: what changed after `since`, oldest first (spec §9). `since=0` is a
 /// full read and carries no tombstones. Pages are capped, so call again with `since = rev` while
 /// `more` is true.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Snapshot {
     pub cycles: Vec<Cycle>,
@@ -305,6 +305,14 @@ pub struct Snapshot {
     pub logs: Vec<DayLog>,
     /// Dates whose log was deleted.
     pub deleted_logs: Vec<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bbt: Vec<crate::BbtLog>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted_bbt: Vec<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tests: Vec<crate::TestLog>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted_tests: Vec<crate::DeletedTest>,
     /// The cursor to send as `since` next time.
     pub rev: i64,
     pub more: bool,

@@ -260,6 +260,239 @@
         }
       }
     },
+    "/v1/bbt": {
+      "get": {
+        "tags": [
+          "fertility"
+        ],
+        "operationId": "list_bbt",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First date, YYYY-MM-DD",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last date, inclusive; at most 400 days after `from`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "BBT logs in °C, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BbtLog"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid date range",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/bbt/{date}": {
+      "put": {
+        "tags": [
+          "fertility"
+        ],
+        "operationId": "put_bbt",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "description": "YYYY-MM-DD",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Version the client last saw; \"0\" when absent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BbtLogPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Replaced",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BbtLog"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BbtLog"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Version changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid temperature, time, or future date",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "fertility"
+        ],
+        "operationId": "delete_bbt",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "No BBT log that day",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Version changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/v1/catalog/symptoms": {
       "get": {
         "tags": [
@@ -1188,10 +1421,311 @@
           }
         ]
       }
+    },
+    "/v1/tests": {
+      "get": {
+        "tags": [
+          "fertility"
+        ],
+        "operationId": "list_tests",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First date, YYYY-MM-DD",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last date, inclusive; at most 400 days after `from`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "LH and pregnancy test logs, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TestLog"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid date range",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/tests/{date}": {
+      "put": {
+        "tags": [
+          "fertility"
+        ],
+        "operationId": "put_test",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "description": "YYYY-MM-DD",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Version the client last saw; \"0\" when absent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestLogPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Replaced",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestLog"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestLog"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Version changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid test result or future date",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/tests/{date}/{type}": {
+      "delete": {
+        "tags": [
+          "fertility"
+        ],
+        "operationId": "delete_test",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TestType"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "404": {
+            "description": "No test log for that day and type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Version changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
     "schemas": {
+      "BbtLog": {
+        "type": "object",
+        "description": "A logged basal body temperature. `version` is the ETag.",
+        "required": [
+          "date",
+          "celsius",
+          "disturbed",
+          "version"
+        ],
+        "properties": {
+          "celsius": {
+            "type": "number",
+            "format": "double"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "disturbed": {
+            "type": "boolean"
+          },
+          "time": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BbtLogPut": {
+        "type": "object",
+        "description": "`PUT /v1/bbt/{date}`: basal body temperature for a day. Always in °C on the wire.",
+        "required": [
+          "celsius"
+        ],
+        "properties": {
+          "celsius": {
+            "type": "number",
+            "format": "double",
+            "description": "Temperature in degrees Celsius (34.0 to 42.0)."
+          },
+          "disturbed": {
+            "type": "boolean",
+            "description": "Bad sleep, illness, alcohol, etc. Skipped by 3-over-6 shift detection."
+          },
+          "time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional local reading time, `HH:MM` (24-hour)."
+          }
+        }
+      },
       "Confidence": {
         "type": "string",
         "enum": [
@@ -1449,6 +1983,23 @@
         ],
         "description": "`PUT /v1/logs/{date}`: the whole log for that day."
       },
+      "DeletedTest": {
+        "type": "object",
+        "description": "Tombstone for a deleted test log in `Snapshot`.",
+        "required": [
+          "date",
+          "type"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TestType"
+          }
+        }
+      },
       "ExcludeReason": {
         "type": "string",
         "description": "Why a cycle is excluded from predictions and statistics (spec §3.7).",
@@ -1583,6 +2134,14 @@
           "locale": {
             "type": "string"
           },
+          "luteal_length": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Manual luteal phase length in days (10 to 16). Overrides the learned value (spec §6.5)."
+          },
           "timezone": {
             "type": "string",
             "description": "IANA zone name, e.g. `Asia/Manila`."
@@ -1602,13 +2161,20 @@
       },
       "MePatch": {
         "type": "object",
-        "description": "`PATCH /v1/me`. Absent fields stay as they are.",
+        "description": "`PATCH /v1/me`. Absent fields stay as they are. `luteal_length: null` clears the override.",
         "properties": {
           "locale": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "luteal_length": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           },
           "timezone": {
             "type": [
@@ -1976,10 +2542,23 @@
           "more"
         ],
         "properties": {
+          "bbt": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BbtLog"
+            }
+          },
           "cycles": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Cycle"
+            }
+          },
+          "deleted_bbt": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
             }
           },
           "deleted_cycles": {
@@ -1997,6 +2576,12 @@
             },
             "description": "Dates whose log was deleted."
           },
+          "deleted_tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeletedTest"
+            }
+          },
           "logs": {
             "type": "array",
             "items": {
@@ -2010,6 +2595,12 @@
             "type": "integer",
             "format": "int64",
             "description": "The cursor to send as `since` next time."
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestLog"
+            }
           }
         }
       },
@@ -2078,6 +2669,67 @@
         "enum": [
           "c",
           "f"
+        ]
+      },
+      "TestLog": {
+        "type": "object",
+        "description": "A logged LH or pregnancy test. `version` is the ETag.",
+        "required": [
+          "date",
+          "type",
+          "result",
+          "version"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "result": {
+            "$ref": "#/components/schemas/TestResult"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TestType"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TestLogPut": {
+        "type": "object",
+        "description": "`PUT /v1/tests/{date}`: log an LH or pregnancy test for a day.",
+        "required": [
+          "type",
+          "result"
+        ],
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/TestResult"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TestType"
+          }
+        }
+      },
+      "TestResult": {
+        "type": "string",
+        "description": "Result of an LH or pregnancy test (spec §3.4).\n\nLH allows `negative`, `positive`, `peak`. Pregnancy allows `negative`, `positive`, `faint`, `invalid`.",
+        "enum": [
+          "negative",
+          "positive",
+          "peak",
+          "faint",
+          "invalid"
+        ]
+      },
+      "TestType": {
+        "type": "string",
+        "description": "Kind of home test strip (spec §3.4).",
+        "enum": [
+          "lh",
+          "pregnancy"
         ]
       },
       "TokenPair": {

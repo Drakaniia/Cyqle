@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { t } from '#shared/i18n/index.ts';
 
-	export type Tab = 'home' | 'calendar' | 'log';
+	export type Tab = 'home' | 'calendar' | 'insights' | 'log';
 
 	let {
 		active,
@@ -11,9 +11,10 @@
 		onSelect: (tab: Tab) => void;
 	} = $props();
 
-	const tabs: { id: Tab; labelKey: 'nav.home' | 'nav.calendar' | 'nav.log' }[] = [
+	const tabs: { id: Tab; labelKey: 'nav.home' | 'nav.calendar' | 'nav.insights' | 'nav.log' }[] = [
 		{ id: 'home', labelKey: 'nav.home' },
 		{ id: 'calendar', labelKey: 'nav.calendar' },
+		{ id: 'insights', labelKey: 'nav.insights' },
 		{ id: 'log', labelKey: 'nav.log' }
 	];
 </script>
@@ -43,6 +44,13 @@
 							stroke-width="2"
 						/>
 						<path d="M3.5 9.5h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+					{:else if tab.id === 'insights'}
+						<path
+							d="M4 18V12M10 18V7M16 18V10M21 18V5"
+							stroke="currentColor"
+							stroke-width="2"
+							stroke-linecap="round"
+						/>
 					{:else}
 						<path
 							d="M12 5v14M5 12h14"
@@ -73,7 +81,7 @@
 		max-width: 480px;
 		margin: 0 auto;
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(4, 1fr);
 		gap: 4px;
 		padding: 6px 12px;
 	}

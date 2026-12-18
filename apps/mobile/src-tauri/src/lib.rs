@@ -36,6 +36,10 @@ pub fn run() {
                     commands::tracking::end_period,
                     commands::tracking::delete_period,
                     commands::tracking::save_day_log,
+                    commands::tracking::save_bbt,
+                    commands::tracking::save_test,
+                    commands::tracking::update_cycle_exclusion,
+                    commands::tracking::save_fertility_settings,
                 ])
                 .run(tauri::generate_context!())
                 .map_err(|e| e.to_string())

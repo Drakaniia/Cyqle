@@ -15,6 +15,10 @@ const COMMANDS: &[&str] = &[
     "end_period",
     "delete_period",
     "save_day_log",
+    "save_bbt",
+    "save_test",
+    "update_cycle_exclusion",
+    "save_fertility_settings",
 ];
 
 fn main() {

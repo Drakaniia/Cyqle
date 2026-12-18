@@ -1,5 +1,13 @@
 import { core, errorText, isCoreError } from '#shared/api/core.ts';
-import type { DayLogPut, Tracking } from './types.ts';
+import type {
+	BbtLogPut,
+	DayLogPut,
+	ExcludeReason,
+	Temperature,
+	TestResult,
+	TestType,
+	Tracking
+} from './types.ts';
 
 class TrackingStore {
 	data = $state<Tracking | null>(null);
@@ -54,6 +62,38 @@ class TrackingStore {
 
 	async saveCycleBasics(lastStart: string | null, typicalLength: number | null): Promise<boolean> {
 		return this.runWrite(() => core.saveCycleBasics(lastStart, typicalLength));
+	}
+
+	async saveBbt(date: string, version: number, bbt: BbtLogPut | null): Promise<boolean> {
+		return this.runWrite(() => core.saveBbt(date, version, bbt));
+	}
+
+	async saveTest(
+		date: string,
+		kind: TestType,
+		version: number,
+		result: TestResult | null
+	): Promise<boolean> {
+		return this.runWrite(() => core.saveTest(date, kind, version, result));
+	}
+
+	async updateCycleExclusion(
+		id: string,
+		version: number,
+		excluded: boolean,
+		excludeReason: ExcludeReason | null,
+		keepOutlier: boolean
+	): Promise<boolean> {
+		return this.runWrite(() =>
+			core.updateCycleExclusion(id, version, excluded, excludeReason, keepOutlier)
+		);
+	}
+
+	async saveFertilitySettings(
+		temperature: Temperature | null,
+		lutealLength?: number | null
+	): Promise<boolean> {
+		return this.runWrite(() => core.saveFertilitySettings(temperature, lutealLength));
 	}
 
 	/** Throws `CoreError` on `conflict` so the caller can show the keep-mine-or-theirs prompt. */

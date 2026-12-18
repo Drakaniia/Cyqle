@@ -2,10 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 
+mod fertility;
 #[cfg(feature = "openapi")]
 pub mod openapi;
 mod tracking;
 
+pub use fertility::*;
 pub use tracking::*;
 
 /// RFC 7807 error body, served as `application/problem+json`.
@@ -128,9 +130,12 @@ pub struct Me {
     /// Typical cycle length in days from onboarding (18 to 60). Pads sparse history (spec §6).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typical_cycle_length: Option<i32>,
+    /// Manual luteal phase length in days (10 to 16). Overrides the learned value (spec §6.5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub luteal_length: Option<i32>,
 }
 
-/// `PATCH /v1/me`. Absent fields stay as they are.
+/// `PATCH /v1/me`. Absent fields stay as they are. `luteal_length: null` clears the override.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MePatch {
@@ -142,6 +147,13 @@ pub struct MePatch {
     pub units: Option<Units>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typical_cycle_length: Option<i32>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "tracking::double_option"
+    )]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<i32>))]
+    pub luteal_length: Option<Option<i32>>,
 }
 
 /// `life_stages.mode` (spec §3.6, §5).

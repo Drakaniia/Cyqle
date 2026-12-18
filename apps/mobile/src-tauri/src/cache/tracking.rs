@@ -3,7 +3,7 @@
 
 use super::Cache;
 use crate::error::{Error, Result};
-use api_types::{Cycle, DayLog, Snapshot};
+use api_types::{BbtLog, Cycle, DayLog, Snapshot, TestLog};
 use rusqlite::params;
 
 /// `kv` key of the last applied snapshot `rev`.
@@ -12,6 +12,13 @@ const SYNC_REV: &str = "sync_rev";
 pub(super) const SCHEMA: &str = "
     create table if not exists cycles (id text primary key, start text not null, json text not null);
     create table if not exists day_logs (date text primary key, json text not null);
+    create table if not exists bbt_logs (date text primary key, json text not null);
+    create table if not exists test_logs (
+        date text not null,
+        kind text not null,
+        json text not null,
+        primary key (date, kind)
+    );
 ";
 
 impl Cache {
@@ -28,7 +35,9 @@ impl Cache {
     pub fn apply(&self, since: i64, snap: &Snapshot) -> Result<()> {
         let tx = self.0.unchecked_transaction()?;
         if since == 0 {
-            tx.execute_batch("delete from cycles; delete from day_logs;")?;
+            tx.execute_batch(
+                "delete from cycles; delete from day_logs; delete from bbt_logs; delete from test_logs;",
+            )?;
         }
         for c in &snap.cycles {
             tx.execute(
@@ -48,6 +57,27 @@ impl Cache {
         for date in &snap.deleted_logs {
             tx.execute("delete from day_logs where date = ?1", [date.to_string()])?;
         }
+        for b in &snap.bbt {
+            tx.execute(
+                "insert or replace into bbt_logs (date, json) values (?1, ?2)",
+                params![b.date.to_string(), to_json(b)?],
+            )?;
+        }
+        for date in &snap.deleted_bbt {
+            tx.execute("delete from bbt_logs where date = ?1", [date.to_string()])?;
+        }
+        for t in &snap.tests {
+            tx.execute(
+                "insert or replace into test_logs (date, kind, json) values (?1, ?2, ?3)",
+                params![t.date.to_string(), t.kind.as_str(), to_json(t)?],
+            )?;
+        }
+        for dt in &snap.deleted_tests {
+            tx.execute(
+                "delete from test_logs where date = ?1 and kind = ?2",
+                params![dt.date.to_string(), dt.kind.as_str()],
+            )?;
+        }
         tx.execute(
             "insert or replace into kv (key, value) values (?1, ?2)",
             params![SYNC_REV, snap.rev.to_string()],
@@ -64,6 +94,16 @@ impl Cache {
     /// All cached day logs, oldest first.
     pub fn day_logs(&self) -> Result<Vec<DayLog>> {
         self.read_all("select json from day_logs order by date")
+    }
+
+    /// All cached BBT logs, oldest first.
+    pub fn bbt_logs(&self) -> Result<Vec<BbtLog>> {
+        self.read_all("select json from bbt_logs order by date")
+    }
+
+    /// All cached LH and pregnancy test logs, oldest first.
+    pub fn test_logs(&self) -> Result<Vec<TestLog>> {
+        self.read_all("select json from test_logs order by date, kind")
     }
 
     fn read_all<T: serde::de::DeserializeOwned>(&self, sql: &str) -> Result<Vec<T>> {
@@ -118,9 +158,24 @@ mod tests {
         let cache = Cache::open(&path, &[7; 32]).unwrap();
         assert_eq!(cache.sync_rev().unwrap(), 0);
 
+        let bbt_entry = api_types::BbtLog {
+            date: d("2026-01-12"),
+            celsius: 36.65,
+            time: Some("06:45".into()),
+            disturbed: false,
+            version: 1,
+        };
+        let test_entry = api_types::TestLog {
+            date: d("2026-01-13"),
+            kind: api_types::TestType::Lh,
+            result: api_types::TestResult::Peak,
+            version: 1,
+        };
         let page = Snapshot {
             cycles: vec![cycle("b", "2026-02-01"), cycle("a", "2026-01-01")],
             logs: vec![log("2026-01-02"), log("2026-01-03")],
+            bbt: vec![bbt_entry.clone()],
+            tests: vec![test_entry.clone()],
             rev: 10,
             more: true,
             ..Snapshot::default()
@@ -129,16 +184,25 @@ mod tests {
         assert_eq!(cache.sync_rev().unwrap(), 10);
         let ids: Vec<_> = cache.cycles().unwrap().into_iter().map(|c| c.id).collect();
         assert_eq!(ids, ["a", "b"]);
+        assert_eq!(cache.bbt_logs().unwrap(), vec![bbt_entry]);
+        assert_eq!(cache.test_logs().unwrap(), vec![test_entry]);
 
         let delta = Snapshot {
             deleted_cycles: vec!["a".into()],
             deleted_logs: vec![d("2026-01-02")],
+            deleted_bbt: vec![d("2026-01-12")],
+            deleted_tests: vec![api_types::DeletedTest {
+                date: d("2026-01-13"),
+                kind: api_types::TestType::Lh,
+            }],
             rev: 12,
             ..Snapshot::default()
         };
         cache.apply(10, &delta).unwrap();
         assert_eq!(cache.cycles().unwrap().len(), 1);
         assert_eq!(cache.day_logs().unwrap(), vec![log("2026-01-03")]);
+        assert!(cache.bbt_logs().unwrap().is_empty());
+        assert!(cache.test_logs().unwrap().is_empty());
 
         // A full read starts over.
         let full = Snapshot {

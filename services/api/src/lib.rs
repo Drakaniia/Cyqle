@@ -2,11 +2,13 @@
 //! builds on the host so tests run against a real Postgres in CI.
 
 pub mod auth;
+pub mod bbt;
 pub mod catalog;
 pub mod crypto;
 pub mod cycles;
 pub mod db;
 pub mod error;
+pub mod fertility_tests;
 pub mod logs;
 pub mod me;
 pub mod predictions;

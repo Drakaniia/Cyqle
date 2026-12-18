@@ -22,6 +22,10 @@
     "allow-start-period",
     "allow-end-period",
     "allow-delete-period",
-    "allow-save-day-log"
+    "allow-save-day-log",
+    "allow-save-bbt",
+    "allow-save-test",
+    "allow-update-cycle-exclusion",
+    "allow-save-fertility-settings"
   ]
 }

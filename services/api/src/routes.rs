@@ -6,8 +6,8 @@ use crate::entry::{
 };
 use crate::error::{ApiError, ApiResult};
 use crate::write::{Idempotency, Reply};
-use crate::{catalog, cycles, logs, predictions, snapshot};
-use api_types::{CycleCreate, CyclePatch, DayLogPut};
+use crate::{bbt, catalog, cycles, fertility_tests, logs, predictions, snapshot};
+use api_types::{BbtLogPut, CycleCreate, CyclePatch, DayLogPut, TestLogPut, TestType};
 use chrono::NaiveDate;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
@@ -22,6 +22,11 @@ pub async fn route(req: &mut Request, env: &Env, segments: &[&str]) -> Option<Ap
             | (Method::Patch | Method::Delete, ["v1", "cycles", _])
             | (Method::Get, ["v1", "logs"])
             | (Method::Put | Method::Delete, ["v1", "logs", _])
+            | (Method::Get, ["v1", "bbt"])
+            | (Method::Put | Method::Delete, ["v1", "bbt", _])
+            | (Method::Get, ["v1", "tests"])
+            | (Method::Put, ["v1", "tests", _])
+            | (Method::Delete, ["v1", "tests", _, _])
             | (Method::Get, ["v1", "catalog", "symptoms"])
             | (Method::Get, ["v1", "predictions"])
             | (Method::Get, ["v1", "snapshot"])
@@ -106,6 +111,69 @@ async fn handle(
             let if_match = if_match(req)?;
             let idem = idempotency(req, &[])?;
             logs::delete(&mut client, &keys, user, date, if_match, idem.as_ref()).await?
+        }
+        (Method::Get, ["v1", "bbt"]) => {
+            let from = date_query(req, "from")?;
+            let to = date_query(req, "to")?;
+            return json(&bbt::range(&mut client, &keys, user, from, to).await?);
+        }
+        (Method::Put, ["v1", "bbt", date]) => {
+            let date = log_date(date)?;
+            let if_match = if_match(req)?;
+            let (body, idem) = write_body::<BbtLogPut>(req).await?;
+            bbt::put(
+                &mut client,
+                &keys,
+                user,
+                date,
+                if_match,
+                idem.as_ref(),
+                &body,
+            )
+            .await?
+        }
+        (Method::Delete, ["v1", "bbt", date]) => {
+            let date = log_date(date)?;
+            let if_match = if_match(req)?;
+            let idem = idempotency(req, &[])?;
+            bbt::delete(&mut client, &keys, user, date, if_match, idem.as_ref()).await?
+        }
+        (Method::Get, ["v1", "tests"]) => {
+            let from = date_query(req, "from")?;
+            let to = date_query(req, "to")?;
+            return json(&fertility_tests::range(&mut client, &keys, user, from, to).await?);
+        }
+        (Method::Put, ["v1", "tests", date]) => {
+            let date = log_date(date)?;
+            let if_match = if_match(req)?;
+            let (body, idem) = write_body::<TestLogPut>(req).await?;
+            fertility_tests::put(
+                &mut client,
+                &keys,
+                user,
+                date,
+                if_match,
+                idem.as_ref(),
+                &body,
+            )
+            .await?
+        }
+        (Method::Delete, ["v1", "tests", date, kind]) => {
+            let date = log_date(date)?;
+            let kind =
+                TestType::parse(kind).ok_or_else(|| ApiError::client(400, "Invalid Test Type"))?;
+            let if_match = if_match(req)?;
+            let idem = idempotency(req, &[])?;
+            fertility_tests::delete(
+                &mut client,
+                &keys,
+                user,
+                date,
+                kind,
+                if_match,
+                idem.as_ref(),
+            )
+            .await?
         }
         (Method::Get, ["v1", "predictions"]) => {
             return json(&predictions::get(&mut client, &keys, user).await?);

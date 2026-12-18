@@ -1,7 +1,19 @@
 // Typed wrappers over the Rust core's IPC commands. The webview has no network access of its
 // own; everything goes through these.
 import { invoke } from '@tauri-apps/api/core';
-import type { DayLog, DayLogPut, Tracking } from '#entities/tracking/types.ts';
+import type {
+	BbtLogPut,
+	DayLog,
+	DayLogPut,
+	ExcludeReason,
+	Me,
+	Temperature,
+	TestResult,
+	TestType,
+	Tracking
+} from '#entities/tracking/types.ts';
+
+export type { Me };
 
 export type LifeStage = 'period' | 'ttc' | 'pregnancy' | 'perimenopause';
 
@@ -11,13 +23,6 @@ export interface Launch {
 }
 
 export type AppIcon = 'default' | 'discreet';
-
-export interface Me {
-	id: string;
-	locale: string;
-	timezone: string;
-	units: { temperature: 'c' | 'f' };
-}
 
 /** Mirrors `error::Error` in the core. */
 export type CoreError =
@@ -48,7 +53,30 @@ export const core = {
 		invoke<void>('end_period', { id, version, end }),
 	deletePeriod: (id: string, version: number) => invoke<void>('delete_period', { id, version }),
 	saveDayLog: (date: string, version: number, log: DayLogPut) =>
-		invoke<void>('save_day_log', { date, version, log })
+		invoke<void>('save_day_log', { date, version, log }),
+	saveBbt: (date: string, version: number, bbt: BbtLogPut | null) =>
+		invoke<void>('save_bbt', { date, version, bbt }),
+	saveTest: (date: string, kind: TestType, version: number, result: TestResult | null) =>
+		invoke<void>('save_test', { date, kind, version, result }),
+	updateCycleExclusion: (
+		id: string,
+		version: number,
+		excluded: boolean,
+		excludeReason: ExcludeReason | null,
+		keepOutlier: boolean
+	) =>
+		invoke<void>('update_cycle_exclusion', {
+			id,
+			version,
+			excluded,
+			excludeReason,
+			keepOutlier
+		}),
+	saveFertilitySettings: (temperature: Temperature | null, lutealLength?: number | null) =>
+		invoke<void>('save_fertility_settings', {
+			temperature,
+			...(lutealLength !== undefined ? { lutealLength } : {})
+		})
 };
 
 export function isCoreError(e: unknown): e is CoreError {
@@ -93,5 +121,9 @@ const apiText: Record<string, string> = {
 	'Overlapping Period': 'That overlaps an existing period.',
 	'Future Period Start': 'A period can’t start in the future.',
 	'Invalid Period Dates': 'The end date must be on or after the start date.',
-	'Version Conflict': 'This changed on another device. Refreshing…'
+	'Version Conflict': 'This changed on another device. Refreshing…',
+	'Invalid Temperature': 'Enter a temperature between 34.0 °C and 42.0 °C (93.2 °F to 107.6 °F).',
+	'Invalid Time': 'Use 24-hour HH:MM format for the reading time.',
+	'Invalid Test Result': 'That test result isn’t valid for the selected test type.',
+	'Invalid Luteal Length': 'Luteal phase length must be between 10 and 16 days.'
 };

@@ -45,7 +45,7 @@ This roadmap gives order and dependencies only. It has no dates or durations. Re
 | 1 | Spikes | Prove the hosting path and the Android plugins | 0 | Done |
 | 2 | Foundation | API skeleton, auth, field encryption, Android app shell | 1 (G1, G2) | In progress |
 | 3 | Core tracking | Periods, day logs, catalog, predictions, offline cache, Home and Calendar | 2 | In progress |
-| 4 | Fertility & health | BBT, LH tests, cycle exclusion, insights and charts | 3 | Not started |
+| 4 | Fertility & health | BBT, LH tests, cycle exclusion, insights and charts | 3 | In progress |
 | 5 | Modes & reminders | Life stages, pregnancy, push and local notifications | 3 | Not started |
 | 6 | Sharing, export, privacy | Partner view, PDF export, app lock, discreet mode, data rights | 4, 5 | Not started |
 | 7 | Hardening & Android launch | Performance, accessibility, security, ops, APK on GitHub Releases | 6 | Not started |
@@ -228,28 +228,28 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 ## Phase 4: Fertility & health (§3.3, §3.4, §3.7, §3.9)
 
 ### Epic 4.1: BBT (§3.4)
-- [ ] `bbt_logs` migration (encrypted temp, time, disturbed). `PUT /bbt/{date}` and range `GET`.
-- [ ] °C/°F setting stored in `users.units`. The API always stores °C.
-- [ ] Temperature chart with the cover line and the detected shift.
+- [x] `bbt_logs` migration (encrypted temp, time, disturbed). `PUT /bbt/{date}` and range `GET`. Migration `20261218000005_fertility`, `services/api/src/bbt.rs`, synced via `/snapshot` and cached in SQLCipher.
+- [x] °C/°F setting stored in `users.units`. The API always stores °C.
+- [x] Temperature chart with the cover line and the detected shift (`BbtChart.svelte`, custom inline SVG).
 
 ### Epic 4.2: Ovulation and pregnancy tests (§3.4)
-- [ ] `test_logs` migration. `PUT /tests/{date}` and range `GET`. LH results: negative, positive, peak.
-- [ ] Pregnancy test results and cervical mucus in the daily log.
+- [x] `test_logs` migration. `PUT /tests/{date}` and range `GET`. LH results: negative, positive, peak.
+- [x] Pregnancy test results and cervical mucus in the daily log (`FertilityFields.svelte`).
 
 ### Epic 4.3: Ovulation and fertile window UI (§3.3, §6.5)
-- [ ] Show estimated vs confirmed state and the ovulation source (calendar, LH, BBT).
-- [ ] In irregular mode show "possible fertile days" with no single ovulation date.
-- [ ] The disclaimer is always visible on the fertile-window UI.
-- [ ] Manual luteal-length setting (10 to 16).
+- [x] Show estimated vs confirmed state and the ovulation source (calendar, LH, BBT).
+- [x] In irregular mode show "possible fertile days" with no single ovulation date.
+- [x] The disclaimer is always visible on the fertile-window UI (`FertileCard.svelte`).
+- [x] Manual luteal-length setting (10 to 16) on `users.luteal_length` (`FertilitySettingsSheet.svelte`).
 
 ### Epic 4.4: Cycle exclusion (§3.7)
-- [ ] `PATCH /cycles/{id}` with `excluded` and `exclude_reason`.
-- [ ] Suggest exclusion for engine-flagged outliers (`auto_flagged`). Offer the "this was real" override.
-- [ ] Excluded cycles stay in history, marked as excluded.
+- [x] `PATCH /cycles/{id}` with `excluded` and `exclude_reason`.
+- [x] Suggest exclusion for engine-flagged outliers (`auto_flagged`). Offer the "this was real" override (`CycleHistoryList.svelte`).
+- [x] Excluded cycles stay in history, marked as excluded.
 
 ### Epic 4.5: Insights and charts (§3.9)
-- [ ] Rule-based insight cards that cite their data ("Your last 6 cycles averaged 29 days").
-- [ ] Cycle-length history chart, regularity score, flow trends, and symptom frequency by cycle phase.
+- [x] Rule-based insight cards that cite their data ("Your last 6 cycles averaged 29 days").
+- [x] Cycle-length history chart, regularity score, flow trends, and symptom frequency by cycle phase (`InsightsScreen.svelte`, `CycleLengthChart.svelte`, `FlowAndSymptomCharts.svelte`).
 - [ ] Insight copy goes to the clinical review track (T2).
 
 **Exit criteria (Phase 4):** a BBT shift and an LH positive each move the ovulation estimate on device and on the server identically. Exclusion changes predictions. Insights render from real data.

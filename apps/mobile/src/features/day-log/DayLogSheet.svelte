@@ -2,8 +2,19 @@
 	import { isCoreError } from '#shared/api/core.ts';
 	import { symptomLabel, t, type MessageKey } from '#shared/i18n/index.ts';
 	import { addDays, formatShortDate } from '#shared/lib/dates.ts';
+	import { displayTemp, toCelsius } from '#shared/lib/temperature.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
-	import type { DayLog, DayLogPut, Flow, Symptom, SymptomCategory } from '#entities/tracking/types.ts';
+	import type {
+		DayLog,
+		DayLogPut,
+		Flow,
+		Mucus,
+		Symptom,
+		SymptomCategory,
+		Temperature,
+		TestResult
+	} from '#entities/tracking/types.ts';
+	import FertilityFields from './FertilityFields.svelte';
 
 	let {
 		date,
@@ -37,26 +48,46 @@
 
 	const tracking = $derived(trackingStore.data);
 	const todayIso = $derived(tracking?.today ?? new Date().toISOString().slice(0, 10));
+	const unit = $derived<Temperature>(tracking?.me?.units.temperature ?? 'c');
 	const existing = $derived(tracking?.logs.find((l) => l.date === date) ?? null);
+	const existingBbt = $derived(tracking?.bbt.find((b) => b.date === date) ?? null);
+	const existingLh = $derived(
+		tracking?.tests.find((item) => item.date === date && item.type === 'lh') ?? null
+	);
+	const existingPreg = $derived(
+		tracking?.tests.find((item) => item.date === date && item.type === 'pregnancy') ?? null
+	);
 
 	let flow = $state<Flow | null>(null);
+	let mucus = $state<Mucus | null>(null);
 	let symptoms = $state<string[]>([]);
 	let tags = $state<string[]>([]);
 	let note = $state('');
 	let tagDraft = $state('');
+	let tempDraft = $state('');
+	let timeDraft = $state('');
+	let disturbed = $state(false);
+	let lhResult = $state<TestResult | null>(null);
+	let pregResult = $state<TestResult | null>(null);
 	let busy = $state(false);
 	let savedFlash = $state(false);
 	let conflictServer = $state<DayLog | null | undefined>(undefined);
 	let loadedKey = $state('');
 
 	$effect(() => {
-		const key = `${date}:${existing?.version ?? 0}`;
+		const key = `${date}:${existing?.version ?? 0}:${existingBbt?.version ?? 0}:${existingLh?.version ?? 0}:${existingPreg?.version ?? 0}:${unit}`;
 		if (key !== loadedKey) {
 			loadedKey = key;
 			flow = existing?.flow ?? null;
+			mucus = existing?.mucus ?? null;
 			symptoms = [...(existing?.symptoms ?? [])];
 			tags = [...(existing?.tags ?? [])];
 			note = existing?.note ?? '';
+			tempDraft = existingBbt ? displayTemp(existingBbt.celsius, unit).toFixed(2) : '';
+			timeDraft = existingBbt?.time ?? '';
+			disturbed = existingBbt?.disturbed ?? false;
+			lhResult = existingLh?.result ?? null;
+			pregResult = existingPreg?.result ?? null;
 			savedFlash = false;
 			conflictServer = undefined;
 		}
@@ -100,10 +131,51 @@
 		const trimmedNote = note.trim();
 		return {
 			...(flow ? { flow } : {}),
+			...(mucus ? { mucus } : {}),
 			...(symptoms.length ? { symptoms } : {}),
 			...(tags.length ? { tags } : {}),
 			...(trimmedNote ? { note: trimmedNote } : {})
 		};
+	}
+
+	async function saveFertilityWrites(): Promise<boolean> {
+		const parsedTemp = tempDraft.trim() === '' ? null : Number(tempDraft);
+		const bbtChanged =
+			(parsedTemp !== null && !Number.isNaN(parsedTemp)) !== Boolean(existingBbt) ||
+			(existingBbt !== null &&
+				parsedTemp !== null &&
+				(Math.abs(toCelsius(parsedTemp, unit) - existingBbt.celsius) > 0.005 ||
+					(timeDraft.trim() || null) !== (existingBbt.time ?? null) ||
+					disturbed !== existingBbt.disturbed));
+
+		if (bbtChanged) {
+			const payload =
+				parsedTemp !== null && !Number.isNaN(parsedTemp)
+					? {
+							celsius: Number(toCelsius(parsedTemp, unit).toFixed(2)),
+							...(timeDraft.trim() ? { time: timeDraft.trim().slice(0, 5) } : {}),
+							disturbed
+						}
+					: null;
+			const ok = await trackingStore.saveBbt(date, existingBbt?.version ?? 0, payload);
+			if (!ok) return false;
+		}
+
+		if (lhResult !== (existingLh?.result ?? null)) {
+			const ok = await trackingStore.saveTest(date, 'lh', existingLh?.version ?? 0, lhResult);
+			if (!ok) return false;
+		}
+
+		if (pregResult !== (existingPreg?.result ?? null)) {
+			const ok = await trackingStore.saveTest(
+				date,
+				'pregnancy',
+				existingPreg?.version ?? 0,
+				pregResult
+			);
+			if (!ok) return false;
+		}
+		return true;
 	}
 
 	async function submit(overrideVersion?: number) {
@@ -112,8 +184,10 @@
 		savedFlash = false;
 		const version = overrideVersion ?? existing?.version ?? 0;
 		try {
-			const ok = await trackingStore.saveDayLog(date, version, buildPut());
-			if (ok) {
+			const dayOk = await trackingStore.saveDayLog(date, version, buildPut());
+			if (!dayOk) return;
+			const fertOk = await saveFertilityWrites();
+			if (fertOk) {
 				conflictServer = undefined;
 				savedFlash = true;
 			}
@@ -227,6 +301,18 @@
 			{/each}
 		</div>
 	</div>
+
+	<FertilityFields
+		{unit}
+		{locale}
+		disabled={trackingStore.offline}
+		bind:tempDraft
+		bind:timeDraft
+		bind:disturbed
+		bind:lhResult
+		bind:pregResult
+		bind:mucus
+	/>
 
 	{#if groupedCatalog.length > 0}
 		<div class="group">

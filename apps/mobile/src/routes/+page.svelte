@@ -10,12 +10,15 @@
 	import BottomNav, { type Tab } from '#widgets/bottom-nav/BottomNav.svelte';
 	import HomeScreen from '#widgets/home-overview/HomeScreen.svelte';
 	import CalendarScreen from '#widgets/calendar-month/CalendarScreen.svelte';
+	import InsightsScreen from '#widgets/insights-dashboard/InsightsScreen.svelte';
 	import DayLogSheet from '#features/day-log/DayLogSheet.svelte';
+	import FertilitySettingsSheet from '#features/fertility-settings/FertilitySettingsSheet.svelte';
 
 	type View = 'loading' | 'signin' | 'onboarding' | 'home';
 	let view = $state<View>('loading');
 	let tab = $state<Tab>('home');
 	let logDate = $state<string>(formatIso(new Date()));
+	let settingsOpen = $state(false);
 	let me = $state<Me | null>(null);
 	let error = $state<string | null>(null);
 
@@ -129,9 +132,16 @@
 		{/if}
 
 		{#if tab === 'home'}
-			<HomeScreen {me} onOpenLog={openLog} onSignOut={signOut} />
+			<HomeScreen
+				{me}
+				onOpenLog={openLog}
+				onOpenSettings={() => (settingsOpen = true)}
+				onSignOut={signOut}
+			/>
 		{:else if tab === 'calendar'}
 			<CalendarScreen locale={me?.locale ?? 'en'} onOpenLog={openLog} />
+		{:else if tab === 'insights'}
+			<InsightsScreen {me} onOpenSettings={() => (settingsOpen = true)} />
 		{:else}
 			<DayLogSheet
 				date={logDate}
@@ -140,6 +150,13 @@
 			/>
 		{/if}
 	</main>
+	<FertilitySettingsSheet
+		open={settingsOpen}
+		me={trackingStore.data?.me ?? me}
+		locale={me?.locale ?? 'en'}
+		onClose={() => (settingsOpen = false)}
+		onSaved={() => void loadMe()}
+	/>
 	<BottomNav active={tab} onSelect={(next) => (tab = next)} />
 {/if}
 

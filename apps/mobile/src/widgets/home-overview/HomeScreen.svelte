@@ -3,14 +3,17 @@
 	import { diffDays, formatShortDate } from '#shared/lib/dates.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
 	import type { Me } from '#shared/api/core.ts';
+	import FertileCard from './FertileCard.svelte';
 
 	let {
 		me,
 		onOpenLog,
+		onOpenSettings,
 		onSignOut
 	}: {
 		me: Me | null;
 		onOpenLog: (date: string) => void;
+		onOpenSettings: () => void;
 		onSignOut: () => void;
 	} = $props();
 
@@ -56,9 +59,14 @@
 				<p class="muted">{t('home.lastSynced', undefined, locale)}</p>
 			{/if}
 		</div>
-		<button type="button" class="signout" onclick={onSignOut}>
-			{t('home.signOut', undefined, locale)}
-		</button>
+		<div class="top-actions">
+			<button type="button" class="signout" onclick={onOpenSettings}>
+				{t('fertility.settings', undefined, locale)}
+			</button>
+			<button type="button" class="signout" onclick={onSignOut}>
+				{t('home.signOut', undefined, locale)}
+			</button>
+		</div>
 	</header>
 
 	{#if !tracking}
@@ -117,6 +125,10 @@
 			{/if}
 		</article>
 
+		{#if forecast}
+			<FertileCard {forecast} {locale} />
+		{/if}
+
 		{#if ongoing}
 			<p class="ongoing">
 				{t(
@@ -160,6 +172,12 @@
 		justify-content: space-between;
 		align-items: flex-start;
 		gap: 12px;
+	}
+	.top-actions {
+		display: flex;
+		gap: 8px;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 	}
 	.signout {
 		min-height: 44px;

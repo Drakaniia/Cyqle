@@ -4,8 +4,8 @@
 use super::{Api, ok, read, url};
 use crate::error::{Error, Result};
 use api_types::{
-    Cycle, CycleCreate, CyclePatch, DayLog, DayLogConflict, DayLogPut, Me, MePatch, Snapshot,
-    SymptomCatalog,
+    BbtLog, BbtLogPut, Cycle, CycleCreate, CyclePatch, DayLog, DayLogConflict, DayLogPut, Me,
+    MePatch, Snapshot, SymptomCatalog, TestLog, TestLogPut, TestType,
 };
 use chrono::NaiveDate;
 use reqwest::{Response, StatusCode};
@@ -101,6 +101,69 @@ impl Api {
             .header("if-match", format!("\"{version}\""));
         match self.send(req, token).await? {
             Some(resp) if resp.status() == StatusCode::CONFLICT => Err(conflict(resp).await),
+            Some(resp) => ok(resp).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn put_bbt(
+        &self,
+        token: &str,
+        date: NaiveDate,
+        version: i32,
+        body: &BbtLogPut,
+    ) -> Result<Option<BbtLog>> {
+        let req = self
+            .0
+            .put(url(&format!("/v1/bbt/{date}")))
+            .header("if-match", format!("\"{version}\""))
+            .json(body);
+        read_some(self.send(req, token).await?).await
+    }
+
+    pub async fn delete_bbt(
+        &self,
+        token: &str,
+        date: NaiveDate,
+        version: i32,
+    ) -> Result<Option<()>> {
+        let req = self
+            .0
+            .delete(url(&format!("/v1/bbt/{date}")))
+            .header("if-match", format!("\"{version}\""));
+        match self.send(req, token).await? {
+            Some(resp) => ok(resp).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn put_test(
+        &self,
+        token: &str,
+        date: NaiveDate,
+        version: i32,
+        body: &TestLogPut,
+    ) -> Result<Option<TestLog>> {
+        let req = self
+            .0
+            .put(url(&format!("/v1/tests/{date}")))
+            .header("if-match", format!("\"{version}\""))
+            .json(body);
+        read_some(self.send(req, token).await?).await
+    }
+
+    pub async fn delete_test(
+        &self,
+        token: &str,
+        date: NaiveDate,
+        kind: TestType,
+        version: i32,
+    ) -> Result<Option<()>> {
+        let req = self
+            .0
+            .delete(url(&format!("/v1/tests/{date}/{}", kind.as_str())))
+            .header("if-match", format!("\"{version}\""));
+        match self.send(req, token).await? {
             Some(resp) => ok(resp).await.map(Some),
             None => Ok(None),
         }
