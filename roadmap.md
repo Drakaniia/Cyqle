@@ -23,7 +23,7 @@ This roadmap gives order and dependencies only. It has no dates or durations. Re
 
 | # | Phase | Goal | Depends on | Status |
 |---|---|---|---|---|
-| 0 | Engine slice | Monorepo, CI and `cycle-engine` v1 (§6) | – | Done (Android CI job not yet run) |
+| 0 | Engine slice | Monorepo, CI and `cycle-engine` v1 (§6) | – | Done |
 | 1 | Spikes | Prove the hosting path and the Android plugins | 0 | Not started |
 | 2 | Foundation | API skeleton, auth, field encryption, Android app shell | 1 (G1, G2) | Not started |
 | 3 | Core tracking | Periods, day logs, catalog, predictions, offline cache, Home and Calendar | 2 | Not started |
@@ -78,7 +78,7 @@ graph LR
 - [x] Decide how life-stage history reaches the engine (before Phase 5). Decided 2026-12-18: `Input.stages` is the dated stage list, one entry per `life_stages` row. The current mode is the stage in effect today. Each cycle is judged by the stage in effect at its start, so the 90-day perimenopause ceiling applies only to perimenopause cycles.
 - [x] Add a CI job that builds and tests the engine for `aarch64-linux-android` (§6.7 cross-check, before Phase 3). `engine-android` runs `cross test` under QEMU.
 
-**Done when:** all follow-ups are merged and coverage stays ≥ 90%.
+**Done when:** all follow-ups are merged and coverage stays ≥ 90%. Met 2026-12-18: line coverage 100%, `engine-android` green.
 
 ---
 
