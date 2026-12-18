@@ -1,0 +1,71 @@
+name: Daily Encrypted DB Backup & Restore Drill
+
+on:
+  schedule:
+    # Daily at 02:00 UTC (compensates for Neon Free's short 24 h PITR window).
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      restore_drill:
+        description: Verify backup by decrypting and restoring into an ephemeral Postgres instance
+        type: boolean
+        default: true
+
+jobs:
+  backup:
+    if: vars.PROD_BACKUPS_READY == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: production
+    services:
+      postgres-drill:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: drill
+          POSTGRES_DB: drill
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+
+      - name: Dump and encrypt production database
+        env:
+          DATABASE_URL: ${{ secrets.NEON_PROD_DATABASE_URL }}
+          BACKUP_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          set -euo pipefail
+          STAMP=$(date -u +%Y-%m-%d)
+          OUT="$RUNNER_TEMP/cyqle-prod-$STAMP.dump.enc"
+          pg_dump "$DATABASE_URL" --format=custom --no-owner --no-privileges \
+            | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_KEY -out "$OUT"
+          sha256sum "$OUT" > "$OUT.sha256"
+          echo "BACKUP_FILE=$OUT" >> "$GITHUB_ENV"
+          echo "BACKUP_KEY_NAME=db/cyqle-prod-$STAMP.dump.enc" >> "$GITHUB_ENV"
+
+      - name: Upload encrypted backup to R2
+        uses: cloudflare/wrangler-action@v3
+        with:
+          wranglerVersion: '4.176.0'
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: r2 object put cyqle-backups/${{ env.BACKUP_KEY_NAME }} --file "${{ env.BACKUP_FILE }}" --remote
+
+      - name: Restore drill (decrypt and verify in ephemeral Postgres)
+        if: github.event_name == 'workflow_dispatch' && inputs.restore_drill
+        env:
+          BACKUP_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          PGPASSWORD: drill
+        run: |
+          set -euo pipefail
+          PLAIN="$RUNNER_TEMP/restore-drill.dump"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_KEY \
+            -in "$BACKUP_FILE" -out "$PLAIN"
+          pg_restore --host=localhost --username=postgres --dbname=drill --no-owner --no-privileges "$PLAIN"
+          psql --host=localhost --username=postgres --dbname=drill -c "select count(*) as user_count from users;"
+          shred -u "$PLAIN" "$BACKUP_FILE"
+          echo "Restore drill PASSED."

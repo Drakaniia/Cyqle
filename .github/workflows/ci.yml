@@ -89,6 +89,7 @@ jobs:
         with:
           workspaces: apps/mobile/src-tauri
       - run: npm ci
+      - run: npm run test:i18n
       - run: npm run check
       - run: npm run lint
       # Runner machine variables are not in the `env` context, so export via the shell.

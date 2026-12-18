@@ -1,0 +1,59 @@
+name: Deploy Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_notifier:
+        description: Also deploy cyqle-notifier Worker
+        type: boolean
+        default: true
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  deploy-production:
+    # Skips pre-release tags like v1.0.0-beta.1 unless triggered manually.
+    if: github.event_name == 'workflow_dispatch' || !contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: sqlx-cli
+
+      - name: Run Postgres migrations (production)
+        run: sqlx migrate run --source infra/migrations
+        env:
+          DATABASE_URL: ${{ secrets.NEON_PROD_DATABASE_URL }}
+
+      - name: Deploy cyqle-api (production)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          wranglerVersion: '4.176.0'
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: services/api
+          command: deploy --env production
+
+      - name: Deploy cyqle-notifier (production)
+        if: github.event_name != 'workflow_dispatch' || inputs.deploy_notifier
+        uses: cloudflare/wrangler-action@v3
+        with:
+          wranglerVersion: '4.176.0'
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: services/notifier
+          command: deploy --env production
+
+      - name: Post-deploy health check
+        if: vars.PROD_API_URL != ''
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 3 --retry-delay 5 "${{ vars.PROD_API_URL }}/v1/health"
+          echo "Production /v1/health OK"
