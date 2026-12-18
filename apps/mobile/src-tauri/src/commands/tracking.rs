@@ -6,13 +6,14 @@ use crate::error::Result;
 use crate::session::Core;
 use crate::sync;
 use api_types::{
-    BbtLog, BbtLogPut, Cycle, CycleCreate, CyclePatch, DayLog, DayLogPut, ExcludeReason, Me,
-    MePatch, SymptomCatalog, Temperature, TestLog, TestLogPut, TestResult, TestType, Units,
+    BbtLog, BbtLogPut, Cycle, CycleCreate, CyclePatch, DayLog, DayLogPut, ExcludeReason, LifeStage,
+    LifeStageCreate, LifeStageEntry, Me, MePatch, Pregnancy, PregnancyCreate, PregnancyOutcome,
+    PregnancyPatch, SymptomCatalog, Temperature, TestLog, TestLogPut, TestResult, TestType, Units,
 };
 use chrono::NaiveDate;
-use cycle_engine::{BbtReading, BbtShift, Input, Insights, Period, Phase, Prediction};
+use cycle_engine::{BbtReading, BbtShift, Input, Insights, Mode, Period, Phase, Prediction, Stage};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use tauri::{AppHandle, State};
 
 /// How often a symptom key appeared in each cycle phase (Epic 4.5, spec §3.9).
@@ -39,6 +40,14 @@ pub struct Tracking {
     bbt: Vec<BbtLog>,
     /// Oldest first.
     tests: Vec<TestLog>,
+    /// Dated life-stage history, oldest first.
+    life_stages: Vec<LifeStageEntry>,
+    /// Pregnancy records, newest first.
+    pregnancies: Vec<Pregnancy>,
+    /// Active life-stage mode in effect today.
+    current_mode: LifeStage,
+    /// Ongoing pregnancy record, if any.
+    active_pregnancy: Option<Pregnancy>,
     /// Detected BBT thermal shift for the current cycle, if any.
     bbt_shift: Option<BbtShift>,
     prediction: Prediction,
@@ -49,6 +58,8 @@ pub struct Tracking {
     me: Option<Me>,
     /// False until the first sync landed, so the UI can tell "nothing logged" from "not loaded".
     synced: bool,
+    /// UTC epoch seconds of the last successful sync, for stale-data indicators (Epic 7.1).
+    last_synced_at: Option<i64>,
 }
 
 /// Pulls changes from the server into the cache. `Offline` leaves the cache as it was.
@@ -67,12 +78,32 @@ pub async fn get_tracking(app: AppHandle, core: State<'_, Core>) -> Result<Track
     let logs = cache.day_logs()?;
     let bbt = cache.bbt_logs()?;
     let tests = cache.test_logs()?;
+    let life_stages = cache.life_stages()?;
+    let pregnancies = cache.pregnancies()?;
+    let fallback_stage: Option<LifeStage> = cache
+        .get(cache::LIFE_STAGE)?
+        .and_then(|s| serde_json::from_str(&s).ok());
     let me: Option<Me> = cache
         .get(cache::ME)?
         .and_then(|json| serde_json::from_str(&json).ok());
+    let last_synced_at: Option<i64> = cache
+        .get(cache::LAST_SYNCED_AT)?
+        .and_then(|s| s.parse().ok());
     // shortcut: the device's date, while the server uses `users.timezone`. They differ only for
     // a user away from their home timezone; use `me.timezone` once a tz database ships.
     let today = chrono::Local::now().date_naive();
+    let stages = build_engine_stages(&life_stages, &pregnancies);
+    let current_mode = life_stages
+        .iter()
+        .filter(|s| s.started_on <= today)
+        .max_by_key(|s| s.started_on)
+        .map(|s| s.mode)
+        .or(fallback_stage)
+        .unwrap_or(LifeStage::Period);
+    let active_pregnancy = pregnancies
+        .iter()
+        .find(|p| p.outcome == PregnancyOutcome::Ongoing)
+        .cloned();
     let bbt_readings: Vec<BbtReading> = bbt
         .iter()
         .map(|b| BbtReading {
@@ -100,8 +131,7 @@ pub async fn get_tracking(app: AppHandle, core: State<'_, Core>) -> Result<Track
             .collect(),
         bbt: bbt_readings.clone(),
         lh_positive,
-        // Life stages join the input with their API in Epic 5.1, on both sides at once.
-        stages: Vec::new(),
+        stages,
         luteal_override: me.as_ref().and_then(|m| m.luteal_length).map(i64::from),
         typical_length: me
             .as_ref()
@@ -128,7 +158,12 @@ pub async fn get_tracking(app: AppHandle, core: State<'_, Core>) -> Result<Track
         logs,
         bbt,
         tests,
+        life_stages,
+        pregnancies,
+        current_mode,
+        active_pregnancy,
         synced: cache.sync_rev()? > 0 || me.is_some(),
+        last_synced_at,
         cycles,
         catalog,
         me,
@@ -425,4 +460,117 @@ pub async fn save_fertility_settings(
         })
         .await?;
     sync::pull(&mut state, &app, api).await
+}
+
+/// Switches the user's life stage (Period, TTC, Perimenopause) via `POST /v1/life-stages`.
+#[tauri::command]
+pub async fn switch_life_stage(
+    app: AppHandle,
+    core: State<'_, Core>,
+    mode: LifeStage,
+    started_on: Option<NaiveDate>,
+) -> Result<()> {
+    let api = &core.api;
+    let mut state = core.lock().await;
+    let body = LifeStageCreate { mode, started_on };
+    state
+        .authed(&app, api, |t| {
+            let body = &body;
+            async move { api.create_life_stage(&t, body).await }
+        })
+        .await?;
+    if let Ok(value) = serde_json::to_string(&mode) {
+        let _ = state
+            .cache(&app)
+            .and_then(|c| c.set(cache::LIFE_STAGE, &value));
+    }
+    sync::pull(&mut state, &app, api).await
+}
+
+/// Starts pregnancy mode via `POST /v1/pregnancy` (Epic 5.2).
+#[tauri::command]
+pub async fn start_pregnancy(
+    app: AppHandle,
+    core: State<'_, Core>,
+    lmp_date: NaiveDate,
+    due_override: Option<NaiveDate>,
+    started_on: Option<NaiveDate>,
+) -> Result<()> {
+    let api = &core.api;
+    let mut state = core.lock().await;
+    let body = PregnancyCreate {
+        lmp_date,
+        due_override,
+        started_on,
+    };
+    state
+        .authed(&app, api, |t| {
+            let body = &body;
+            async move { api.create_pregnancy(&t, body).await }
+        })
+        .await?;
+    if let Ok(value) = serde_json::to_string(&LifeStage::Pregnancy) {
+        let _ = state
+            .cache(&app)
+            .and_then(|c| c.set(cache::LIFE_STAGE, &value));
+    }
+    sync::pull(&mut state, &app, api).await
+}
+
+/// Updates pregnancy dates or ends the pregnancy (postpartum / ended transition) via `PATCH /v1/pregnancy/{id}`.
+#[tauri::command]
+pub async fn update_pregnancy(
+    app: AppHandle,
+    core: State<'_, Core>,
+    id: String,
+    version: i32,
+    patch: PregnancyPatch,
+) -> Result<()> {
+    let api = &core.api;
+    let mut state = core.lock().await;
+    state
+        .authed(&app, api, |t| {
+            let id = &id;
+            let patch = &patch;
+            async move { api.patch_pregnancy(&t, id, version, patch).await }
+        })
+        .await?;
+    if patch
+        .outcome
+        .is_some_and(|o| o != PregnancyOutcome::Ongoing)
+        && let Ok(value) = serde_json::to_string(&patch.next_mode.unwrap_or(LifeStage::Period))
+    {
+        let _ = state
+            .cache(&app)
+            .and_then(|c| c.set(cache::LIFE_STAGE, &value));
+    }
+    sync::pull(&mut state, &app, api).await
+}
+
+fn build_engine_stages(life_stages: &[LifeStageEntry], pregnancies: &[Pregnancy]) -> Vec<Stage> {
+    let preg_by_stage: HashMap<&str, &Pregnancy> = pregnancies
+        .iter()
+        .filter_map(|p| p.life_stage_id.as_deref().map(|sid| (sid, p)))
+        .collect();
+    life_stages
+        .iter()
+        .map(|s| {
+            let mode = match s.mode {
+                LifeStage::Period => Mode::Period,
+                LifeStage::Ttc => Mode::TryingToConceive,
+                LifeStage::Perimenopause => Mode::Perimenopause,
+                LifeStage::Pregnancy => match preg_by_stage.get(s.id.as_str()) {
+                    Some(p) => Mode::Pregnancy {
+                        lmp: p.lmp_date,
+                        due_override: p.due_override,
+                    },
+                    None => Mode::Period,
+                },
+            };
+            Stage {
+                since: s.started_on,
+                mode,
+            }
+        })
+        .collect()
 }

@@ -1,5 +1,7 @@
 //! HTTP client for the API (spec §4.2: the Rust core owns all network access).
 
+mod data_rights;
+mod sharing;
 mod tracking;
 
 use crate::error::{Error, Result};

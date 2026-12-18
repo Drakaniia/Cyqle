@@ -16,6 +16,8 @@ pub const LIFE_STAGE: &str = "life_stage";
 pub const ME: &str = "me";
 /// The symptom catalog as JSON, refreshed by version (Epic 3.3).
 pub const CATALOG: &str = "catalog";
+/// UTC epoch seconds of the most recent successful sync (Epic 7.1).
+pub const LAST_SYNCED_AT: &str = "last_synced_at";
 
 impl Cache {
     /// Opens or creates the cache at `path`. A wrong key fails here, not on a later read.

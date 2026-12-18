@@ -4,8 +4,10 @@
 use super::{Api, ok, read, url};
 use crate::error::{Error, Result};
 use api_types::{
-    BbtLog, BbtLogPut, Cycle, CycleCreate, CyclePatch, DayLog, DayLogConflict, DayLogPut, Me,
-    MePatch, Snapshot, SymptomCatalog, TestLog, TestLogPut, TestType,
+    BbtLog, BbtLogPut, Cycle, CycleCreate, CyclePatch, DayLog, DayLogConflict, DayLogPut,
+    DeviceInfo, DeviceRegister, LifeStageCreate, LifeStageEntry, Me, MePatch, Pregnancy,
+    PregnancyCreate, PregnancyPatch, Reminder, RemindersPut, Snapshot, SymptomCatalog, TestLog,
+    TestLogPut, TestType,
 };
 use chrono::NaiveDate;
 use reqwest::{Response, StatusCode};
@@ -167,6 +169,57 @@ impl Api {
             Some(resp) => ok(resp).await.map(Some),
             None => Ok(None),
         }
+    }
+
+    pub async fn create_life_stage(
+        &self,
+        token: &str,
+        body: &LifeStageCreate,
+    ) -> Result<Option<LifeStageEntry>> {
+        let req = self.0.post(url("/v1/life-stages")).json(body);
+        read_some(self.send(req, token).await?).await
+    }
+
+    pub async fn create_pregnancy(
+        &self,
+        token: &str,
+        body: &PregnancyCreate,
+    ) -> Result<Option<Pregnancy>> {
+        let req = self.0.post(url("/v1/pregnancy")).json(body);
+        read_some(self.send(req, token).await?).await
+    }
+
+    pub async fn patch_pregnancy(
+        &self,
+        token: &str,
+        id: &str,
+        version: i32,
+        body: &PregnancyPatch,
+    ) -> Result<Option<Pregnancy>> {
+        let req = self
+            .0
+            .patch(url(&format!("/v1/pregnancy/{id}")))
+            .header("if-match", format!("\"{version}\""))
+            .json(body);
+        read_some(self.send(req, token).await?).await
+    }
+
+    pub async fn put_reminders(
+        &self,
+        token: &str,
+        body: &RemindersPut,
+    ) -> Result<Option<Vec<Reminder>>> {
+        let req = self.0.put(url("/v1/reminders")).json(body);
+        read_some(self.send(req, token).await?).await
+    }
+
+    pub async fn register_device(
+        &self,
+        token: &str,
+        body: &DeviceRegister,
+    ) -> Result<Option<DeviceInfo>> {
+        let req = self.0.post(url("/v1/devices")).json(body);
+        read_some(self.send(req, token).await?).await
     }
 }
 

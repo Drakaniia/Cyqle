@@ -1,6 +1,11 @@
 //! Typed IPC commands, the webview's only way out (spec §4.2, §8.3). Each is listed in
 //! `build.rs` and granted in `capabilities/default.json`.
 
+pub mod data_rights;
+pub mod export;
+pub mod privacy;
+pub mod reminders;
+pub mod sharing;
 pub mod tracking;
 
 use crate::cache;
@@ -21,11 +26,20 @@ pub struct Launch {
     pub signed_in: bool,
     /// Set once onboarding is done.
     pub life_stage: Option<LifeStage>,
+    /// True when app lock is enabled and the cache key is not yet unlocked.
+    pub locked: bool,
 }
 
-/// What the first screen needs: signed in or not, and onboarded or not.
+/// What the first screen needs: locked, signed in or not, and onboarded or not.
 #[tauri::command]
 pub async fn launch_state(app: AppHandle, core: State<'_, Core>) -> Result<Launch> {
+    if native::lock_status(&app)?.locked {
+        return Ok(Launch {
+            signed_in: false,
+            life_stage: None,
+            locked: true,
+        });
+    }
     let mut state = core.lock().await;
     let signed_in = state.signed_in(&app)?;
     let life_stage = state
@@ -35,6 +49,7 @@ pub async fn launch_state(app: AppHandle, core: State<'_, Core>) -> Result<Launc
     Ok(Launch {
         signed_in,
         life_stage,
+        locked: false,
     })
 }
 
@@ -73,14 +88,26 @@ pub async fn get_me(app: AppHandle, core: State<'_, Core>) -> Result<Me> {
     Ok(me)
 }
 
-/// Onboarding's last step. Kept on device until the life-stages API lands (Epic 5.1).
+/// Onboarding's life-stage step. Persists non-pregnancy stages to `/v1/life-stages` (Epic 5.1)
+/// and keeps the local marker so onboarding completes cleanly.
 #[tauri::command]
 pub async fn set_life_stage(app: AppHandle, core: State<'_, Core>, stage: LifeStage) -> Result<()> {
     let value = serde_json::to_string(&stage).map_err(Error::internal)?;
-    core.lock()
-        .await
-        .cache(&app)?
-        .set(cache::LIFE_STAGE, &value)
+    let api = &core.api;
+    let mut state = core.lock().await;
+    if stage != LifeStage::Pregnancy {
+        let body = api_types::LifeStageCreate {
+            mode: stage,
+            started_on: None,
+        };
+        let _ = state
+            .authed(&app, api, |t| {
+                let body = &body;
+                async move { api.create_life_stage(&t, body).await }
+            })
+            .await;
+    }
+    state.cache(&app)?.set(cache::LIFE_STAGE, &value)
 }
 
 /// Ends the session on the server when reachable, then wipes the cache either way.

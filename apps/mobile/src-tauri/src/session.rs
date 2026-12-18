@@ -144,6 +144,12 @@ impl State {
         self.cache(app)?.remove(cache::REFRESH_TOKEN)
     }
 
+    /// Drops the open cache handle and access token when the app locks (Epic 6.3, spec §8.3).
+    pub fn lock_cache(&mut self) {
+        self.access = None;
+        self.cache = None;
+    }
+
     /// Sign-out: closes and deletes the whole cache file (spec §8.3).
     pub fn wipe<R: Runtime>(&mut self, app: &AppHandle<R>) -> Result<()> {
         self.access = None;

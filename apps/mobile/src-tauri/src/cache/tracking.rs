@@ -3,7 +3,7 @@
 
 use super::Cache;
 use crate::error::{Error, Result};
-use api_types::{BbtLog, Cycle, DayLog, Snapshot, TestLog};
+use api_types::{BbtLog, Cycle, DayLog, LifeStageEntry, Pregnancy, Reminder, Snapshot, TestLog};
 use rusqlite::params;
 
 /// `kv` key of the last applied snapshot `rev`.
@@ -18,6 +18,21 @@ pub(super) const SCHEMA: &str = "
         kind text not null,
         json text not null,
         primary key (date, kind)
+    );
+    create table if not exists life_stages (
+        id text primary key,
+        started_on text not null,
+        json text not null
+    );
+    create table if not exists pregnancies (
+        id text primary key,
+        lmp_date text not null,
+        json text not null
+    );
+    create table if not exists reminders (
+        id text primary key,
+        kind text not null,
+        json text not null
     );
 ";
 
@@ -36,7 +51,9 @@ impl Cache {
         let tx = self.0.unchecked_transaction()?;
         if since == 0 {
             tx.execute_batch(
-                "delete from cycles; delete from day_logs; delete from bbt_logs; delete from test_logs;",
+                "delete from cycles; delete from day_logs; delete from bbt_logs; \
+                 delete from test_logs; delete from life_stages; delete from pregnancies; \
+                 delete from reminders;",
             )?;
         }
         for c in &snap.cycles {
@@ -78,6 +95,33 @@ impl Cache {
                 params![dt.date.to_string(), dt.kind.as_str()],
             )?;
         }
+        for s in &snap.life_stages {
+            tx.execute(
+                "insert or replace into life_stages (id, started_on, json) values (?1, ?2, ?3)",
+                params![s.id, s.started_on.to_string(), to_json(s)?],
+            )?;
+        }
+        for id in &snap.deleted_life_stages {
+            tx.execute("delete from life_stages where id = ?1", [id])?;
+        }
+        for p in &snap.pregnancies {
+            tx.execute(
+                "insert or replace into pregnancies (id, lmp_date, json) values (?1, ?2, ?3)",
+                params![p.id, p.lmp_date.to_string(), to_json(p)?],
+            )?;
+        }
+        for id in &snap.deleted_pregnancies {
+            tx.execute("delete from pregnancies where id = ?1", [id])?;
+        }
+        for r in &snap.reminders {
+            tx.execute(
+                "insert or replace into reminders (id, kind, json) values (?1, ?2, ?3)",
+                params![r.id, r.kind.as_str(), to_json(r)?],
+            )?;
+        }
+        for id in &snap.deleted_reminders {
+            tx.execute("delete from reminders where id = ?1", [id])?;
+        }
         tx.execute(
             "insert or replace into kv (key, value) values (?1, ?2)",
             params![SYNC_REV, snap.rev.to_string()],
@@ -104,6 +148,21 @@ impl Cache {
     /// All cached LH and pregnancy test logs, oldest first.
     pub fn test_logs(&self) -> Result<Vec<TestLog>> {
         self.read_all("select json from test_logs order by date, kind")
+    }
+
+    /// All cached life-stage entries, oldest first.
+    pub fn life_stages(&self) -> Result<Vec<LifeStageEntry>> {
+        self.read_all("select json from life_stages order by started_on, id")
+    }
+
+    /// All cached pregnancy records, newest first.
+    pub fn pregnancies(&self) -> Result<Vec<Pregnancy>> {
+        self.read_all("select json from pregnancies order by lmp_date desc, id desc")
+    }
+
+    /// All cached reminder rules.
+    pub fn reminders(&self) -> Result<Vec<Reminder>> {
+        self.read_all("select json from reminders order by kind, id")
     }
 
     fn read_all<T: serde::de::DeserializeOwned>(&self, sql: &str) -> Result<Vec<T>> {

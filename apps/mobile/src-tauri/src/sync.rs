@@ -32,6 +32,8 @@ pub async fn pull<R: Runtime>(state: &mut State, app: &AppHandle<R>, api: &Api) 
         let json = serde_json::to_string(&fresh).map_err(Error::internal)?;
         state.cache(app)?.set(cache::CATALOG, &json)?;
     }
+    let now = chrono::Utc::now().timestamp().to_string();
+    state.cache(app)?.set(cache::LAST_SYNCED_AT, &now)?;
     Ok(())
 }
 
