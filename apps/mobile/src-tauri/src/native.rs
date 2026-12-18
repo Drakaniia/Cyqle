@@ -3,7 +3,9 @@
 
 use crate::error::{Error, Result};
 use tauri::plugin::{Builder, TauriPlugin};
-use tauri::{AppHandle, Manager, Runtime};
+#[cfg(target_os = "android")]
+use tauri::Manager;
+use tauri::{AppHandle, Runtime};
 
 #[cfg(target_os = "android")]
 struct Keystore<R: Runtime>(tauri::plugin::PluginHandle<R>);

@@ -9,8 +9,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::async_runtime::Mutex;
 use tauri::{AppHandle, Manager, Runtime};
+use tokio::sync::{Mutex, MutexGuard};
 
 /// Refresh this long before the access token expires, to allow for clock skew and latency.
 const EXPIRY_MARGIN_SECS: i64 = 60;
@@ -42,7 +42,7 @@ impl Core {
         })
     }
 
-    pub async fn lock(&self) -> tauri::async_runtime::MutexGuard<'_, State> {
+    pub async fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().await
     }
 }

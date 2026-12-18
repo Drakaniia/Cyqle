@@ -21,6 +21,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"
 log = "0.4"
+tokio = { version = "1", features = ["sync"] }
 # rustls on ring with the Mozilla roots: the platform verifier needs extra JNI and Maven setup on
 # Android, and aws-lc needs CMake in the NDK build.
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }

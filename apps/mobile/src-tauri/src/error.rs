@@ -9,6 +9,10 @@ pub enum Error {
     /// The session ended (revoked, expired or signed out elsewhere). Sign in again.
     SignedOut,
     /// The user closed a sign-in sheet.
+    #[cfg_attr(
+        not(target_os = "android"),
+        expect(dead_code, reason = "only the Android sign-in sheet reports a cancel")
+    )]
     Cancelled,
     /// The API refused the request: the RFC 7807 title, e.g. "Invalid Or Expired Code".
     Api(String),
