@@ -120,3 +120,13 @@ pub struct MePatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub units: Option<Units>,
 }
+
+/// `life_stages.mode` (spec §3.6, §5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LifeStage {
+    Period,
+    Ttc,
+    Pregnancy,
+    Perimenopause,
+}

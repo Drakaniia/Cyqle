@@ -1,0 +1,74 @@
+//! The encrypted local cache (spec §8.3, §9): SQLCipher, keyed from the Android Keystore.
+//! Phase 2 keeps only small settings here; Phase 3 adds the synced health data.
+
+use crate::error::Result;
+use rusqlite::{Connection, OptionalExtension, params};
+use std::path::Path;
+
+pub struct Cache(Connection);
+
+/// Keys of the `kv` table.
+pub const REFRESH_TOKEN: &str = "refresh_token";
+pub const LIFE_STAGE: &str = "life_stage";
+
+impl Cache {
+    /// Opens or creates the cache at `path`. A wrong key fails here, not on a later read.
+    pub fn open(path: &Path, key: &[u8; 32]) -> Result<Self> {
+        let conn = Connection::open(path)?;
+        // Raw key form: SQLCipher skips its passphrase KDF.
+        conn.pragma_update(None, "key", format!("x'{}'", hex(key)))?;
+        conn.execute_batch(
+            "create table if not exists kv (key text primary key, value text not null);",
+        )?;
+        Ok(Self(conn))
+    }
+
+    pub fn get(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .0
+            .query_row("select value from kv where key = ?1", [key], |r| r.get(0))
+            .optional()?)
+    }
+
+    pub fn set(&self, key: &str, value: &str) -> Result<()> {
+        self.0.execute(
+            "insert into kv (key, value) values (?1, ?2) \
+             on conflict (key) do update set value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
+    pub fn remove(&self, key: &str) -> Result<()> {
+        self.0.execute("delete from kv where key = ?1", [key])?;
+        Ok(())
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trips_and_rejects_the_wrong_key() {
+        let dir = std::env::temp_dir().join(format!("cyqle-cache-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cache.db");
+        let _ = std::fs::remove_file(&path);
+
+        let cache = Cache::open(&path, &[7; 32]).unwrap();
+        cache.set(REFRESH_TOKEN, "a").unwrap();
+        cache.set(REFRESH_TOKEN, "b").unwrap();
+        assert_eq!(cache.get(REFRESH_TOKEN).unwrap().as_deref(), Some("b"));
+        cache.remove(REFRESH_TOKEN).unwrap();
+        assert_eq!(cache.get(REFRESH_TOKEN).unwrap(), None);
+        drop(cache);
+
+        assert!(Cache::open(&path, &[8; 32]).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

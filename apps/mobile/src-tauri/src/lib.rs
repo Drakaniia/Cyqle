@@ -1,9 +1,35 @@
-//! Rust core of the mobile app (spec §4.2). It will own HTTP, token storage and the encrypted
-//! cache; the webview only calls typed commands.
+//! Rust core of the mobile app (spec §4.2). It owns HTTP, token storage and the encrypted cache;
+//! the webview only calls the typed commands in [`commands`].
+
+mod api;
+mod cache;
+mod commands;
+mod error;
+mod native;
+mod session;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    if let Err(e) = tauri::Builder::default().run(tauri::generate_context!()) {
+    let result = session::Core::new()
+        .map_err(|e| format!("{e:?}"))
+        .and_then(|core| {
+            tauri::Builder::default()
+                .plugin(native::keystore())
+                .plugin(native::google_sign_in())
+                .manage(core)
+                .invoke_handler(tauri::generate_handler![
+                    commands::launch_state,
+                    commands::request_code,
+                    commands::verify_code,
+                    commands::sign_in_with_google,
+                    commands::get_me,
+                    commands::set_life_stage,
+                    commands::sign_out,
+                ])
+                .run(tauri::generate_context!())
+                .map_err(|e| e.to_string())
+        });
+    if let Err(e) = result {
         eprintln!("cyqle failed to start: {e}");
         std::process::exit(1);
     }
