@@ -15,6 +15,7 @@ const OVULATORY_DAYS: i64 = 1;
 /// Plain (unweighted) statistics, so insight cards can cite them ("your last 6 cycles averaged 29 days").
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct LengthStats {
     pub count: usize,
     pub mean: f64,
@@ -27,6 +28,7 @@ pub struct LengthStats {
 /// One completed cycle for the cycle-length history chart.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct CycleRecord {
     pub start: NaiveDate,
     pub length: i64,
@@ -37,6 +39,7 @@ pub struct CycleRecord {
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Insights {
     /// The last 12 valid cycles: not excluded, not outliers.
     pub cycle_length: Option<LengthStats>,
@@ -50,6 +53,7 @@ pub struct Insights {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Phase {
     Menstrual,
     Follicular,

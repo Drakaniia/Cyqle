@@ -6,6 +6,7 @@ const BBT_SHIFT_C: f64 = 0.2;
 /// A detected thermal shift, for the ovulation estimate and the temperature chart (spec §3.4).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct BbtShift {
     /// Confirmed ovulation: the day before the first high temp.
     pub ovulation: NaiveDate,

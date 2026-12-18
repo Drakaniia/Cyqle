@@ -6,10 +6,13 @@ description = "Pure, deterministic cycle prediction engine (spec §6). No I/O."
 
 [features]
 serde = ["dep:serde", "chrono/serde"]
+# utoipa schemas for the API's OpenAPI document. Derives only: no I/O.
+openapi = ["serde", "dep:utoipa"]
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"], optional = true }
+utoipa = { version = "5", features = ["chrono"], optional = true }
 
 [dev-dependencies]
 # float_roundtrip: golden f64 values must parse back bit-exact.

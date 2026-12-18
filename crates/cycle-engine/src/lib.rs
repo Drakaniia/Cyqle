@@ -15,6 +15,7 @@ use chrono::NaiveDate;
 /// One logged period. It also starts the cycle that runs until the next period's start.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Period {
     pub start: NaiveDate,
     /// Last bleeding day, inclusive. `None` while ongoing or not logged.
@@ -27,6 +28,7 @@ pub struct Period {
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct BbtReading {
     pub date: NaiveDate,
     pub celsius: f64,
@@ -36,6 +38,7 @@ pub struct BbtReading {
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Mode {
     Period,
     TryingToConceive,
@@ -49,6 +52,7 @@ pub enum Mode {
 /// One life stage (spec §3.6). It runs until the next stage's `since`.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Stage {
     pub since: NaiveDate,
     pub mode: Mode,
@@ -56,6 +60,7 @@ pub struct Stage {
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Input {
     pub periods: Vec<Period>,
     pub bbt: Vec<BbtReading>,
@@ -81,6 +86,7 @@ impl Input {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Confidence {
     Low,
     Medium,
@@ -89,6 +95,7 @@ pub enum Confidence {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum OvulationSource {
     Calendar,
     Lh,
@@ -98,6 +105,7 @@ pub enum OvulationSource {
 /// One projected cycle: the next period start and the fertile window before it.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Projection {
     pub start: NaiveDate,
     /// About a 68% interval (±σ·√k).
@@ -113,6 +121,7 @@ pub struct Projection {
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Forecast {
     /// 1-based day of the current cycle.
     pub cycle_day: i64,
@@ -133,6 +142,7 @@ pub struct Forecast {
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum Prediction {
     /// No periods logged yet.
     Empty,
