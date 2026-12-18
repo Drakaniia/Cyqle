@@ -35,3 +35,58 @@ jobs:
           # The released cross image ships NDK r21, which lacks the libunwind current Rust links against.
           # shortcut: floating `main` tag, pin a digest or release tag once cross ships one with NDK r25+.
           CROSS_TARGET_AARCH64_LINUX_ANDROID_IMAGE: ghcr.io/cross-rs/aarch64-linux-android:main
+
+  # Roadmap Epics 2.1 to 2.3: migrations and API tests against a real Postgres, plus the WASM build.
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: sqlx-cli
+      - run: sqlx migrate run --source infra/migrations
+      - run: cargo test -p api -- --include-ignored
+      - run: cargo clippy -p api --target wasm32-unknown-unknown -- -D warnings
+
+  # Migrate the staging Neon branch and deploy the staging Worker on every push to main.
+  # Off until the repo variable STAGING_READY is "true" (needs the secrets and Hyperdrive id below).
+  deploy-staging:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.STAGING_READY == 'true'
+    needs: [rust, api]
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: sqlx-cli
+      - run: sqlx migrate run --source infra/migrations
+        env:
+          DATABASE_URL: ${{ secrets.NEON_STAGING_DATABASE_URL }}
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          # worker-build 0.9 emits `import source`, which the action's default wrangler 3 cannot parse.
+          wranglerVersion: "4.176.0"
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: services/api
+          command: deploy --env staging

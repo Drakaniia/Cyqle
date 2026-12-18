@@ -43,7 +43,7 @@ This roadmap gives order and dependencies only. It has no dates or durations. Re
 |---|---|---|---|---|
 | 0 | Engine slice | Monorepo, CI and `cycle-engine` v1 (§6) | – | Done |
 | 1 | Spikes | Prove the hosting path and the Android plugins | 0 | Done |
-| 2 | Foundation | API skeleton, auth, field encryption, Android app shell | 1 (G1, G2) | Not started |
+| 2 | Foundation | API skeleton, auth, field encryption, Android app shell | 1 (G1, G2) | In progress |
 | 3 | Core tracking | Periods, day logs, catalog, predictions, offline cache, Home and Calendar | 2 | Not started |
 | 4 | Fertility & health | BBT, LH tests, cycle exclusion, insights and charts | 3 | Not started |
 | 5 | Modes & reminders | Life stages, pregnancy, push and local notifications | 3 | Not started |
@@ -141,27 +141,27 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 ## Phase 2: Foundation (§4, §5, §7, §8.1, §8.2)
 
 ### Epic 2.1: Monorepo scaffold (§4.1)
-- [ ] Create `crates/api-types`, `services/api`, `services/notifier` (stub), `apps/mobile` and `infra/` (wrangler config, migrations).
-- [ ] CI: API integration tests against a Postgres service container, `svelte-check` and lint, and an Android debug build job.
+- [ ] Create `crates/api-types`, `services/api`, `services/notifier` (stub), `apps/mobile` and `infra/` (wrangler config, migrations). Done: `crates/api-types`, `services/api` (with its `wrangler.toml`, since `worker-build` runs in the crate) and `infra/migrations`. Open: `services/notifier` and `apps/mobile`.
+- [ ] CI: API integration tests against a Postgres service container, `svelte-check` and lint, and an Android debug build job. Done: the `api` job (migrations, tests, WASM clippy). Open: the app jobs.
 - [ ] Generate OpenAPI from `api-types` (§7).
-- [ ] Set up staging and prod environments (branches of the Neon project `cyqle` in `aws-ap-southeast-1`, Worker environments), with deploys to staging on merge.
+- [ ] Set up staging and prod environments (branches of the Neon project `cyqle` in `aws-ap-southeast-1`, Worker environments), with deploys to staging on merge. Done: Worker envs and the `deploy-staging` job. Open: the Neon branches, Hyperdrive ids, secrets, and the `STAGING_READY` variable that turns the job on.
 - [ ] Measure p95 latency from a phone network against staging (carried from 1.1).
 
 ### Epic 2.2: Database baseline (§5)
-- [ ] Migrations for `users`, `sessions`, `devices` and `audit_log`.
-- [ ] Row-level security on `user_id` as defense in depth.
-- [ ] Store dates as `date`, never timestamps. Store the user timezone on `users`.
+- [x] Migrations for `users`, `sessions`, `devices` and `audit_log`.
+- [x] Row-level security on `user_id` as defense in depth. Policies apply to the `cyqle_app` role. `db::as_user` switches to it and sets `app.user_id` per transaction. Cross-user paths (sign-in lookup, notifier) run as the owner.
+- [x] Store dates as `date`, never timestamps. Store the user timezone on `users`.
 
 ### Epic 2.3: Field encryption (§8.1)
-- [ ] Generate a per-user DEK, wrapped by the master key from a Worker secret. Store `dek_wrapped` and `key_version`.
-- [ ] AES-256-GCM helper with a random nonce and `user_id + column` as AAD.
-- [ ] HMAC email lookup column (`email_hash`).
-- [ ] Design the key rotation and background re-wrap job. Implement it in Phase 7.
+- [x] Generate a per-user DEK, wrapped by the master key from a Worker secret. Store `dek_wrapped` and `key_version`. The DEK wrap also uses the user id as AAD. Loading the key from the Worker secret lands with auth (2.4).
+- [x] AES-256-GCM helper with a random nonce and `user_id + column` as AAD (`services/api/src/crypto.rs`).
+- [x] HMAC email lookup column (`email_hash`). Its key is a separate secret that does not rotate with the master key.
+- [x] Design the key rotation and background re-wrap job. Implement it in Phase 7. Design: module doc of `crypto.rs`.
 
 **Done when:** round-trip tests pass, a wrong-AAD decrypt fails, and a DB dump shows no plaintext email or health fields.
 
 ### Epic 2.4: Auth (§8.2) → needs Gate G3
-- [ ] G3: choose the transactional email provider (§12.6). Free tier only.
+- [ ] G3: choose the transactional email provider (§12.6). Free tier only. Deferred 2026-12-18: build OTP behind an email-sender trait with a log-only sender for staging, and pick the provider before real users. There is no domain yet, which rules out Resend for real users.
 - [ ] `POST /auth/otp/request` and `/verify`: 6 digits, 10-minute expiry, 5 attempts, hashed at rest.
 - [ ] `POST /auth/google`.
 - [ ] JWT access tokens (15 min) and rotating refresh tokens with reuse detection, hashed in the DB.
