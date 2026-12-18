@@ -2,6 +2,9 @@
 //! tokio-postgres through Hyperdrive to Neon, a Worker secret, and Cron → Queue → consumer.
 //!
 //! Routes:
+//! All queries use the `*_typed` calls: unnamed statements, because named ones (prepare, then
+//! Close on drop) broke the second statement on a Hyperdrive connection.
+//!
 //! - `GET /db`: one `select` through Hyperdrive. Reports wall time for connect + query.
 //! - `POST /seed`: writes one user's wrapped DEK and a year (365 rows) of encrypted day logs.
 //! - `GET /bench`: reads the year in one query, unwraps the DEK with `MASTER_KEY`, decrypts every
@@ -15,6 +18,7 @@ use chrono::{DateTime, Days, NaiveDate};
 use cycle_engine::{Input, Period, predict};
 use serde::{Deserialize, Serialize};
 use tokio_postgres::Client;
+use tokio_postgres::types::Type;
 use worker::postgres_tls::PassthroughTls;
 use worker::*;
 
@@ -108,7 +112,7 @@ async fn db(env: &Env) -> Result<Response> {
     let client = connect(env).await?;
     let t1 = Date::now().as_millis();
     let row = client
-        .query_one("select version()", &[])
+        .query_typed_one("select version()", &[])
         .await
         .map_err(pg)?;
     let t2 = Date::now().as_millis();
@@ -186,24 +190,31 @@ async fn seed(env: &Env, chunk: usize) -> Result<Response> {
 
     let client = connect(env).await?;
     client
-        .execute(
+        .execute_typed(
             "insert into spike_users (id, dek_wrapped) values ($1, $2)
              on conflict (id) do update set dek_wrapped = excluded.dek_wrapped",
-            &[&USER_ID, &dek_wrapped],
+            &[(&USER_ID, Type::INT8), (&dek_wrapped, Type::BYTEA)],
         )
         .await
         .map_err(|e| pg_at("upsert user", e))?;
     client
-        .execute("delete from spike_day_logs where user_id = $1", &[&USER_ID])
+        .execute_typed(
+            "delete from spike_day_logs where user_id = $1",
+            &[(&USER_ID, Type::INT8)],
+        )
         .await
         .map_err(|e| pg_at("delete logs", e))?;
     let mut n = 0;
     for (d, b) in days.chunks(chunk.max(1)).zip(blobs.chunks(chunk.max(1))) {
         n += client
-            .execute(
+            .execute_typed(
                 "insert into spike_day_logs (user_id, day, data_enc)
                  select $1, * from unnest($2::date[], $3::bytea[])",
-                &[&USER_ID, &d, &b],
+                &[
+                    (&USER_ID, Type::INT8),
+                    (&d, Type::DATE_ARRAY),
+                    (&b, Type::BYTEA_ARRAY),
+                ],
             )
             .await
             .map_err(|e| pg_at("insert logs", e))?;
@@ -225,11 +236,11 @@ async fn bench(env: &Env) -> Result<Response> {
     let t0 = Date::now().as_millis();
     // One round trip for the user and the year, the shape `/snapshot` needs.
     let rows = client
-        .query(
+        .query_typed(
             "select u.dek_wrapped, l.day, l.data_enc
              from spike_users u join spike_day_logs l on l.user_id = u.id
              where u.id = $1 order by l.day",
-            &[&USER_ID],
+            &[(&USER_ID, Type::INT8)],
         )
         .await
         .map_err(pg)?;
