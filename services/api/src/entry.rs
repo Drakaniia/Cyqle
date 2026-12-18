@@ -2,15 +2,16 @@
 //!
 //! Secrets (`wrangler secret put <NAME> --env <env>`), each 32 bytes in standard base64:
 //! `MASTER_KEY` (wraps DEKs), `EMAIL_HMAC_KEY` (email and token lookup hashes), `JWT_KEY`.
-//! Vars: `KEY_VERSION` (of `MASTER_KEY`, default 1); `EMAIL_MODE = "log"` writes OTP codes to the
+//! Vars: `GOOGLE_CLIENT_ID` (the web client the app requests ID tokens for);
+//! `KEY_VERSION` (of `MASTER_KEY`, default 1); `EMAIL_MODE = "log"` writes OTP codes to the
 //! Worker log instead of sending them (staging only, until gate G3 picks a provider).
 
 use crate::auth::jwt::{Claims, Jwt};
-use crate::auth::{otp, session};
+use crate::auth::{google, otp, session};
 use crate::crypto::ServerKeys;
 use crate::error::{ApiError, ApiResult};
 use crate::me;
-use api_types::{MePatch, OtpRequest, OtpVerify, Problem, RefreshRequest};
+use api_types::{GoogleSignIn, MePatch, OtpRequest, OtpVerify, Problem, RefreshRequest};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
@@ -19,7 +20,8 @@ use tokio_postgres::Client;
 use uuid::Uuid;
 use worker::postgres_tls::PassthroughTls;
 use worker::{
-    Context, Date, Env, Method, Request, Response, Result, console_error, console_log, event,
+    Context, Date, Env, Fetch, Method, Request, Response, Result, Url, console_error, console_log,
+    event,
 };
 
 #[event(fetch)]
@@ -50,6 +52,15 @@ async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {
             let body: OtpVerify = json_body(req).await?;
             let (client, keys) = (connect(env).await?, keys(env)?);
             let user = otp::verify(&client, &keys, &body.email, &body.code).await?;
+            let pair =
+                session::create(&client, &keys, &jwt(env)?, user, body.platform, now()).await?;
+            json(&pair)
+        }
+        (Method::Post, ["v1", "auth", "google"]) => {
+            let body: GoogleSignIn = json_body(req).await?;
+            let (sub, email) = google_identity(env, &body.id_token).await?;
+            let (client, keys) = (connect(env).await?, keys(env)?);
+            let user = google::sign_in(&client, &keys, &sub, &email).await?;
             let pair =
                 session::create(&client, &keys, &jwt(env)?, user, body.platform, now()).await?;
             json(&pair)
@@ -117,6 +128,24 @@ fn send_code(env: &Env, email: &str, code: &str) -> ApiResult<()> {
         }
         _ => Err(ApiError::client(503, "Email Delivery Not Configured")),
     }
+}
+
+/// Has Google check the ID token's signature, then checks it is ours and current.
+async fn google_identity(env: &Env, id_token: &str) -> ApiResult<(String, String)> {
+    if !google::looks_like_id_token(id_token) {
+        return Err(ApiError::client(401, "Invalid Google Token"));
+    }
+    let client_id = env.var("GOOGLE_CLIENT_ID").map_err(internal)?.to_string();
+    let url = Url::parse_with_params(google::TOKENINFO_URL, &[("id_token", id_token)])
+        .map_err(internal)?;
+    let mut resp = Fetch::Url(url).send().await.map_err(internal)?;
+    match resp.status_code() {
+        200 => {}
+        400 => return Err(ApiError::client(401, "Invalid Google Token")),
+        status => return Err(internal(format!("tokeninfo answered {status}"))),
+    }
+    let info: google::TokenInfo = resp.json().await.map_err(internal)?;
+    google::check_claims(&info, &client_id, now())
 }
 
 fn authenticate(req: &Request, env: &Env) -> ApiResult<Claims> {

@@ -25,8 +25,24 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    // One fixed key signs every build, so the Google sign-in Android client (SHA-1) always matches.
+    // CI writes the keystore from the ANDROID_KEYSTORE_* secrets; local builds without it use the
+    // default debug key.
+    val keystore = System.getenv("CYQLE_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (keystore != null) {
+            create("cyqle") {
+                storeFile = keystore
+                storeType = "PKCS12"
+                storePassword = System.getenv("CYQLE_KEYSTORE_PASSWORD")
+                keyAlias = "cyqle"
+                keyPassword = System.getenv("CYQLE_KEYSTORE_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         getByName("debug") {
+            if (keystore != null) signingConfig = signingConfigs.getByName("cyqle")
             manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true
@@ -39,6 +55,7 @@ android {
             }
         }
         getByName("release") {
+            if (keystore != null) signingConfig = signingConfigs.getByName("cyqle")
             optimization {
                enable = true
             }

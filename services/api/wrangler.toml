@@ -13,8 +13,11 @@ enabled = true
 # Each env points at its own branch of the Neon project `cyqle` (aws-ap-southeast-1).
 # Create once per env, with caching off (health reads must not be stale, spec §1.3):
 #   wrangler hyperdrive create cyqle-<env> --connection-string="<branch URL>" --caching-disabled
+# Vars are not inherited by envs. GOOGLE_CLIENT_ID is the web client of the GCP project `Cyqle`;
+# client IDs are public, so it is a var, not a secret.
 [env.staging]
 name = "cyqle-api-staging"
+vars = { GOOGLE_CLIENT_ID = "334043125552-p14i59d41mkpk2uevstbg3fi9if8grb0.apps.googleusercontent.com", EMAIL_MODE = "log" }
 
 [[env.staging.hyperdrive]]
 binding = "HYPERDRIVE"
@@ -22,6 +25,7 @@ id = "REPLACE_WITH_STAGING_HYPERDRIVE_ID"
 
 [env.production]
 name = "cyqle-api"
+vars = { GOOGLE_CLIENT_ID = "334043125552-p14i59d41mkpk2uevstbg3fi9if8grb0.apps.googleusercontent.com" }
 
 [[env.production.hyperdrive]]
 binding = "HYPERDRIVE"

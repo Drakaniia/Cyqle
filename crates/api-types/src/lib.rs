@@ -55,6 +55,13 @@ pub struct OtpVerify {
     pub platform: Platform,
 }
 
+/// `POST /v1/auth/google`: an ID token from Credential Manager for the server (web) client ID.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GoogleSignIn {
+    pub id_token: String,
+    pub platform: Platform,
+}
+
 /// `POST /v1/auth/refresh`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RefreshRequest {

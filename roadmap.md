@@ -163,7 +163,7 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 ### Epic 2.4: Auth (§8.2) → needs Gate G3
 - [ ] G3: choose the transactional email provider (§12.6). Free tier only. Deferred 2026-12-18: build OTP behind an email-sender trait with a log-only sender for staging, and pick the provider before real users. There is no domain yet, which rules out Resend for real users.
 - [x] `POST /auth/otp/request` and `/verify`: 6 digits, 10-minute expiry, 5 attempts, hashed at rest. Also a 60 s cooldown and 10 codes a day per email. Codes go to the Worker log until G3.
-- [ ] `POST /auth/google`.
+- [x] `POST /auth/google`. Checks the ID token through Google `tokeninfo` against the web client of GCP project `Cyqle`, then links to the account with the same verified email. APKs are signed with one fixed key (`ANDROID_KEYSTORE_*` secrets) for the Android client's SHA-1.
 - [x] JWT access tokens (15 min) and rotating refresh tokens with reuse detection, hashed in the DB. HS256 signed with the `JWT_KEY` secret. Reusing an old refresh token revokes the session.
 - [x] `POST /auth/refresh` and `/logout`. Session list and per-device revoke (`GET /me/sessions`, `DELETE /me/sessions/{id}`).
 - [ ] API conventions: RFC 7807 errors, idempotency keys on writes, ETag/If-Match support, cursor pagination (§7). Done: RFC 7807 and ETag/If-Match. Open: idempotency keys and cursor pagination, which land with the first create and list endpoints (3.1).

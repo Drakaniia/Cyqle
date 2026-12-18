@@ -2,7 +2,7 @@
 //! with `--include-ignored` after the migrations.
 
 use api::auth::jwt::Jwt;
-use api::auth::{otp, session};
+use api::auth::{google, otp, session};
 use api::crypto::{ServerKeys, random_uuid};
 use api::error::ApiError;
 use api::me;
@@ -278,4 +278,80 @@ async fn me_patch_needs_the_current_version_and_validates() {
         ),
         400
     );
+}
+
+fn token_info(email_verified: &str) -> google::TokenInfo {
+    google::TokenInfo {
+        aud: "web-client".into(),
+        iss: "https://accounts.google.com".into(),
+        exp: "2000".into(),
+        sub: "1234567890".into(),
+        email: Some("g@example.com".into()),
+        email_verified: Some(email_verified.into()),
+    }
+}
+
+#[test]
+fn google_claims_need_our_audience_a_live_token_and_a_verified_email() {
+    let ok = token_info("true");
+    assert_eq!(
+        google::check_claims(&ok, "web-client", 1_999).unwrap(),
+        ("1234567890".into(), "g@example.com".into())
+    );
+    let rejected = |info: &google::TokenInfo, now| {
+        status(google::check_claims(info, "web-client", now).unwrap_err())
+    };
+    assert_eq!(rejected(&ok, 2_000), 401);
+    assert_eq!(
+        status(google::check_claims(&ok, "other-client", 1_000).unwrap_err()),
+        401
+    );
+    let mut bad_iss = token_info("true");
+    bad_iss.iss = "evil.example.com".into();
+    assert_eq!(rejected(&bad_iss, 1_000), 401);
+    assert_eq!(rejected(&token_info("false"), 1_000), 401);
+
+    assert!(!google::looks_like_id_token("a.b.c"));
+    assert!(!google::looks_like_id_token(&format!(
+        "{}&x=1.b.c",
+        "a".repeat(120)
+    )));
+    assert!(google::looks_like_id_token(&format!(
+        "{}.b-_.c",
+        "a".repeat(120)
+    )));
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
+async fn google_links_to_the_email_account_and_never_moves() {
+    let (client, keys) = (connect().await, keys());
+    let email = email();
+    let code = otp::request(&client, &keys, &email).await.unwrap();
+    let by_otp = otp::verify(&client, &keys, &email, &code).await.unwrap();
+
+    let sub = random_uuid().unwrap().to_string();
+    let linked = google::sign_in(&client, &keys, &sub, &email).await.unwrap();
+    assert_eq!(linked, by_otp);
+    // Found by the Google id even if the Google email changed.
+    assert_eq!(
+        google::sign_in(&client, &keys, &sub, &self::email())
+            .await
+            .unwrap(),
+        by_otp
+    );
+    // A second Google account cannot take over the same email account.
+    let e = google::sign_in(&client, &keys, &random_uuid().unwrap().to_string(), &email).await;
+    assert_eq!(status(e.unwrap_err()), 409);
+
+    // A new email makes a new account.
+    let fresh = google::sign_in(
+        &client,
+        &keys,
+        &random_uuid().unwrap().to_string(),
+        &self::email(),
+    )
+    .await
+    .unwrap();
+    assert_ne!(fresh, by_otp);
 }
