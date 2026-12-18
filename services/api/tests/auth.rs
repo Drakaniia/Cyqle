@@ -1,29 +1,16 @@
 //! Auth and account flows against Postgres (roadmap Epic 2.4). `#[ignore]`d locally; CI runs them
 //! with `--include-ignored` after the migrations.
 
-use api::auth::jwt::Jwt;
+mod common;
+
 use api::auth::{google, otp, session};
 use api::crypto::{ServerKeys, random_uuid};
 use api::error::ApiError;
 use api::me;
 use api_types::{MePatch, Platform, Temperature, Units};
+use common::{connect, jwt, keys};
+use tokio_postgres::Client;
 use tokio_postgres::types::Type;
-use tokio_postgres::{Client, NoTls};
-
-async fn connect() -> Client {
-    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
-    let (client, conn) = tokio_postgres::connect(&url, NoTls).await.expect("connect");
-    tokio::spawn(conn);
-    client
-}
-
-fn keys() -> ServerKeys {
-    ServerKeys::new(&[1; 32], 1, &[7; 32]).unwrap()
-}
-
-fn jwt() -> Jwt {
-    Jwt::new(&[3; 32]).unwrap()
-}
 
 fn email() -> String {
     format!("auth-{}@example.com", random_uuid().unwrap())

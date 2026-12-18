@@ -1,27 +1,12 @@
 //! Database tests (roadmap Epics 2.2 and 2.3). They need a migrated Postgres at `DATABASE_URL`,
 //! so they are `#[ignore]`d locally and CI runs them with `--include-ignored`.
 
-use api::crypto::ServerKeys;
+mod common;
+
 use api::db::{as_user, create_user};
+use common::{connect, keys, unique_email};
 use tokio_postgres::types::Type;
-use tokio_postgres::{Client, NoTls};
 use uuid::Uuid;
-
-async fn connect() -> Client {
-    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
-    let (client, conn) = tokio_postgres::connect(&url, NoTls).await.expect("connect");
-    tokio::spawn(conn);
-    client
-}
-
-/// `email_hash` is unique, so each test user needs its own address.
-fn unique_email() -> String {
-    format!("user-{}@example.com", api::crypto::random_uuid().unwrap())
-}
-
-fn keys() -> ServerKeys {
-    ServerKeys::new(&[1; 32], 1, &[7; 32]).unwrap()
-}
 
 #[tokio::test]
 #[ignore = "needs Postgres"]
