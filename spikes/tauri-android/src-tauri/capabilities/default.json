@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Spike permissions: only the plugins under test.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "biometric:default",
+    "deep-link:default",
+    "notification:default"
+  ]
+}

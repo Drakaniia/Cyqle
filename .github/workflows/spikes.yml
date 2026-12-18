@@ -1,0 +1,112 @@
+name: Spikes
+
+# Phase 1 spikes (roadmap Epics 1.1 to 1.3). Builds run here, not locally (roadmap decision 7).
+on:
+  push:
+    branches: [main]
+    paths: ["spikes/**", "crates/**", ".github/workflows/spikes.yml"]
+  pull_request:
+    paths: ["spikes/**", "crates/**", ".github/workflows/spikes.yml"]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Migrate Neon and deploy the hosting spike Worker"
+        type: boolean
+        default: false
+
+jobs:
+  # Epic 1.3: SQLCipher with vendored OpenSSL cross-compiles for Android and runs under QEMU.
+  # The uploaded binaries run on a device or emulator: adb push, then adb shell /data/local/tmp/spike-sqlcipher.
+  sqlcipher-android:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [aarch64-linux-android, x86_64-linux-android]
+    defaults:
+      run:
+        working-directory: spikes/sqlcipher
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: spikes/sqlcipher
+      - uses: taiki-e/install-action@cross
+      - run: cross run --release --target ${{ matrix.target }} -- /tmp/spike.db
+        env:
+          # Same NDK r25+ image as the engine-android job in ci.yml.
+          CROSS_TARGET_AARCH64_LINUX_ANDROID_IMAGE: ghcr.io/cross-rs/aarch64-linux-android:main
+          CROSS_TARGET_X86_64_LINUX_ANDROID_IMAGE: ghcr.io/cross-rs/x86_64-linux-android:main
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spike-sqlcipher-${{ matrix.target }}
+          path: spikes/sqlcipher/target/${{ matrix.target }}/release/spike-sqlcipher
+
+  # Epic 1.2: Tauri 2 + SvelteKit debug APK (arm64 for phones, x86_64 for the emulator).
+  # Install: adb install -r app-universal-debug.apk
+  tauri-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: spikes/tauri-android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: spikes/tauri-android/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: spikes/tauri-android/src-tauri
+      - run: npm ci
+      - run: npm run check
+      # shortcut: gen/android is regenerated each run; commit it once custom Kotlin plugins land (G2).
+      - run: npx tauri android init --ci
+        env:
+          NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+      - run: npx tauri android build --debug --apk -t aarch64 -t x86_64
+        env:
+          NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spike-tauri-apk
+          path: spikes/tauri-android/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+
+  # Epic 1.1: the Worker builds to WASM. Deploy only on a manual run with deploy=true.
+  hosting:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: spikes/hosting
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: spikes/hosting
+      - run: cargo clippy --target wasm32-unknown-unknown -- -D warnings
+      - if: inputs.deploy
+        run: cargo install sqlx-cli --no-default-features --features rustls,postgres --locked
+      - if: inputs.deploy
+        run: sqlx migrate run
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+      - if: inputs.deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: spikes/hosting
