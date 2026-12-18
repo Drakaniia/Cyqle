@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-delete-period"
+description = "Enables the delete_period command without any pre-configured scope."
+commands.allow = ["delete_period"]
+
+[[permission]]
+identifier = "deny-delete-period"
+description = "Denies the delete_period command without any pre-configured scope."
+commands.deny = ["delete_period"]

@@ -1,6 +1,8 @@
 //! Typed IPC commands, the webview's only way out (spec §4.2, §8.3). Each is listed in
 //! `build.rs` and granted in `capabilities/default.json`.
 
+pub mod tracking;
+
 use crate::cache;
 use crate::error::{Error, Result};
 use crate::native;
@@ -62,15 +64,13 @@ pub async fn sign_in_with_google(app: AppHandle, core: State<'_, Core>) -> Resul
 /// The account settings. Also proves the session survives restarts and refreshes.
 #[tauri::command]
 pub async fn get_me(app: AppHandle, core: State<'_, Core>) -> Result<Me> {
-    let mut state = core.lock().await;
-    let token = state.access_token(&app, &core.api).await?;
-    if let Some(me) = core.api.me(&token).await? {
-        return Ok(me);
-    }
-    // Refused: maybe revoked, maybe the signing key rotated. Refresh once to find out.
-    state.expire_access();
-    let token = state.access_token(&app, &core.api).await?;
-    core.api.me(&token).await?.ok_or(Error::SignedOut)
+    let api = &core.api;
+    let (me, _) = core
+        .lock()
+        .await
+        .authed(&app, api, |t| async move { api.me(&t).await })
+        .await?;
+    Ok(me)
 }
 
 /// Onboarding's last step. Kept on device until the life-stages API lands (Epic 5.1).

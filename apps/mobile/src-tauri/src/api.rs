@@ -1,8 +1,10 @@
 //! HTTP client for the API (spec §4.2: the Rust core owns all network access).
 
+mod tracking;
+
 use crate::error::{Error, Result};
 use api_types::{Me, OtpRequest, OtpVerify, Platform, Problem, RefreshRequest, TokenPair};
-use reqwest::{Response, StatusCode};
+use reqwest::{RequestBuilder, Response, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::sync::Arc;
@@ -87,18 +89,24 @@ impl Api {
         .await
     }
 
-    /// `None` when the access token was refused, so the caller refreshes and retries once.
-    pub async fn me(&self, access_token: &str) -> Result<Option<Me>> {
-        let resp = self
-            .0
-            .get(format!("{BASE_URL}/v1/me"))
-            .bearer_auth(access_token)
-            .send()
-            .await?;
-        if resp.status() == StatusCode::UNAUTHORIZED {
+    /// The account settings and their version (the `ETag`, for `PATCH /v1/me`).
+    pub async fn me(&self, token: &str) -> Result<Option<(Me, i32)>> {
+        let Some(resp) = self.send(self.0.get(url("/v1/me")), token).await? else {
             return Ok(None);
-        }
-        read(resp).await.map(Some)
+        };
+        let version = etag(&resp);
+        let me = read(resp).await?;
+        Ok(Some((
+            me,
+            version.ok_or_else(|| Error::internal("no ETag"))?,
+        )))
+    }
+
+    /// Sends with the bearer token. `None` when the token was refused, so the caller refreshes
+    /// and retries once (see `State::authed`).
+    async fn send(&self, req: RequestBuilder, token: &str) -> Result<Option<Response>> {
+        let resp = req.bearer_auth(token).send().await?;
+        Ok((resp.status() != StatusCode::UNAUTHORIZED).then_some(resp))
     }
 
     async fn post<B: Serialize>(
@@ -107,12 +115,27 @@ impl Api {
         body: &B,
         bearer: Option<&str>,
     ) -> Result<Response> {
-        let mut req = self.0.post(format!("{BASE_URL}{path}")).json(body);
+        let mut req = self.0.post(url(path)).json(body);
         if let Some(token) = bearer {
             req = req.bearer_auth(token);
         }
         Ok(req.send().await?)
     }
+}
+
+fn url(path: &str) -> String {
+    format!("{BASE_URL}{path}")
+}
+
+/// The version from an `ETag: "<n>"` header.
+fn etag(resp: &Response) -> Option<i32> {
+    resp.headers()
+        .get("etag")?
+        .to_str()
+        .ok()?
+        .trim_matches('"')
+        .parse()
+        .ok()
 }
 
 async fn read<T: DeserializeOwned>(resp: Response) -> Result<T> {

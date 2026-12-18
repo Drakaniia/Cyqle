@@ -15,6 +15,13 @@
     "allow-set-life-stage",
     "allow-sign-out",
     "allow-set-secure-screen",
-    "allow-set-app-icon"
+    "allow-set-app-icon",
+    "allow-sync",
+    "allow-get-tracking",
+    "allow-save-cycle-basics",
+    "allow-start-period",
+    "allow-end-period",
+    "allow-delete-period",
+    "allow-save-day-log"
   ]
 }

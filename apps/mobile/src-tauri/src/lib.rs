@@ -7,6 +7,7 @@ mod commands;
 mod error;
 mod native;
 mod session;
+mod sync;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -28,6 +29,13 @@ pub fn run() {
                     commands::sign_out,
                     commands::set_secure_screen,
                     commands::set_app_icon,
+                    commands::tracking::sync,
+                    commands::tracking::get_tracking,
+                    commands::tracking::save_cycle_basics,
+                    commands::tracking::start_period,
+                    commands::tracking::end_period,
+                    commands::tracking::delete_period,
+                    commands::tracking::save_day_log,
                 ])
                 .run(tauri::generate_context!())
                 .map_err(|e| e.to_string())

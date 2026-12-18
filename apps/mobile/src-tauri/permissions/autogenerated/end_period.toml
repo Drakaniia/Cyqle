@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-end-period"
+description = "Enables the end_period command without any pre-configured scope."
+commands.allow = ["end_period"]
+
+[[permission]]
+identifier = "deny-end-period"
+description = "Denies the end_period command without any pre-configured scope."
+commands.deny = ["end_period"]

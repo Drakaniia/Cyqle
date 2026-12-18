@@ -1,0 +1,129 @@
+//! Tracking endpoints: snapshot, catalog, cycles, day logs and account settings (Epics 3.1 to
+//! 3.5). Each authed call returns `None` when the token was refused.
+
+use super::{Api, ok, read, url};
+use crate::error::{Error, Result};
+use api_types::{
+    Cycle, CycleCreate, CyclePatch, DayLog, DayLogConflict, DayLogPut, Me, MePatch, Snapshot,
+    SymptomCatalog,
+};
+use chrono::NaiveDate;
+use reqwest::{Response, StatusCode};
+
+impl Api {
+    pub async fn snapshot(&self, token: &str, since: i64) -> Result<Option<Snapshot>> {
+        let req = self.0.get(url(&format!("/v1/snapshot?since={since}")));
+        read_some(self.send(req, token).await?).await
+    }
+
+    /// `None` when `known` is still the current version (304). The catalog is public.
+    pub async fn catalog(&self, known: Option<i32>) -> Result<Option<SymptomCatalog>> {
+        let path = match known {
+            Some(v) => format!("/v1/catalog/symptoms?version={v}"),
+            None => "/v1/catalog/symptoms".into(),
+        };
+        let resp = self.0.get(url(&path)).send().await?;
+        if resp.status() == StatusCode::NOT_MODIFIED {
+            return Ok(None);
+        }
+        read(resp).await.map(Some)
+    }
+
+    pub async fn patch_me(&self, token: &str, version: i32, body: &MePatch) -> Result<Option<Me>> {
+        let req = self
+            .0
+            .patch(url("/v1/me"))
+            .header("if-match", format!("\"{version}\""))
+            .json(body);
+        read_some(self.send(req, token).await?).await
+    }
+
+    pub async fn create_cycle(&self, token: &str, body: &CycleCreate) -> Result<Option<Cycle>> {
+        let req = self.0.post(url("/v1/cycles")).json(body);
+        read_some(self.send(req, token).await?).await
+    }
+
+    pub async fn patch_cycle(
+        &self,
+        token: &str,
+        id: &str,
+        version: i32,
+        body: &CyclePatch,
+    ) -> Result<Option<Cycle>> {
+        let req = self
+            .0
+            .patch(url(&format!("/v1/cycles/{id}")))
+            .header("if-match", format!("\"{version}\""))
+            .json(body);
+        read_some(self.send(req, token).await?).await
+    }
+
+    pub async fn delete_cycle(&self, token: &str, id: &str, version: i32) -> Result<Option<()>> {
+        let req = self
+            .0
+            .delete(url(&format!("/v1/cycles/{id}")))
+            .header("if-match", format!("\"{version}\""));
+        match self.send(req, token).await? {
+            Some(resp) => ok(resp).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// `version` 0 means "no log for this day yet". A 409 is `Error::Conflict` with the server's
+    /// copy, for the keep-mine-or-theirs prompt.
+    pub async fn put_log(
+        &self,
+        token: &str,
+        date: NaiveDate,
+        version: i32,
+        body: &DayLogPut,
+    ) -> Result<Option<DayLog>> {
+        let req = self
+            .0
+            .put(url(&format!("/v1/logs/{date}")))
+            .header("if-match", format!("\"{version}\""))
+            .json(body);
+        match self.send(req, token).await? {
+            Some(resp) => log_reply(resp).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
+    pub async fn delete_log(
+        &self,
+        token: &str,
+        date: NaiveDate,
+        version: i32,
+    ) -> Result<Option<()>> {
+        let req = self
+            .0
+            .delete(url(&format!("/v1/logs/{date}")))
+            .header("if-match", format!("\"{version}\""));
+        match self.send(req, token).await? {
+            Some(resp) if resp.status() == StatusCode::CONFLICT => Err(conflict(resp).await),
+            Some(resp) => ok(resp).await.map(Some),
+            None => Ok(None),
+        }
+    }
+}
+
+async fn read_some<T: serde::de::DeserializeOwned>(resp: Option<Response>) -> Result<Option<T>> {
+    match resp {
+        Some(resp) => read(resp).await.map(Some),
+        None => Ok(None),
+    }
+}
+
+async fn log_reply(resp: Response) -> Result<DayLog> {
+    if resp.status() == StatusCode::CONFLICT {
+        return Err(conflict(resp).await);
+    }
+    read(resp).await
+}
+
+async fn conflict(resp: Response) -> Error {
+    match resp.json::<DayLogConflict>().await {
+        Ok(c) => Error::Conflict(c.current.map(Box::new)),
+        Err(e) => Error::internal(format!("conflict body: {e}")),
+    }
+}

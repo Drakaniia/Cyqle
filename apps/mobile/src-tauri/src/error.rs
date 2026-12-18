@@ -14,6 +14,9 @@ pub enum Error {
         expect(dead_code, reason = "only the Android sign-in sheet reports a cancel")
     )]
     Cancelled,
+    /// A day log changed on another device. Carries the server's copy (none when deleted) for
+    /// the keep-mine-or-theirs prompt (spec §5).
+    Conflict(Option<Box<api_types::DayLog>>),
     /// The API refused the request: the RFC 7807 title, e.g. "Invalid Or Expired Code".
     Api(String),
     /// A bug or a broken device; the message is for logs, not for display.

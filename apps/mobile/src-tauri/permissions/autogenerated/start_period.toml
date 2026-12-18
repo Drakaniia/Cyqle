@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-start-period"
+description = "Enables the start_period command without any pre-configured scope."
+commands.allow = ["start_period"]
+
+[[permission]]
+identifier = "deny-start-period"
+description = "Denies the start_period command without any pre-configured scope."
+commands.deny = ["start_period"]

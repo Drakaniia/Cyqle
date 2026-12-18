@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-day-log"
+description = "Enables the save_day_log command without any pre-configured scope."
+commands.allow = ["save_day_log"]
+
+[[permission]]
+identifier = "deny-save-day-log"
+description = "Denies the save_day_log command without any pre-configured scope."
+commands.deny = ["save_day_log"]

@@ -112,6 +112,27 @@ impl State {
         }
     }
 
+    /// Runs `call` with a live token. When the server refuses it (`None`: maybe revoked, maybe
+    /// the signing key rotated), refreshes once and retries to find out.
+    pub async fn authed<R: Runtime, T, F, Fut>(
+        &mut self,
+        app: &AppHandle<R>,
+        api: &Api,
+        mut call: F,
+    ) -> Result<T>
+    where
+        F: FnMut(String) -> Fut,
+        Fut: std::future::Future<Output = Result<Option<T>>> + Send,
+    {
+        let token = self.access_token(app, api).await?;
+        if let Some(value) = call(token).await? {
+            return Ok(value);
+        }
+        self.expire_access();
+        let token = self.access_token(app, api).await?;
+        call(token).await?.ok_or(Error::SignedOut)
+    }
+
     /// Drops the access token so the next call refreshes (after the server refused it).
     pub fn expire_access(&mut self) {
         self.access = None;

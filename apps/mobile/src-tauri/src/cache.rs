@@ -1,5 +1,7 @@
 //! The encrypted local cache (spec §8.3, §9): SQLCipher, keyed from the Android Keystore.
-//! Phase 2 keeps only small settings here; Phase 3 adds the synced health data.
+//! Small settings live in `kv`; the synced health data is in [`tracking`].
+
+mod tracking;
 
 use crate::error::Result;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -10,6 +12,10 @@ pub struct Cache(Connection);
 /// Keys of the `kv` table.
 pub const REFRESH_TOKEN: &str = "refresh_token";
 pub const LIFE_STAGE: &str = "life_stage";
+/// The account settings (`Me`) as JSON, from the last sync.
+pub const ME: &str = "me";
+/// The symptom catalog as JSON, refreshed by version (Epic 3.3).
+pub const CATALOG: &str = "catalog";
 
 impl Cache {
     /// Opens or creates the cache at `path`. A wrong key fails here, not on a later read.
@@ -20,6 +26,7 @@ impl Cache {
         conn.execute_batch(
             "create table if not exists kv (key text primary key, value text not null);",
         )?;
+        conn.execute_batch(tracking::SCHEMA)?;
         Ok(Self(conn))
     }
 

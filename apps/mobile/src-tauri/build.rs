@@ -8,6 +8,13 @@ const COMMANDS: &[&str] = &[
     "sign_out",
     "set_secure_screen",
     "set_app_icon",
+    "sync",
+    "get_tracking",
+    "save_cycle_basics",
+    "start_period",
+    "end_period",
+    "delete_period",
+    "save_day_log",
 ];
 
 fn main() {
