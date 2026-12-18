@@ -1,0 +1,20 @@
+[package]
+name = "cycle-engine"
+version = "0.1.0"
+edition = "2024"
+description = "Pure, deterministic cycle prediction engine (spec §6). No I/O."
+
+[features]
+serde = ["dep:serde", "chrono/serde"]
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+serde = { version = "1", features = ["derive"], optional = true }
+
+[dev-dependencies]
+# float_roundtrip: golden f64 values must parse back bit-exact.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[[test]]
+name = "golden"
+required-features = ["serde"]

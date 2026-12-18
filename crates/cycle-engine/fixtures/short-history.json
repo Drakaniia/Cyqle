@@ -1,0 +1,93 @@
+{
+  "today": "2026-02-10",
+  "input": {
+    "periods": [
+      {
+        "start": "2026-01-01",
+        "end": "2026-01-05",
+        "excluded": false,
+        "keep_outlier": false
+      },
+      {
+        "start": "2026-02-02",
+        "end": "2026-02-06",
+        "excluded": false,
+        "keep_outlier": false
+      }
+    ],
+    "bbt": [],
+    "lh_positive": [],
+    "stages": [],
+    "luteal_override": null
+  },
+  "expected": {
+    "Cycle": {
+      "cycle_day": 9,
+      "mean_length": 29.55490767735666,
+      "sigma": 4.0,
+      "confidence": "Low",
+      "irregular": false,
+      "late_by": null,
+      "period_length": 5,
+      "luteal_length": 14,
+      "next": [
+        {
+          "start": "2026-03-04",
+          "range": [
+            "2026-02-28",
+            "2026-03-08"
+          ],
+          "wide": [
+            "2026-02-26",
+            "2026-03-10"
+          ],
+          "ovulation": "2026-02-18",
+          "ovulation_source": "Calendar",
+          "fertile": [
+            "2026-02-13",
+            "2026-02-19"
+          ],
+          "precise": true
+        },
+        {
+          "start": "2026-04-02",
+          "range": [
+            "2026-03-27",
+            "2026-04-08"
+          ],
+          "wide": [
+            "2026-03-25",
+            "2026-04-10"
+          ],
+          "ovulation": "2026-03-19",
+          "ovulation_source": "Calendar",
+          "fertile": [
+            "2026-03-14",
+            "2026-03-20"
+          ],
+          "precise": true
+        },
+        {
+          "start": "2026-05-02",
+          "range": [
+            "2026-04-25",
+            "2026-05-09"
+          ],
+          "wide": [
+            "2026-04-22",
+            "2026-05-12"
+          ],
+          "ovulation": "2026-04-18",
+          "ovulation_source": "Calendar",
+          "fertile": [
+            "2026-04-13",
+            "2026-04-19"
+          ],
+          "precise": true
+        }
+      ],
+      "outliers": [],
+      "see_clinician": false
+    }
+  }
+}

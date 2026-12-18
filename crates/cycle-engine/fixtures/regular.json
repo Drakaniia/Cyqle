@@ -1,0 +1,123 @@
+{
+  "today": "2026-06-25",
+  "input": {
+    "periods": [
+      {
+        "start": "2026-01-01",
+        "end": "2026-01-05",
+        "excluded": false,
+        "keep_outlier": false
+      },
+      {
+        "start": "2026-01-29",
+        "end": "2026-02-02",
+        "excluded": false,
+        "keep_outlier": false
+      },
+      {
+        "start": "2026-02-26",
+        "end": "2026-03-02",
+        "excluded": false,
+        "keep_outlier": false
+      },
+      {
+        "start": "2026-03-26",
+        "end": "2026-03-30",
+        "excluded": false,
+        "keep_outlier": false
+      },
+      {
+        "start": "2026-04-23",
+        "end": "2026-04-27",
+        "excluded": false,
+        "keep_outlier": false
+      },
+      {
+        "start": "2026-05-21",
+        "end": "2026-05-25",
+        "excluded": false,
+        "keep_outlier": false
+      },
+      {
+        "start": "2026-06-18",
+        "end": "2026-06-22",
+        "excluded": false,
+        "keep_outlier": false
+      }
+    ],
+    "bbt": [],
+    "lh_positive": [],
+    "stages": [],
+    "luteal_override": null
+  },
+  "expected": {
+    "Cycle": {
+      "cycle_day": 8,
+      "mean_length": 28.000000000000004,
+      "sigma": 3.921579815941476e-15,
+      "confidence": "High",
+      "irregular": false,
+      "late_by": null,
+      "period_length": 5,
+      "luteal_length": 14,
+      "next": [
+        {
+          "start": "2026-07-16",
+          "range": [
+            "2026-07-15",
+            "2026-07-17"
+          ],
+          "wide": [
+            "2026-07-15",
+            "2026-07-17"
+          ],
+          "ovulation": "2026-07-02",
+          "ovulation_source": "Calendar",
+          "fertile": [
+            "2026-06-27",
+            "2026-07-03"
+          ],
+          "precise": true
+        },
+        {
+          "start": "2026-08-13",
+          "range": [
+            "2026-08-12",
+            "2026-08-14"
+          ],
+          "wide": [
+            "2026-08-12",
+            "2026-08-14"
+          ],
+          "ovulation": "2026-07-30",
+          "ovulation_source": "Calendar",
+          "fertile": [
+            "2026-07-25",
+            "2026-07-31"
+          ],
+          "precise": true
+        },
+        {
+          "start": "2026-09-10",
+          "range": [
+            "2026-09-09",
+            "2026-09-11"
+          ],
+          "wide": [
+            "2026-09-09",
+            "2026-09-11"
+          ],
+          "ovulation": "2026-08-27",
+          "ovulation_source": "Calendar",
+          "fertile": [
+            "2026-08-22",
+            "2026-08-28"
+          ],
+          "precise": true
+        }
+      ],
+      "outliers": [],
+      "see_clinician": false
+    }
+  }
+}
