@@ -91,6 +91,16 @@ jobs:
       - run: npm run lint
       # Runner machine variables are not in the `env` context, so export via the shell.
       - run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      # Vendored OpenSSL (for SQLCipher) calls GNU-prefixed binutils, which NDK r23+ no longer ships.
+      - name: Alias NDK binutils for OpenSSL
+        run: |
+          bin="$RUNNER_TEMP/ndk-binutils"; mkdir -p "$bin"
+          llvm="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          for t in aarch64-linux-android x86_64-linux-android; do
+            ln -s "$llvm/llvm-ranlib" "$bin/$t-ranlib"
+            ln -s "$llvm/llvm-ar" "$bin/$t-ar"
+          done
+          echo "$bin" >> "$GITHUB_PATH"
       # Sign with the fixed app key (gradle reads CYQLE_KEYSTORE). Fork PRs have no secrets and
       # fall back to the default debug key.
       - name: Write signing keystore
