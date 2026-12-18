@@ -19,6 +19,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       # Runs the tests (golden fixtures need `serde`) and enforces the engine coverage target (spec §11).
       - run: cargo llvm-cov -p cycle-engine --all-features --fail-under-lines 90
+      - run: cargo test -p api-types --all-features
+      - run: cargo test -p api --lib
 
   # Spec §6.7 cross-check: the engine and its golden fixtures on the Android target, under QEMU.
   engine-android:
