@@ -5,6 +5,7 @@
 //! Vars: `GOOGLE_CLIENT_ID` (the web client the app requests ID tokens for);
 //! `KEY_VERSION` (of `MASTER_KEY`, default 1); `EMAIL_MODE = "log"` writes OTP codes to the
 //! Worker log instead of sending them (staging only, until gate G3 picks a provider).
+//! Rate limit bindings, per client IP: `AUTH_LIMITER` (sign-in routes), `API_LIMITER` (the rest).
 
 use crate::auth::jwt::{Claims, Jwt};
 use crate::auth::{google, otp, session};
@@ -40,6 +41,7 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
 async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {
     let path = req.path();
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
+    rate_limit(req, env, segments.get(1) == Some(&"auth")).await?;
     match (req.method(), segments.as_slice()) {
         (Method::Get, ["v1", "health"]) => health(env).await,
         (Method::Post, ["v1", "auth", "otp", "request"]) => {
@@ -127,6 +129,28 @@ fn send_code(env: &Env, email: &str, code: &str) -> ApiResult<()> {
             Ok(())
         }
         _ => Err(ApiError::client(503, "Email Delivery Not Configured")),
+    }
+}
+
+/// 429 once this client IP is over its budget. A missing binding is a 500: never fail open.
+async fn rate_limit(req: &Request, env: &Env, auth: bool) -> ApiResult<()> {
+    let binding = if auth { "AUTH_LIMITER" } else { "API_LIMITER" };
+    // Cloudflare sets this header at the edge; clients cannot override it.
+    let ip = req
+        .headers()
+        .get("cf-connecting-ip")
+        .map_err(internal)?
+        .unwrap_or_default();
+    let outcome = env
+        .rate_limiter(binding)
+        .map_err(internal)?
+        .limit(ip)
+        .await
+        .map_err(internal)?;
+    if outcome.success {
+        Ok(())
+    } else {
+        Err(ApiError::client(429, "Too Many Requests"))
     }
 }
 

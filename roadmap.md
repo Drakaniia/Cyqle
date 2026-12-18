@@ -170,8 +170,8 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 - [x] `GET/PATCH /me` (locale, timezone, units). Timezones are checked against Postgres `pg_timezone_names`.
 
 ### Epic 2.5: Edge Worker (§4)
-- [ ] Routing to the API, WAF rules and rate limiting.
-- [ ] Turnstile verification on the OTP endpoints.
+- [ ] Routing to the API, WAF rules and rate limiting. Done: per-IP rate limits as Worker bindings (`AUTH_LIMITER` 10/min on `/v1/auth/*`, `API_LIMITER` 300/min elsewhere), checked in the API Worker itself, so there is no separate edge Worker. Open: WAF rules need a Cloudflare zone, so they wait for a domain.
+- [ ] Turnstile verification on the OTP endpoints. Waits for 2.6: the widget is tied to the app's hostname, and the per-IP and per-email limits cover abuse until then.
 
 ### Epic 2.6: Android app shell (§4.2, §8.3)
 - [ ] Custom Kotlin plugins from G2: Keystore secure storage, FCM token and push, `FLAG_SECURE` at runtime, icon and name via `activity-alias`.
