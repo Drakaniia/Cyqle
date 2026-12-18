@@ -13,6 +13,8 @@ struct Keystore<R: Runtime>(tauri::plugin::PluginHandle<R>);
 struct GoogleSignIn<R: Runtime>(tauri::plugin::PluginHandle<R>);
 #[cfg(target_os = "android")]
 struct Privacy<R: Runtime>(tauri::plugin::PluginHandle<R>);
+#[cfg(target_os = "android")]
+struct Notifications<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
 pub fn keystore<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("keystore")
@@ -44,6 +46,18 @@ pub fn privacy<R: Runtime>() -> TauriPlugin<R> {
             #[cfg(target_os = "android")]
             _app.manage(Privacy(
                 _api.register_android_plugin("dev.cyqle.app", "PrivacyPlugin")?,
+            ));
+            Ok(())
+        })
+        .build()
+}
+
+pub fn notifications<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("notifications")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _app.manage(Notifications(
+                _api.register_android_plugin("dev.cyqle.app", "NotificationsPlugin")?,
             ));
             Ok(())
         })
@@ -150,5 +164,284 @@ pub fn set_app_icon<R: Runtime>(app: &AppHandle<R>, icon: AppIcon) -> Result<()>
     {
         let _ = (app, icon);
         Err(Error::internal("icon switching is Android-only for now"))
+    }
+}
+
+/// Opens the native Android share sheet for a file in the app cache dir (Epic 6.2).
+pub fn share_file<R: Runtime>(
+    app: &AppHandle<R>,
+    path: &str,
+    mime_type: &str,
+    title: &str,
+) -> Result<()> {
+    #[cfg(target_os = "android")]
+    {
+        app.state::<Privacy<R>>()
+            .0
+            .run_mobile_plugin::<serde::de::IgnoredAny>(
+                "shareFile",
+                serde_json::json!({
+                    "path": path,
+                    "mimeType": mime_type,
+                    "title": title,
+                }),
+            )
+            .map(drop)
+            .map_err(Error::internal)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, path, mime_type, title);
+        Ok(())
+    }
+}
+
+/// One local alarm scheduled via `NotificationsPlugin.syncSchedule` (Epic 5.5).
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalNotificationEvent {
+    pub id: i32,
+    pub trigger_at_ms: i64,
+    pub title: String,
+    pub body: String,
+}
+
+/// Whether Android 13+ `POST_NOTIFICATIONS` is granted (always true on Android < 13 / desktop).
+pub fn notification_permission_granted<R: Runtime>(app: &AppHandle<R>) -> Result<bool> {
+    #[cfg(target_os = "android")]
+    {
+        #[derive(serde::Deserialize)]
+        struct Resp {
+            granted: bool,
+        }
+        let resp: Resp = app
+            .state::<Notifications<R>>()
+            .0
+            .run_mobile_plugin("permissionStatus", ())
+            .map_err(Error::internal)?;
+        Ok(resp.granted)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(true)
+    }
+}
+
+/// Prompts the user for Android 13+ `POST_NOTIFICATIONS` after in-app consent (Epic 5.6).
+pub async fn request_notification_permission<R: Runtime>(app: &AppHandle<R>) -> Result<bool> {
+    #[cfg(target_os = "android")]
+    {
+        #[derive(serde::Deserialize)]
+        struct Resp {
+            granted: bool,
+        }
+        let resp: Resp = app
+            .state::<Notifications<R>>()
+            .0
+            .run_mobile_plugin_async("requestPermission", ())
+            .await
+            .map_err(Error::internal)?;
+        Ok(resp.granted)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(true)
+    }
+}
+
+/// Replaces all scheduled 7-day local fallback alarms on Android (Epic 5.5).
+pub fn sync_local_notifications<R: Runtime>(
+    app: &AppHandle<R>,
+    events: &[LocalNotificationEvent],
+) -> Result<()> {
+    #[cfg(target_os = "android")]
+    {
+        app.state::<Notifications<R>>()
+            .0
+            .run_mobile_plugin::<serde::de::IgnoredAny>(
+                "syncSchedule",
+                serde_json::json!({ "events": events }),
+            )
+            .map(drop)
+            .map_err(Error::internal)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, events);
+        Ok(())
+    }
+}
+
+/// Fetches the Android FCM registration token if Firebase Messaging is configured, else `None`.
+pub async fn fcm_token<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    #[cfg(target_os = "android")]
+    {
+        #[derive(serde::Deserialize)]
+        struct Resp {
+            token: Option<String>,
+        }
+        app.state::<Notifications<R>>()
+            .0
+            .run_mobile_plugin_async::<Resp>("fcmToken", ())
+            .await
+            .ok()
+            .and_then(|r| r.token)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        None
+    }
+}
+
+/// App lock status from `KeystorePlugin` (Epic 6.3, spec §3.10, §8.3).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LockStatus {
+    pub enabled: bool,
+    pub locked: bool,
+    pub biometric_enabled: bool,
+    pub biometric_available: bool,
+    pub timeout_secs: i32,
+}
+
+/// Current discreet/screen-protection status from `PrivacyPlugin` (Epics 6.3, 6.4).
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiscreetStatus {
+    pub secure_screen: bool,
+    pub icon: AppIcon,
+}
+
+pub fn lock_status<R: Runtime>(app: &AppHandle<R>) -> Result<LockStatus> {
+    #[cfg(target_os = "android")]
+    {
+        app.state::<Keystore<R>>()
+            .0
+            .run_mobile_plugin("lockStatus", ())
+            .map_err(Error::internal)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(LockStatus {
+            enabled: false,
+            locked: false,
+            biometric_enabled: false,
+            biometric_available: false,
+            timeout_secs: 60,
+        })
+    }
+}
+
+pub async fn set_lock<R: Runtime>(
+    app: &AppHandle<R>,
+    enabled: bool,
+    pin: Option<&str>,
+    biometric_enabled: bool,
+    timeout_secs: i32,
+) -> Result<()> {
+    #[cfg(target_os = "android")]
+    {
+        let args = serde_json::json!({
+            "enabled": enabled,
+            "pin": pin,
+            "biometricEnabled": biometric_enabled,
+            "timeoutSecs": timeout_secs,
+        });
+        match app
+            .state::<Keystore<R>>()
+            .0
+            .run_mobile_plugin_async::<serde::de::IgnoredAny>("setLock", args)
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(e) if e.to_string().contains("cancelled") => Err(Error::Cancelled),
+            Err(e) => Err(Error::Api(e.to_string())),
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, enabled, pin, biometric_enabled, timeout_secs);
+        Ok(())
+    }
+}
+
+pub fn unlock_with_pin<R: Runtime>(app: &AppHandle<R>, pin: &str) -> Result<()> {
+    #[cfg(target_os = "android")]
+    {
+        match app
+            .state::<Keystore<R>>()
+            .0
+            .run_mobile_plugin::<serde::de::IgnoredAny>(
+                "unlockWithPin",
+                serde_json::json!({ "pin": pin }),
+            ) {
+            Ok(_) => Ok(()),
+            Err(e) if e.to_string().contains("wrong_pin") => Err(Error::Api("Wrong PIN".into())),
+            Err(e) => Err(Error::internal(e)),
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, pin);
+        Ok(())
+    }
+}
+
+pub async fn unlock_with_biometric<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
+    #[cfg(target_os = "android")]
+    {
+        match app
+            .state::<Keystore<R>>()
+            .0
+            .run_mobile_plugin_async::<serde::de::IgnoredAny>("unlockWithBiometric", ())
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(e) if e.to_string().contains("cancelled") => Err(Error::Cancelled),
+            Err(e) => Err(Error::internal(e)),
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(())
+    }
+}
+
+pub fn lock_now<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
+    #[cfg(target_os = "android")]
+    {
+        app.state::<Keystore<R>>()
+            .0
+            .run_mobile_plugin::<serde::de::IgnoredAny>("lockNow", ())
+            .map(drop)
+            .map_err(Error::internal)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(())
+    }
+}
+
+pub fn discreet_status<R: Runtime>(app: &AppHandle<R>) -> Result<DiscreetStatus> {
+    #[cfg(target_os = "android")]
+    {
+        app.state::<Privacy<R>>()
+            .0
+            .run_mobile_plugin("status", ())
+            .map_err(Error::internal)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(DiscreetStatus {
+            secure_screen: false,
+            icon: AppIcon::Default,
+        })
     }
 }

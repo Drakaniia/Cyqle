@@ -3,14 +3,18 @@ package dev.cyqle.app
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.view.WindowManager
 import android.webkit.WebView
+import androidx.core.content.FileProvider
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import java.io.File
 
 @InvokeArg
 class SecureArgs {
@@ -21,6 +25,13 @@ class SecureArgs {
 class IconArgs {
     /** `default` or `discreet`: the launcher alias to show. */
     lateinit var icon: String
+}
+
+@InvokeArg
+class ShareFileArgs {
+    lateinit var path: String
+    var mimeType: String = "application/pdf"
+    var title: String = "Share file"
 }
 
 /**
@@ -73,9 +84,44 @@ class PrivacyPlugin(private val activity: Activity) : Plugin(activity) {
                     PackageManager.DONT_KILL_APP
                 )
             }
+            prefs.edit().putString(ICON, wanted).apply()
             invoke.resolve()
         } catch (e: Exception) {
             invoke.reject(e.message ?: "icon switch failed")
+        }
+    }
+
+    @Command
+    fun status(invoke: Invoke) {
+        invoke.resolve(JSObject().apply {
+            put("secureScreen", prefs.getBoolean(SECURE, false))
+            put("icon", prefs.getString(ICON, "default") ?: "default")
+        })
+    }
+
+    /** Opens the Android share sheet for a file inside the app cache dir (Epic 6.2, spec §3.9). */
+    @Command
+    fun shareFile(invoke: Invoke) {
+        val args = invoke.parseArgs(ShareFileArgs::class.java)
+        try {
+            val file = File(args.path)
+            val uri = FileProvider.getUriForFile(
+                activity,
+                "${activity.packageName}.fileprovider",
+                file
+            )
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = args.mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(send, args.title)
+            activity.runOnUiThread {
+                activity.startActivity(chooser)
+                invoke.resolve()
+            }
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "share failed")
         }
     }
 
@@ -86,6 +132,7 @@ class PrivacyPlugin(private val activity: Activity) : Plugin(activity) {
 
     private companion object {
         const val SECURE = "secure"
+        const val ICON = "icon"
         /** Suffixes of the `LauncherDefault` and `LauncherDiscreet` aliases in the manifest. */
         val ALIASES = listOf("default", "discreet")
     }
