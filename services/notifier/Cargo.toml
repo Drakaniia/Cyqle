@@ -1,0 +1,12 @@
+[package]
+name = "notifier"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Reminder dispatcher: Cron Trigger, then Queue, then FCM (spec §3.8). Stub until Epic 5.4."
+
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+worker = "0.9"

@@ -63,6 +63,40 @@ jobs:
       - run: cargo test -p api -- --include-ignored
       - run: cargo clippy -p api --target wasm32-unknown-unknown -- -D warnings
 
+  # Roadmap Epic 2.1: the mobile app. Install the APK artifact with: adb install -r app-universal-debug.apk
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/mobile/src-tauri
+      - run: npm ci
+      - run: npm run check
+      - run: npm run lint
+      # Runner machine variables are not in the `env` context, so export via the shell.
+      - run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - run: npx tauri android build --debug --apk -t aarch64 -t x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cyqle-debug-apk
+          path: apps/mobile/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+
   # Migrate the staging Neon branch and deploy the staging Worker on every push to main.
   # Off until the repo variable STAGING_READY is "true" (needs the secrets and Hyperdrive id below).
   deploy-staging:

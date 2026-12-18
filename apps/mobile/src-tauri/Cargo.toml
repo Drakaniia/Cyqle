@@ -1,0 +1,18 @@
+[package]
+name = "cyqle"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Own workspace: Tauri needs platform webview libraries, so the root `cargo --workspace` jobs skip it.
+[workspace]
+
+[lib]
+name = "cyqle_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

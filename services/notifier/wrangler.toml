@@ -1,0 +1,16 @@
+# Notifier Worker (roadmap Epic 2.1 stub, built out in Epic 5.4). Deploys run from GitHub Actions.
+name = "cyqle-notifier"
+main = "build/worker/shim.mjs"
+compatibility_date = "2026-12-01"
+
+[build]
+command = "cargo install -q worker-build@^0.9 && worker-build --release"
+
+[env.staging]
+name = "cyqle-notifier-staging"
+
+[env.production]
+name = "cyqle-notifier"
+
+[env.production.triggers]
+crons = ["*/15 * * * *"]
