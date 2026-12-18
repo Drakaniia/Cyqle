@@ -141,8 +141,8 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 ## Phase 2: Foundation (§4, §5, §7, §8.1, §8.2)
 
 ### Epic 2.1: Monorepo scaffold (§4.1)
-- [ ] Create `crates/api-types`, `services/api`, `services/notifier` (stub), `apps/mobile` and `infra/` (wrangler config, migrations). Done: `crates/api-types`, `services/api` (with its `wrangler.toml`, since `worker-build` runs in the crate) and `infra/migrations`. Open: `services/notifier` and `apps/mobile`.
-- [ ] CI: API integration tests against a Postgres service container, `svelte-check` and lint, and an Android debug build job. Done: the `api` job (migrations, tests, WASM clippy). Open: the app jobs.
+- [ ] Create `crates/api-types`, `services/api`, `services/notifier` (stub), `apps/mobile` and `infra/` (wrangler config, migrations). Done: `crates/api-types`, `services/api` and `services/notifier` (each with its own `wrangler.toml`, since `worker-build` runs in the crate), `infra/migrations`, and `apps/mobile` (an empty shell with a strict CSP, plus the generated Android project, which the Kotlin plugins in 2.6 extend).
+- [ ] CI: API integration tests against a Postgres service container, `svelte-check` and lint, and an Android debug build job. Done: the `api` job (migrations, tests, WASM clippy) and the `mobile` job (`svelte-check`, eslint, universal debug APK artifact).
 - [ ] Generate OpenAPI from `api-types` (§7).
 - [ ] Set up staging and prod environments (branches of the Neon project `cyqle` in `aws-ap-southeast-1`, Worker environments), with deploys to staging on merge. Done: Worker envs and the `deploy-staging` job. Open: the Neon branches, Hyperdrive ids, secrets, and the `STAGING_READY` variable that turns the job on.
 - [ ] Measure p95 latency from a phone network against staging (carried from 1.1).
@@ -162,12 +162,12 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 
 ### Epic 2.4: Auth (§8.2) → needs Gate G3
 - [ ] G3: choose the transactional email provider (§12.6). Free tier only. Deferred 2026-12-18: build OTP behind an email-sender trait with a log-only sender for staging, and pick the provider before real users. There is no domain yet, which rules out Resend for real users.
-- [ ] `POST /auth/otp/request` and `/verify`: 6 digits, 10-minute expiry, 5 attempts, hashed at rest.
+- [x] `POST /auth/otp/request` and `/verify`: 6 digits, 10-minute expiry, 5 attempts, hashed at rest. Also a 60 s cooldown and 10 codes a day per email. Codes go to the Worker log until G3.
 - [ ] `POST /auth/google`.
-- [ ] JWT access tokens (15 min) and rotating refresh tokens with reuse detection, hashed in the DB.
-- [ ] `POST /auth/refresh` and `/logout`. Session list and per-device revoke.
-- [ ] API conventions: RFC 7807 errors, idempotency keys on writes, ETag/If-Match support, cursor pagination (§7).
-- [ ] `GET/PATCH /me` (locale, timezone, units).
+- [x] JWT access tokens (15 min) and rotating refresh tokens with reuse detection, hashed in the DB. HS256 signed with the `JWT_KEY` secret. Reusing an old refresh token revokes the session.
+- [x] `POST /auth/refresh` and `/logout`. Session list and per-device revoke (`GET /me/sessions`, `DELETE /me/sessions/{id}`).
+- [ ] API conventions: RFC 7807 errors, idempotency keys on writes, ETag/If-Match support, cursor pagination (§7). Done: RFC 7807 and ETag/If-Match. Open: idempotency keys and cursor pagination, which land with the first create and list endpoints (3.1).
+- [x] `GET/PATCH /me` (locale, timezone, units). Timezones are checked against Postgres `pg_timezone_names`.
 
 ### Epic 2.5: Edge Worker (§4)
 - [ ] Routing to the API, WAF rules and rate limiting.
