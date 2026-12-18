@@ -26,9 +26,16 @@ pub fn route_label(method: &str, segments: &[&str]) -> &'static str {
         ("POST", ["v1", "auth", "google"]) => "/v1/auth/google",
         ("POST", ["v1", "auth", "refresh"]) => "/v1/auth/refresh",
         ("POST", ["v1", "auth", "logout"]) => "/v1/auth/logout",
-        ("GET" | "PATCH", ["v1", "me"]) => "/v1/me",
+        ("GET" | "PATCH" | "DELETE", ["v1", "me"]) => "/v1/me",
+        ("POST", ["v1", "me", "export"]) => "/v1/me/export",
+        ("GET", ["v1", "me", "export", _]) => "/v1/me/export/{token}",
         ("GET", ["v1", "me", "sessions"]) => "/v1/me/sessions",
         ("DELETE", ["v1", "me", "sessions", _]) => "/v1/me/sessions/{id}",
+        ("POST", ["v1", "shares", "invites"]) => "/v1/shares/invites",
+        ("POST", ["v1", "shares", "redeem"]) => "/v1/shares/redeem",
+        ("GET", ["v1", "shares"]) => "/v1/shares",
+        ("PATCH" | "DELETE", ["v1", "shares", _]) => "/v1/shares/{id}",
+        ("GET", ["v1", "partner", _, "summary"]) => "/v1/partner/{owner_id}/summary",
         _ => "unmatched",
     }
 }

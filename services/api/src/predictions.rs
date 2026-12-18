@@ -1,13 +1,11 @@
-//! `GET /v1/predictions` (roadmap Epic 3.4, 4.1–4.3, spec §6). Maps the user's rows to the
-//! engine `Input` and runs the same `predict` the app runs, for the user's local today.
-//!
-//! Life stages land in Phase 5; until then `stages` is empty.
+//! `GET /v1/predictions` (roadmap Epic 3.4, 4.1–4.3, 5.1–5.2, spec §6). Maps the user's rows
+//! to the engine `Input` and runs the same `predict` the app runs, for the user's local today.
 
 use crate::crypto::{Dek, ServerKeys};
 use crate::db::as_user;
 use crate::error::ApiResult;
 use crate::write::read_context;
-use crate::{bbt, cycles, fertility_tests};
+use crate::{bbt, cycles, fertility_tests, life_stages};
 use api_types::Prediction;
 use cycle_engine::{Input, predict};
 use tokio_postgres::types::Type;
@@ -42,7 +40,7 @@ pub async fn input(tx: &Transaction<'_>, dek: &Dek, user: Uuid) -> ApiResult<Inp
         periods: cycles::periods(tx, user).await?,
         bbt: bbt::readings(tx, dek, user).await?,
         lh_positive: fertility_tests::lh_positives(tx, dek, user).await?,
-        stages: Vec::new(),
+        stages: life_stages::engine_stages(tx, user).await?,
         luteal_override,
         typical_length,
     })

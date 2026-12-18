@@ -6,8 +6,15 @@ use crate::entry::{
 };
 use crate::error::{ApiError, ApiResult};
 use crate::write::{Idempotency, Reply};
-use crate::{bbt, catalog, cycles, fertility_tests, logs, predictions, snapshot};
-use api_types::{BbtLogPut, CycleCreate, CyclePatch, DayLogPut, TestLogPut, TestType};
+use crate::{
+    bbt, catalog, cycles, devices, fertility_tests, life_stages, logs, predictions, pregnancy,
+    reminders, sharing, snapshot,
+};
+use api_types::{
+    BbtLogPut, CycleCreate, CyclePatch, DayLogPut, DeviceRegister, LifeStageCreate,
+    PregnancyCreate, PregnancyPatch, RemindersPut, ShareGrantPatch, ShareInviteCreate,
+    ShareRedeemRequest, TestLogPut, TestType,
+};
 use chrono::NaiveDate;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
@@ -27,6 +34,17 @@ pub async fn route(req: &mut Request, env: &Env, segments: &[&str]) -> Option<Ap
             | (Method::Get, ["v1", "tests"])
             | (Method::Put, ["v1", "tests", _])
             | (Method::Delete, ["v1", "tests", _, _])
+            | (Method::Get | Method::Post, ["v1", "life-stages"])
+            | (Method::Get, ["v1", "pregnancies"])
+            | (Method::Post, ["v1", "pregnancy"])
+            | (Method::Patch, ["v1", "pregnancy", _])
+            | (Method::Get | Method::Put, ["v1", "reminders"])
+            | (Method::Post, ["v1", "devices"])
+            | (Method::Post, ["v1", "shares", "invites"])
+            | (Method::Post, ["v1", "shares", "redeem"])
+            | (Method::Get, ["v1", "shares"])
+            | (Method::Patch | Method::Delete, ["v1", "shares", _])
+            | (Method::Get, ["v1", "partner", _, "summary"])
             | (Method::Get, ["v1", "catalog", "symptoms"])
             | (Method::Get, ["v1", "predictions"])
             | (Method::Get, ["v1", "snapshot"])
@@ -174,6 +192,65 @@ async fn handle(
                 idem.as_ref(),
             )
             .await?
+        }
+        (Method::Get, ["v1", "life-stages"]) => {
+            return json(&life_stages::list(&mut client, user).await?);
+        }
+        (Method::Post, ["v1", "life-stages"]) => {
+            let (body, idem) = write_body::<LifeStageCreate>(req).await?;
+            life_stages::create(&mut client, &keys, user, idem.as_ref(), &body).await?
+        }
+        (Method::Get, ["v1", "pregnancies"]) => {
+            return json(&pregnancy::list(&mut client, user).await?);
+        }
+        (Method::Post, ["v1", "pregnancy"]) => {
+            let (body, idem) = write_body::<PregnancyCreate>(req).await?;
+            pregnancy::create(&mut client, &keys, user, idem.as_ref(), &body).await?
+        }
+        (Method::Patch, ["v1", "pregnancy", id]) => {
+            let id =
+                Uuid::try_parse(id).map_err(|_| ApiError::client(404, "Pregnancy Not Found"))?;
+            let if_match = if_match(req)?;
+            let (body, idem) = write_body::<PregnancyPatch>(req).await?;
+            pregnancy::patch(&mut client, &keys, user, id, if_match, idem.as_ref(), &body).await?
+        }
+        (Method::Get, ["v1", "reminders"]) => {
+            return json(&reminders::list(&mut client, &keys, user).await?);
+        }
+        (Method::Put, ["v1", "reminders"]) => {
+            let (body, idem) = write_body::<RemindersPut>(req).await?;
+            reminders::put(&mut client, &keys, user, idem.as_ref(), &body).await?
+        }
+        (Method::Post, ["v1", "devices"]) => {
+            let (body, _) = write_body::<DeviceRegister>(req).await?;
+            return json(&devices::register(&mut client, &keys, user, &body).await?);
+        }
+        (Method::Post, ["v1", "shares", "invites"]) => {
+            let (body, _) = write_body::<ShareInviteCreate>(req).await?;
+            let invite = sharing::create_invite(&mut client, &keys, user, &body).await?;
+            return Ok(json(&invite)?.with_status(201));
+        }
+        (Method::Post, ["v1", "shares", "redeem"]) => {
+            let (body, _) = write_body::<ShareRedeemRequest>(req).await?;
+            return json(&sharing::redeem_invite(&mut client, &keys, user, &body).await?);
+        }
+        (Method::Get, ["v1", "shares"]) => {
+            return json(&sharing::list(&mut client, user).await?);
+        }
+        (Method::Patch, ["v1", "shares", id]) => {
+            let id = Uuid::try_parse(id).map_err(|_| ApiError::client(404, "Share Not Found"))?;
+            let (body, _) = write_body::<ShareGrantPatch>(req).await?;
+            return json(&sharing::patch_grant(&mut client, user, id, &body).await?);
+        }
+        (Method::Delete, ["v1", "shares", id]) => {
+            let id = Uuid::try_parse(id).map_err(|_| ApiError::client(404, "Share Not Found"))?;
+            sharing::revoke_grant(&mut client, user, id).await?;
+            return Ok(Response::empty().map_err(internal)?.with_status(204));
+        }
+        (Method::Get, ["v1", "partner", owner_id, "summary"]) => {
+            let owner_id =
+                Uuid::try_parse(owner_id).map_err(|_| ApiError::client(404, "Share Not Found"))?;
+            return json(&sharing::partner_summary(&mut client, &keys, user, owner_id).await?);
         }
         (Method::Get, ["v1", "predictions"]) => {
             return json(&predictions::get(&mut client, &keys, user).await?);

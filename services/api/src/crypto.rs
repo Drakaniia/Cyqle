@@ -52,21 +52,44 @@ impl fmt::Display for CryptoError {
 
 impl std::error::Error for CryptoError {}
 
-/// Server-held keys: the master key that wraps DEKs, and the email lookup HMAC key.
+/// Server-held keys: the master key that wraps DEKs, an optional previous master key during
+/// rotation, and the email lookup HMAC key.
 pub struct ServerKeys {
     master: Aes256Gcm,
     version: i32,
+    previous: Option<(i32, Aes256Gcm)>,
     email_mac: Hmac<Sha256>,
 }
 
 impl ServerKeys {
     pub fn new(master: &[u8], version: i32, email_key: &[u8]) -> Result<Self, CryptoError> {
+        Self::with_previous(master, version, None, email_key)
+    }
+
+    /// Builds keys with an optional previous master key loaded for zero-downtime rotation.
+    pub fn with_previous(
+        master: &[u8],
+        version: i32,
+        previous: Option<(&[u8], i32)>,
+        email_key: &[u8],
+    ) -> Result<Self, CryptoError> {
         if email_key.len() != KEY_LEN {
             return Err(CryptoError::BadKey);
         }
+        let prev = match previous {
+            Some((key, prev_ver)) => {
+                if prev_ver == version {
+                    return Err(CryptoError::BadKey);
+                }
+                let cipher = Aes256Gcm::new_from_slice(key).map_err(|_| CryptoError::BadKey)?;
+                Some((prev_ver, cipher))
+            }
+            None => None,
+        };
         Ok(Self {
             master: Aes256Gcm::new_from_slice(master).map_err(|_| CryptoError::BadKey)?,
             version,
+            previous: prev,
             email_mac: <Hmac<Sha256> as Mac>::new_from_slice(email_key)
                 .map_err(|_| CryptoError::BadKey)?,
         })
@@ -77,6 +100,11 @@ impl ServerKeys {
         self.version
     }
 
+    /// True while a previous master key is loaded for background DEK re-wrapping.
+    pub fn has_previous(&self) -> bool {
+        self.previous.is_some()
+    }
+
     /// A fresh DEK for `user_id`, and its wrapped form for `users.dek_wrapped`.
     pub fn new_dek(&self, user_id: Uuid) -> Result<(Dek, Vec<u8>), CryptoError> {
         let mut raw = [0u8; KEY_LEN];
@@ -85,16 +113,44 @@ impl ServerKeys {
         Ok((Dek::from_raw(&raw)?, wrapped))
     }
 
+    fn master_for(&self, key_version: i32) -> Result<&Aes256Gcm, CryptoError> {
+        if key_version == self.version {
+            return Ok(&self.master);
+        }
+        if let Some((prev_ver, ref cipher)) = self.previous
+            && prev_ver == key_version
+        {
+            return Ok(cipher);
+        }
+        Err(CryptoError::UnknownKeyVersion(key_version))
+    }
+
     pub fn unwrap_dek(
         &self,
         user_id: Uuid,
         wrapped: &[u8],
         key_version: i32,
     ) -> Result<Dek, CryptoError> {
-        if key_version != self.version {
-            return Err(CryptoError::UnknownKeyVersion(key_version));
+        let master = self.master_for(key_version)?;
+        Dek::from_raw(&open(master, wrapped, &aad(user_id, DEK_COLUMN))?)
+    }
+
+    /// Re-wraps a user's DEK from a previous master key to the current master key without changing
+    /// the DEK itself (so field ciphertexts stay valid). Returns `Ok(None)` if already current.
+    pub fn rewrap_dek(
+        &self,
+        user_id: Uuid,
+        wrapped: &[u8],
+        key_version: i32,
+    ) -> Result<Option<Vec<u8>>, CryptoError> {
+        if key_version == self.version {
+            return Ok(None);
         }
-        Dek::from_raw(&open(&self.master, wrapped, &aad(user_id, DEK_COLUMN))?)
+        let old_master = self.master_for(key_version)?;
+        let aad_bytes = aad(user_id, DEK_COLUMN);
+        let raw_dek = open(old_master, wrapped, &aad_bytes)?;
+        let rewrapped = seal(&self.master, &raw_dek, &aad_bytes)?;
+        Ok(Some(rewrapped))
     }
 
     /// Keyed hash for `users.email_hash`. Case and surrounding spaces do not matter.
@@ -181,4 +237,66 @@ fn open(cipher: &Aes256Gcm, sealed: &[u8], aad: &[u8]) -> Result<Vec<u8>, Crypto
     cipher
         .decrypt(Nonce::from_slice(nonce), Payload { msg, aad })
         .map_err(|_| CryptoError::Decrypt)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn master_key_rotation_rewraps_dek_without_touching_fields() {
+        let hmac = [3u8; 32];
+        let v1_key = [1u8; 32];
+        let v2_key = [2u8; 32];
+        let user_id = random_uuid().unwrap();
+
+        let keys_v1 = ServerKeys::new(&v1_key, 1, &hmac).unwrap();
+        let (dek_v1, wrapped_v1) = keys_v1.new_dek(user_id).unwrap();
+        let sealed_field = dek_v1
+            .encrypt(user_id, "email_enc", b"a@example.com")
+            .unwrap();
+
+        // Transition: v2 current, v1 previous.
+        let keys_rot = ServerKeys::with_previous(&v2_key, 2, Some((&v1_key, 1)), &hmac).unwrap();
+        assert!(keys_rot.has_previous());
+        let dek_during = keys_rot.unwrap_dek(user_id, &wrapped_v1, 1).unwrap();
+        assert_eq!(
+            dek_during
+                .decrypt(user_id, "email_enc", &sealed_field)
+                .unwrap(),
+            b"a@example.com"
+        );
+
+        let wrapped_v2 = keys_rot
+            .rewrap_dek(user_id, &wrapped_v1, 1)
+            .unwrap()
+            .expect("should rewrap v1 -> v2");
+        assert!(
+            keys_rot
+                .rewrap_dek(user_id, &wrapped_v2, 2)
+                .unwrap()
+                .is_none()
+        );
+
+        // Wrong user_id fails AAD check on rewrap.
+        let other = random_uuid().unwrap();
+        assert_eq!(
+            keys_rot.rewrap_dek(other, &wrapped_v1, 1),
+            Err(CryptoError::Decrypt)
+        );
+
+        // Retire v1: only v2 remains loaded, original field ciphertext still decrypts.
+        let keys_v2_only = ServerKeys::new(&v2_key, 2, &hmac).unwrap();
+        assert_eq!(
+            keys_v2_only.unwrap_dek(user_id, &wrapped_v1, 1).err(),
+            Some(CryptoError::UnknownKeyVersion(1))
+        );
+        let dek_after = keys_v2_only.unwrap_dek(user_id, &wrapped_v2, 2).unwrap();
+        assert_eq!(
+            dek_after
+                .decrypt(user_id, "email_enc", &sealed_field)
+                .unwrap(),
+            b"a@example.com"
+        );
+    }
 }

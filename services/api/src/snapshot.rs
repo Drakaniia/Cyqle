@@ -11,7 +11,7 @@ use crate::crypto::ServerKeys;
 use crate::db::as_user;
 use crate::error::{ApiError, ApiResult};
 use crate::write::sync_context;
-use crate::{bbt, cycles, fertility_tests, logs};
+use crate::{bbt, cycles, fertility_tests, life_stages, logs, pregnancy, reminders};
 use api_types::{DeletedTest, Snapshot, TestType};
 use tokio_postgres::Client;
 use tokio_postgres::types::Type;
@@ -25,6 +25,9 @@ enum ChangeKind {
     Log,
     Bbt,
     Test,
+    LifeStage,
+    Pregnancy,
+    Reminder,
 }
 
 pub async fn get(
@@ -86,6 +89,39 @@ pub async fn get(
             &params,
         )
         .await?;
+    let stage_rows = tx
+        .query_typed(
+            &format!(
+                "select {}, rev, deleted_at is not null from life_stages \
+                 where user_id = $1 and rev > $2 and not ($3 and deleted_at is not null) \
+                 order by rev limit $4",
+                life_stages::COLS
+            ),
+            &params,
+        )
+        .await?;
+    let preg_rows = tx
+        .query_typed(
+            &format!(
+                "select {}, rev, deleted_at is not null from pregnancies \
+                 where user_id = $1 and rev > $2 and not ($3 and deleted_at is not null) \
+                 order by rev limit $4",
+                pregnancy::COLS
+            ),
+            &params,
+        )
+        .await?;
+    let rem_rows = tx
+        .query_typed(
+            &format!(
+                "select {}, rev, deleted_at is not null from reminders \
+                 where user_id = $1 and rev > $2 and not ($3 and deleted_at is not null) \
+                 order by rev limit $4",
+                reminders::COLS
+            ),
+            &params,
+        )
+        .await?;
     tx.commit().await?;
 
     // Merge all rev-ordered streams and keep the oldest PAGE changes.
@@ -95,6 +131,17 @@ pub async fn get(
         .chain(log_rows.iter().map(|r| (r.get(4), ChangeKind::Log, r)))
         .chain(bbt_rows.iter().map(|r| (r.get(5), ChangeKind::Bbt, r)))
         .chain(test_rows.iter().map(|r| (r.get(4), ChangeKind::Test, r)))
+        .chain(
+            stage_rows
+                .iter()
+                .map(|r| (r.get(5), ChangeKind::LifeStage, r)),
+        )
+        .chain(
+            preg_rows
+                .iter()
+                .map(|r| (r.get(8), ChangeKind::Pregnancy, r)),
+        )
+        .chain(rem_rows.iter().map(|r| (r.get(7), ChangeKind::Reminder, r)))
         .collect();
     changes.sort_unstable_by_key(|c| c.0);
     let more = changes.len() > PAGE;
@@ -140,6 +187,30 @@ pub async fn get(
                     });
                 } else {
                     snap.tests.push(fertility_tests::test_log(row, &dek, user)?);
+                }
+            }
+            ChangeKind::LifeStage => {
+                if row.get::<_, bool>(6) {
+                    snap.deleted_life_stages
+                        .push(row.get::<_, Uuid>(0).to_string());
+                } else {
+                    snap.life_stages.push(life_stages::entry(row)?);
+                }
+            }
+            ChangeKind::Pregnancy => {
+                if row.get::<_, bool>(9) {
+                    snap.deleted_pregnancies
+                        .push(row.get::<_, Uuid>(0).to_string());
+                } else {
+                    snap.pregnancies.push(pregnancy::pregnancy(row)?);
+                }
+            }
+            ChangeKind::Reminder => {
+                if row.get::<_, bool>(8) {
+                    snap.deleted_reminders
+                        .push(row.get::<_, Uuid>(0).to_string());
+                } else {
+                    snap.reminders.push(reminders::reminder(row, &dek, user)?);
                 }
             }
         }

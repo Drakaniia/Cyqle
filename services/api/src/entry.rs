@@ -10,6 +10,7 @@
 use crate::auth::jwt::{Claims, Jwt};
 use crate::auth::{google, otp, session};
 use crate::crypto::ServerKeys;
+use crate::data_rights::{self, ExportObjectStore};
 use crate::error::{ApiError, ApiResult};
 use crate::me;
 use crate::telemetry::{format_request_log, route_label};
@@ -135,6 +136,56 @@ async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {
             let (me, version) =
                 me::patch(&mut connect(env).await?, claims.sub, if_match, &body).await?;
             with_etag(json(&me)?, version)
+        }
+        (Method::Delete, ["v1", "me"]) => {
+            let claims = authenticate(req, env)?;
+            let mut client = connect(env).await?;
+            json(&data_rights::delete_account(&mut client, claims.sub).await?)
+        }
+        (Method::Post, ["v1", "me", "export"]) => {
+            let claims = authenticate(req, env)?;
+            let mut client = connect(env).await?;
+            let keys = keys(env)?;
+            if let Ok(bucket) = env.bucket("EXPORTS") {
+                let store = R2ExportStore(bucket);
+                json(
+                    &data_rights::create_stored_export(
+                        &mut client,
+                        &keys,
+                        claims.sub,
+                        now(),
+                        &store,
+                    )
+                    .await?,
+                )
+            } else {
+                json(
+                    &data_rights::create_inline_export(&mut client, &keys, claims.sub, now())
+                        .await?,
+                )
+            }
+        }
+        (Method::Get, ["v1", "me", "export", id]) => {
+            let claims = authenticate(req, env)?;
+            let export_id = Uuid::try_parse(id)
+                .map_err(|_| ApiError::client(404, "Export Not Found Or Expired"))?;
+            let bucket = env
+                .bucket("EXPORTS")
+                .map_err(|_| ApiError::client(404, "Export Not Found Or Expired"))?;
+            let mut client = connect(env).await?;
+            let bytes = data_rights::download_stored_export(
+                &mut client,
+                &keys(env)?,
+                claims.sub,
+                export_id,
+                &R2ExportStore(bucket),
+            )
+            .await?;
+            let mut resp = Response::from_bytes(bytes).map_err(internal)?;
+            resp.headers_mut()
+                .set("content-type", "application/json")
+                .map_err(internal)?;
+            Ok(resp)
         }
         (Method::Get, ["v1", "me", "sessions"]) => {
             let claims = authenticate(req, env)?;
@@ -277,15 +328,36 @@ fn problem(p: Problem) -> Result<Response> {
 }
 
 pub(crate) fn keys(env: &Env) -> ApiResult<ServerKeys> {
-    let version = match env.var("KEY_VERSION") {
+    let version: i32 = match env.var("KEY_VERSION") {
         Ok(v) => v.to_string().parse().map_err(internal)?,
         Err(_) => 1,
     };
-    Ok(ServerKeys::new(
+    let prev_bytes = optional_secret(env, "MASTER_KEY_PREV")?;
+    let prev_version = match env.var("KEY_VERSION_PREV") {
+        Ok(v) => v.to_string().parse().map_err(internal)?,
+        Err(_) => version - 1,
+    };
+    let previous = prev_bytes.as_deref().map(|b| (b, prev_version));
+    Ok(ServerKeys::with_previous(
         &secret(env, "MASTER_KEY")?,
         version,
+        previous,
         &secret(env, "EMAIL_HMAC_KEY")?,
     )?)
+}
+
+fn optional_secret(env: &Env, name: &str) -> ApiResult<Option<Vec<u8>>> {
+    let Ok(raw) = env.secret(name) else {
+        return Ok(None);
+    };
+    let value = raw.to_string();
+    if value.trim().is_empty() {
+        return Ok(None);
+    }
+    STANDARD
+        .decode(value.trim())
+        .map(Some)
+        .map_err(|e| ApiError::Internal(format!("{name} is not base64: {e}")))
 }
 
 fn jwt(env: &Env) -> ApiResult<Jwt> {
@@ -307,6 +379,26 @@ fn now() -> i64 {
 
 pub(crate) fn internal(e: impl std::fmt::Display) -> ApiError {
     ApiError::Internal(e.to_string())
+}
+
+struct R2ExportStore(worker::Bucket);
+
+impl ExportObjectStore for R2ExportStore {
+    async fn put_encrypted(&self, key: &str, bytes: Vec<u8>) -> ApiResult<()> {
+        self.0.put(key, bytes).execute().await.map_err(internal)?;
+        Ok(())
+    }
+
+    async fn get_encrypted(&self, key: &str) -> ApiResult<Option<Vec<u8>>> {
+        let Some(obj) = self.0.get(key).execute().await.map_err(internal)? else {
+            return Ok(None);
+        };
+        let Some(body) = obj.body() else {
+            return Ok(None);
+        };
+        let bytes = body.bytes().await.map_err(internal)?;
+        Ok(Some(bytes))
+    }
 }
 
 pub(crate) async fn connect(env: &Env) -> ApiResult<Client> {

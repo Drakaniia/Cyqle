@@ -392,6 +392,68 @@ async fn predictions_match_the_golden_fixtures() {
                 .await
                 .unwrap();
         }
+        let mut active_preg: Option<api_types::Pregnancy> = None;
+        for st in &f.input.stages {
+            match &st.mode {
+                &cycle_engine::Mode::Pregnancy { lmp, due_override } => {
+                    let r = api::pregnancy::create(
+                        &mut c,
+                        &keys,
+                        u,
+                        None,
+                        &api_types::PregnancyCreate {
+                            lmp_date: lmp,
+                            due_override,
+                            started_on: Some(st.since),
+                        },
+                    )
+                    .await
+                    .unwrap();
+                    active_preg = Some(serde_json::from_str(r.body.as_deref().unwrap()).unwrap());
+                }
+                mode => {
+                    let api_mode = match mode {
+                        cycle_engine::Mode::Period => api_types::LifeStage::Period,
+                        cycle_engine::Mode::TryingToConceive => api_types::LifeStage::Ttc,
+                        cycle_engine::Mode::Perimenopause => api_types::LifeStage::Perimenopause,
+                        cycle_engine::Mode::Pregnancy { .. } => unreachable!(),
+                    };
+                    if let Some(p) = active_preg.take() {
+                        let id = Uuid::parse_str(&p.id).unwrap();
+                        api::pregnancy::patch(
+                            &mut c,
+                            &keys,
+                            u,
+                            id,
+                            p.version,
+                            None,
+                            &api_types::PregnancyPatch {
+                                outcome: Some(api_types::PregnancyOutcome::Birth),
+                                ended_on: Some(st.since),
+                                next_mode: Some(api_mode),
+                                exclude_affected_cycle: Some(false),
+                                ..Default::default()
+                            },
+                        )
+                        .await
+                        .unwrap();
+                    } else {
+                        api::life_stages::create(
+                            &mut c,
+                            &keys,
+                            u,
+                            None,
+                            &api_types::LifeStageCreate {
+                                mode: api_mode,
+                                started_on: Some(st.since),
+                            },
+                        )
+                        .await
+                        .unwrap();
+                    }
+                }
+            }
+        }
         let tx = api::db::as_user(&mut c, u).await.unwrap();
         let (dek, _) = api::write::read_context(&tx, &keys, u).await.unwrap();
         let input = predictions::input(&tx, &dek, u).await.unwrap();
@@ -399,13 +461,11 @@ async fn predictions_match_the_golden_fixtures() {
         assert_eq!(input.periods, f.input.periods, "{}", path.display());
         assert_eq!(input.bbt, f.input.bbt, "{}", path.display());
         assert_eq!(input.lh_positive, f.input.lh_positive, "{}", path.display());
-        // Life stages reach the API in Epic 5.1; until then only stage-free fixtures predict alike.
-        if f.input.stages.is_empty() {
-            assert_eq!(predict(&input, f.today), f.expected, "{}", path.display());
-            checked += 1;
-        }
+        assert_eq!(input.stages, f.input.stages, "{}", path.display());
+        assert_eq!(predict(&input, f.today), f.expected, "{}", path.display());
+        checked += 1;
     }
-    assert!(checked >= 4);
+    assert!(checked >= 5);
 }
 
 #[tokio::test]
@@ -516,5 +576,114 @@ async fn bbt_tests_luteal_and_snapshot_round_trip() {
             date: day,
             kind: api_types::TestType::Lh,
         }]
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs DATABASE_URL"]
+async fn life_stages_and_pregnancy_transitions() {
+    let (mut c, keys) = (connect().await, keys());
+    let u = user(&c, &keys).await;
+
+    // Seed one cycle so ending a pregnancy has an affected cycle to exclude.
+    let cy = add(&mut c, &keys, u, "2026-01-01", Some("2026-01-05")).await;
+    assert!(!cy.excluded);
+
+    // Switch to TTC, then start pregnancy.
+    let r = api::life_stages::create(
+        &mut c,
+        &keys,
+        u,
+        None,
+        &api_types::LifeStageCreate {
+            mode: api_types::LifeStage::Ttc,
+            started_on: Some(d("2026-01-10")),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(r.status, 201);
+
+    // Cannot enter pregnancy through /life-stages directly.
+    let e = api::life_stages::create(
+        &mut c,
+        &keys,
+        u,
+        None,
+        &api_types::LifeStageCreate {
+            mode: api_types::LifeStage::Pregnancy,
+            started_on: Some(d("2026-02-01")),
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(status(e), 422);
+
+    let r = api::pregnancy::create(
+        &mut c,
+        &keys,
+        u,
+        None,
+        &api_types::PregnancyCreate {
+            lmp_date: d("2026-01-01"),
+            due_override: None,
+            started_on: Some(d("2026-02-01")),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(r.status, 201);
+    let preg: api_types::Pregnancy = serde_json::from_str(r.body.as_deref().unwrap()).unwrap();
+    assert_eq!(preg.due_date, d("2026-10-08"));
+
+    // Switching life stage while pregnancy is ongoing is blocked (409).
+    let e = api::life_stages::create(
+        &mut c,
+        &keys,
+        u,
+        None,
+        &api_types::LifeStageCreate {
+            mode: api_types::LifeStage::Period,
+            started_on: Some(d("2026-03-01")),
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(status(e), 409);
+
+    // Predictions are paused during pregnancy.
+    let pred = predictions::get(&mut c, &keys, u).await.unwrap();
+    assert!(matches!(pred, Prediction::Pregnant { .. }));
+
+    // Ending pregnancy with birth transitions back to period and excludes the affected cycle.
+    let preg_id = Uuid::parse_str(&preg.id).unwrap();
+    let r = api::pregnancy::patch(
+        &mut c,
+        &keys,
+        u,
+        preg_id,
+        preg.version,
+        None,
+        &api_types::PregnancyPatch {
+            outcome: Some(api_types::PregnancyOutcome::Birth),
+            ended_on: Some(d("2026-10-05")),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(r.status, 200);
+
+    let stages = api::life_stages::list(&mut c, u).await.unwrap();
+    assert_eq!(stages.len(), 3);
+    assert_eq!(stages[2].mode, api_types::LifeStage::Period);
+
+    let snap = api::snapshot::get(&mut c, &keys, u, 0).await.unwrap();
+    assert_eq!(snap.life_stages.len(), 3);
+    assert_eq!(snap.pregnancies.len(), 1);
+    assert!(snap.cycles[0].excluded);
+    assert_eq!(
+        snap.cycles[0].exclude_reason,
+        Some(api_types::ExcludeReason::Postpartum)
     );
 }
