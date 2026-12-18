@@ -1,22 +1,55 @@
-<!-- App shell (roadmap Epic 2.6): launch state, then sign-in, onboarding, or home. -->
+<!-- App shell (Epics 2.6, 3.5, 3.6): launch state, sign-in, onboarding, or tracking tabs. -->
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { core, errorText, isCoreError, type Me } from '#lib/core.ts';
+	import { core, errorText, isCoreError, type Me } from '#shared/api/core.ts';
+	import { formatIso } from '#shared/lib/dates.ts';
+	import { trackingStore } from '#entities/tracking/model.svelte.ts';
 	import Onboarding from '#lib/Onboarding.svelte';
 	import SignIn from '#lib/SignIn.svelte';
+	import OfflineBanner from '#widgets/offline-banner/OfflineBanner.svelte';
+	import BottomNav, { type Tab } from '#widgets/bottom-nav/BottomNav.svelte';
+	import HomeScreen from '#widgets/home-overview/HomeScreen.svelte';
+	import CalendarScreen from '#widgets/calendar-month/CalendarScreen.svelte';
+	import DayLogSheet from '#features/day-log/DayLogSheet.svelte';
 
 	type View = 'loading' | 'signin' | 'onboarding' | 'home';
 	let view = $state<View>('loading');
+	let tab = $state<Tab>('home');
+	let logDate = $state<string>(formatIso(new Date()));
 	let me = $state<Me | null>(null);
 	let error = $state<string | null>(null);
-	let busy = $state(false);
+
+	trackingStore.setSignedOutHandler(() => {
+		me = null;
+		trackingStore.reset();
+		view = 'signin';
+	});
+
+	async function enterHome() {
+		view = 'home';
+		await trackingStore.loadCache();
+		if (trackingStore.data?.today) {
+			logDate = trackingStore.data.today;
+		}
+		void trackingStore.syncNow().then(() => {
+			if (trackingStore.data?.today) {
+				logDate = trackingStore.data.today;
+			}
+		});
+		void loadMe();
+	}
 
 	async function load() {
 		error = null;
 		try {
 			const launch = await core.launchState();
-			view = !launch.signedIn ? 'signin' : launch.lifeStage ? 'home' : 'onboarding';
-			if (view === 'home') await loadMe();
+			if (!launch.signedIn) {
+				view = 'signin';
+			} else if (!launch.lifeStage) {
+				view = 'onboarding';
+			} else {
+				await enterHome();
+			}
 		} catch (e) {
 			error = errorText(e);
 			view = 'signin';
@@ -27,25 +60,55 @@
 		try {
 			me = await core.getMe();
 		} catch (e) {
-			if (isCoreError(e) && e.kind === 'signed_out') view = 'signin';
-			error = errorText(e);
+			if (isCoreError(e) && e.kind === 'signed_out') {
+				me = null;
+				trackingStore.reset();
+				view = 'signin';
+			} else if (isCoreError(e) && e.kind === 'offline') {
+				trackingStore.offline = true;
+			} else {
+				error = errorText(e);
+			}
 		}
 	}
 
 	async function signOut() {
-		busy = true;
 		try {
 			await core.signOut();
 			me = null;
+			trackingStore.reset();
 			view = 'signin';
 		} catch (e) {
 			error = errorText(e);
-		} finally {
-			busy = false;
 		}
 	}
 
-	onMount(load);
+	function openLog(date: string) {
+		logDate = date;
+		tab = 'log';
+	}
+
+	onMount(() => {
+		void load();
+
+		const onForeground = () => {
+			if (view === 'home' && document.visibilityState === 'visible') {
+				void trackingStore.syncNow();
+			}
+		};
+		const onOnline = () => {
+			if (view === 'home') {
+				void trackingStore.syncNow();
+			}
+		};
+
+		document.addEventListener('visibilitychange', onForeground);
+		window.addEventListener('online', onOnline);
+		return () => {
+			document.removeEventListener('visibilitychange', onForeground);
+			window.removeEventListener('online', onOnline);
+		};
+	});
 </script>
 
 {#if view === 'loading'}
@@ -53,23 +116,35 @@
 {:else if view === 'signin'}
 	<SignIn onSignedIn={load} />
 {:else if view === 'onboarding'}
-	<Onboarding
-		onDone={() => {
-			view = 'home';
-			loadMe();
-		}}
-	/>
+	<Onboarding onDone={enterHome} />
 {:else}
-	<main class="screen">
-		<h1>Cyqle</h1>
-		<p class="muted">Your cycle will show here once tracking arrives.</p>
-		{#if me}
-			<p class="muted">Signed in · {me.timezone}</p>
-		{/if}
+	<main class="screen with-nav">
+		<OfflineBanner
+			offline={trackingStore.offline}
+			syncing={trackingStore.syncing}
+			onRetry={() => trackingStore.syncNow()}
+		/>
 		{#if error}
 			<p class="error" role="alert">{error}</p>
 		{/if}
-		<div class="spacer"></div>
-		<button class="btn" disabled={busy} onclick={signOut}>Sign out</button>
+
+		{#if tab === 'home'}
+			<HomeScreen {me} onOpenLog={openLog} onSignOut={signOut} />
+		{:else if tab === 'calendar'}
+			<CalendarScreen locale={me?.locale ?? 'en'} onOpenLog={openLog} />
+		{:else}
+			<DayLogSheet
+				date={logDate}
+				locale={me?.locale ?? 'en'}
+				onDateChange={(next) => (logDate = next)}
+			/>
+		{/if}
 	</main>
+	<BottomNav active={tab} onSelect={(next) => (tab = next)} />
 {/if}
+
+<style>
+	.with-nav {
+		padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+	}
+</style>

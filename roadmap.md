@@ -202,7 +202,7 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 
 ### Epic 3.3: Symptom catalog (§3.2)
 - [x] `symptom_catalog` migration and a seed of 70+ entries across the §3.2 categories, with `i18n` keys. 78 entries; key `symptom.<key>`.
-- [ ] `GET /catalog/symptoms?version=`. The app caches the catalog and refreshes it by version. Done: the API (304 when the version is current, public route). Open: the app cache (3.5).
+- [x] `GET /catalog/symptoms?version=`. The app caches the catalog and refreshes it by version. Done: API (304 when current) and app SQLCipher cache (`sync::catalog`).
 - [x] Custom user tags, stored inside `data_enc` (`DayData.tags`).
 
 ### Epic 3.4: Predictions API
@@ -210,16 +210,16 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 - [x] Test: for each golden fixture, the API result equals a direct engine call (§6.7). `services/api/tests/tracking.rs` writes each fixture through the API and compares. The postpartum fixture needs life stages, so it joins in 5.1.
 
 ### Epic 3.5: Snapshot and offline cache (§9)
-- [ ] `GET /snapshot?since=` returns a full or delta read, including deletions (tombstones).
-- [ ] The app pulls on launch and on foreground, writes to the SQLCipher cache, and reads every screen from the cache.
-- [ ] Offline: logging controls are disabled and a banner shows. Reconnect triggers a refresh.
+- [x] `GET /snapshot?since=` returns a full or delta read, including deletions (tombstones).
+- [x] The app pulls on launch and on foreground, writes to the SQLCipher cache, and reads every screen from the cache.
+- [x] Offline: logging controls are disabled and a banner shows. Reconnect triggers a refresh.
 
 ### Epic 3.6: Core UI (§3.1, §10)
-- [ ] Onboarding cycle questions (last period start, typical length) create the first period.
-- [ ] Home: cycle day, phase, next period as a range ("in 3 to 5 days"), and the late state.
-- [ ] Calendar month view with period, predicted, fertile and ovulation overlays, using color-independent cues.
-- [ ] Daily log: flow in ≤ 3 taps, symptoms and mood from the catalog, free-text note.
-- [ ] Dark mode, and ICU message strings from the start.
+- [x] Onboarding cycle questions (last period start, typical length) create the first period.
+- [x] Home: cycle day, phase, next period as a range ("in 3 to 5 days"), and the late state.
+- [x] Calendar month view with period, predicted, fertile and ovulation overlays, using color-independent cues.
+- [x] Daily log: flow in ≤ 3 taps, symptoms and mood from the catalog, free-text note.
+- [x] Dark mode, and ICU message strings from the start.
 
 **Exit criteria (Phase 3):** on Android, a user logs periods and symptoms and sees predictions. In airplane mode the calendar and history are readable. Cold start from cache is measured against < 1.5 s.
 

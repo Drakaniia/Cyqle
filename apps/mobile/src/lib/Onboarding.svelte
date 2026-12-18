@@ -2,10 +2,11 @@
      life stage. Cycle questions join in Epic 3.6. -->
 <script lang="ts">
 	import { core, errorText, type LifeStage } from '#lib/core.ts';
+	import CycleBasicsStep from '#features/cycle-basics/CycleBasicsStep.svelte';
 
 	let { onDone }: { onDone: (stage: LifeStage) => void } = $props();
 
-	let step = $state<'consent' | 'disclaimer' | 'stage'>('consent');
+	let step = $state<'consent' | 'disclaimer' | 'stage' | 'cycle'>('consent');
 	let consent = $state(false);
 	let stage = $state<LifeStage | null>(null);
 	let busy = $state(false);
@@ -18,13 +19,17 @@
 		{ value: 'perimenopause', label: 'Perimenopause', hint: 'Wider ranges for changing cycles' }
 	];
 
-	async function finish() {
+	async function finishStage() {
 		if (!stage) return;
 		busy = true;
 		error = null;
 		try {
 			await core.setLifeStage(stage);
-			onDone(stage);
+			if (stage === 'pregnancy') {
+				onDone(stage);
+			} else {
+				step = 'cycle';
+			}
 		} catch (e) {
 			error = errorText(e);
 		} finally {
@@ -63,7 +68,7 @@
 		<p class="muted">If something about your cycle worries you, talk to a clinician.</p>
 		<div class="spacer"></div>
 		<button class="btn primary" onclick={() => (step = 'stage')}>I understand</button>
-	{:else}
+	{:else if step === 'stage'}
 		<h1>What brings you here?</h1>
 		<p class="muted">You can change this later in settings.</p>
 		<div class="options" role="radiogroup" aria-label="Life stage">
@@ -83,7 +88,9 @@
 		{#if error}
 			<p class="error" role="alert">{error}</p>
 		{/if}
-		<button class="btn primary" disabled={!stage || busy} onclick={finish}>Get started</button>
+		<button class="btn primary" disabled={!stage || busy} onclick={finishStage}>Continue</button>
+	{:else}
+		<CycleBasicsStep onDone={() => stage && onDone(stage)} />
 	{/if}
 </main>
 
