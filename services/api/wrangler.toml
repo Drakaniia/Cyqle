@@ -32,7 +32,7 @@ simple = { limit = 300, period = 60 }
 
 [[env.staging.hyperdrive]]
 binding = "HYPERDRIVE"
-id = "REPLACE_WITH_STAGING_HYPERDRIVE_ID"
+id = "6a4b910d1f744ce2a28d6235d0b28936"
 
 [env.production]
 name = "cyqle-api"
@@ -51,4 +51,4 @@ simple = { limit = 300, period = 60 }
 
 [[env.production.hyperdrive]]
 binding = "HYPERDRIVE"
-id = "REPLACE_WITH_PRODUCTION_HYPERDRIVE_ID"
+id = "553e7a43c59e438fb154c087a88c21e8"
