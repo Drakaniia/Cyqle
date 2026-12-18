@@ -2,11 +2,18 @@
 //! builds on the host so tests run against a real Postgres in CI.
 
 pub mod auth;
+pub mod catalog;
 pub mod crypto;
+pub mod cycles;
 pub mod db;
 pub mod error;
+pub mod logs;
 pub mod me;
+pub mod predictions;
 pub mod telemetry;
+pub mod write;
 
 #[cfg(target_arch = "wasm32")]
 mod entry;
+#[cfg(target_arch = "wasm32")]
+mod routes;

@@ -82,6 +82,9 @@ async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {
     let path = req.path();
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
     rate_limit(req, env, segments.get(1) == Some(&"auth")).await?;
+    if let Some(resp) = crate::routes::route(req, env, &segments).await {
+        return resp;
+    }
     match (req.method(), segments.as_slice()) {
         (Method::Get, ["v1", "health"]) => health(env).await,
         (Method::Post, ["v1", "auth", "otp", "request"]) => {
@@ -212,7 +215,7 @@ async fn google_identity(env: &Env, id_token: &str) -> ApiResult<(String, String
     google::check_claims(&info, &client_id, now())
 }
 
-fn authenticate(req: &Request, env: &Env) -> ApiResult<Claims> {
+pub(crate) fn authenticate(req: &Request, env: &Env) -> ApiResult<Claims> {
     let unauthorized = || ApiError::client(401, "Unauthorized");
     let header = req
         .headers()
@@ -224,7 +227,7 @@ fn authenticate(req: &Request, env: &Env) -> ApiResult<Claims> {
 }
 
 /// The version from `If-Match: "<n>"`. 428 when absent, since `PATCH` must not overwrite blindly.
-fn if_match(req: &Request) -> ApiResult<i32> {
+pub(crate) fn if_match(req: &Request) -> ApiResult<i32> {
     let value = req
         .headers()
         .get("if-match")
@@ -237,13 +240,20 @@ fn if_match(req: &Request) -> ApiResult<i32> {
         .map_err(|_| ApiError::client(412, "Precondition Failed"))
 }
 
+/// The raw body, for writes that hash it for `Idempotency-Key`.
+pub(crate) async fn json_body_bytes(req: &mut Request) -> ApiResult<Vec<u8>> {
+    req.bytes()
+        .await
+        .map_err(|_| ApiError::client(400, "Invalid JSON Body"))
+}
+
 async fn json_body<T: DeserializeOwned>(req: &mut Request) -> ApiResult<T> {
     req.json()
         .await
         .map_err(|_| ApiError::client(400, "Invalid JSON Body"))
 }
 
-fn json<T: Serialize>(value: &T) -> ApiResult<Response> {
+pub(crate) fn json<T: Serialize>(value: &T) -> ApiResult<Response> {
     Response::from_json(value).map_err(internal)
 }
 
@@ -251,7 +261,7 @@ fn no_content() -> ApiResult<Response> {
     Ok(Response::empty().map_err(internal)?.with_status(204))
 }
 
-fn with_etag(mut resp: Response, version: i32) -> ApiResult<Response> {
+pub(crate) fn with_etag(mut resp: Response, version: i32) -> ApiResult<Response> {
     resp.headers_mut()
         .set("etag", &format!("\"{version}\""))
         .map_err(internal)?;
@@ -266,7 +276,7 @@ fn problem(p: Problem) -> Result<Response> {
     Ok(resp)
 }
 
-fn keys(env: &Env) -> ApiResult<ServerKeys> {
+pub(crate) fn keys(env: &Env) -> ApiResult<ServerKeys> {
     let version = match env.var("KEY_VERSION") {
         Ok(v) => v.to_string().parse().map_err(internal)?,
         Err(_) => 1,
@@ -295,11 +305,11 @@ fn now() -> i64 {
     (Date::now().as_millis() / 1000) as i64
 }
 
-fn internal(e: impl std::fmt::Display) -> ApiError {
+pub(crate) fn internal(e: impl std::fmt::Display) -> ApiError {
     ApiError::Internal(e.to_string())
 }
 
-async fn connect(env: &Env) -> ApiResult<Client> {
+pub(crate) async fn connect(env: &Env) -> ApiResult<Client> {
     let hd = env.hyperdrive("HYPERDRIVE").map_err(internal)?;
     let config: tokio_postgres::Config = hd
         .connection_string()

@@ -3,6 +3,8 @@
 use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
+mod tracking;
+
 use crate::{
     GoogleSignIn, LifeStage, Me, MePatch, OtpRequest, OtpVerify, Platform, Problem, RefreshRequest,
     SessionInfo, Temperature, TokenPair, Units,
@@ -61,6 +63,7 @@ impl Modify for SecurityAddon {
 /// Returns the pretty-printed OpenAPI JSON document.
 pub fn spec_json() -> String {
     ApiDoc::openapi()
+        .merge_from(tracking::TrackingDoc::openapi())
         .to_pretty_json()
         .expect("OpenAPI spec serializes to JSON")
 }

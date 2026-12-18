@@ -44,7 +44,7 @@ This roadmap gives order and dependencies only. It has no dates or durations. Re
 | 0 | Engine slice | Monorepo, CI and `cycle-engine` v1 (§6) | – | Done |
 | 1 | Spikes | Prove the hosting path and the Android plugins | 0 | Done |
 | 2 | Foundation | API skeleton, auth, field encryption, Android app shell | 1 (G1, G2) | In progress |
-| 3 | Core tracking | Periods, day logs, catalog, predictions, offline cache, Home and Calendar | 2 | Not started |
+| 3 | Core tracking | Periods, day logs, catalog, predictions, offline cache, Home and Calendar | 2 | In progress |
 | 4 | Fertility & health | BBT, LH tests, cycle exclusion, insights and charts | 3 | Not started |
 | 5 | Modes & reminders | Life stages, pregnancy, push and local notifications | 3 | Not started |
 | 6 | Sharing, export, privacy | Partner view, PDF export, app lock, discreet mode, data rights | 4, 5 | Not started |
@@ -166,7 +166,7 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 - [x] `POST /auth/google`. Checks the ID token through Google `tokeninfo` against the web client of GCP project `Cyqle`, then links to the account with the same verified email. APKs are signed with one fixed key (`ANDROID_KEYSTORE_*` secrets) for the Android client's SHA-1.
 - [x] JWT access tokens (15 min) and rotating refresh tokens with reuse detection, hashed in the DB. HS256 signed with the `JWT_KEY` secret. Reusing an old refresh token revokes the session.
 - [x] `POST /auth/refresh` and `/logout`. Session list and per-device revoke (`GET /me/sessions`, `DELETE /me/sessions/{id}`).
-- [ ] API conventions: RFC 7807 errors, idempotency keys on writes, ETag/If-Match support, cursor pagination (§7). Done: RFC 7807 and ETag/If-Match. Open: idempotency keys and cursor pagination, which land with the first create and list endpoints (3.1).
+- [x] API conventions: RFC 7807 errors, idempotency keys on writes, ETag/If-Match support, cursor pagination (§7). Idempotency keys and cursor pagination landed with 3.1: `Idempotency-Key` replays the stored reply for 24 h and a reused key with another request is 422 (`services/api/src/write.rs`). `GET /cycles` pages with an opaque `cursor`.
 - [x] `GET/PATCH /me` (locale, timezone, units). Timezones are checked against Postgres `pg_timezone_names`.
 
 ### Epic 2.5: Edge Worker (§4)
@@ -192,22 +192,22 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 ## Phase 3: Core tracking (§3.1, §3.2, §6, §9)
 
 ### Epic 3.1: Cycles API
-- [ ] `cycles` migration. `GET/POST/PATCH/DELETE /cycles`.
-- [ ] Validation: no overlapping periods, end ≥ start, no future starts. Backfill allowed.
+- [x] `cycles` migration. `GET/POST/PATCH/DELETE /cycles`. Migration `20261218000003_tracking`. Rows are soft-deleted and carry `rev` from the global `change_seq` sequence, so 3.5 reads deltas and tombstones with `rev > since`. Writes need If-Match on PATCH and DELETE.
+- [x] Validation: no overlapping periods, end ≥ start, no future starts. Backfill allowed. "Future" is judged in the user's timezone. An open period occupies only its start day. Writes lock the user row, so two devices cannot race past the overlap check.
 
 ### Epic 3.2: Day logs API
-- [ ] `day_logs` migration with `flow` and encrypted `data_enc` (symptoms, mood, notes, sex, mucus).
-- [ ] `GET /logs?from&to`, plus `PUT /logs/{date}` and `DELETE /logs/{date}` with an If-Match `version` check.
-- [ ] Conflict response that the app turns into a user prompt (§5 notes).
+- [x] `day_logs` migration with `flow` and encrypted `data_enc` (symptoms, mood, notes, sex, mucus).
+- [x] `GET /logs?from&to`, plus `PUT /logs/{date}` and `DELETE /logs/{date}` with an If-Match `version` check. `If-Match: 0` means "I saw no log for this day". Ranges are capped at 400 days to stay inside the Worker CPU budget.
+- [x] Conflict response that the app turns into a user prompt (§5 notes). 409 `DayLogConflict` carries the server's current log (or none).
 
 ### Epic 3.3: Symptom catalog (§3.2)
-- [ ] `symptom_catalog` migration and a seed of 70+ entries across the §3.2 categories, with `i18n` keys.
-- [ ] `GET /catalog/symptoms?version=`. The app caches the catalog and refreshes it by version.
-- [ ] Custom user tags, stored inside `data_enc`.
+- [x] `symptom_catalog` migration and a seed of 70+ entries across the §3.2 categories, with `i18n` keys. 78 entries; key `symptom.<key>`.
+- [ ] `GET /catalog/symptoms?version=`. The app caches the catalog and refreshes it by version. Done: the API (304 when the version is current, public route). Open: the app cache (3.5).
+- [x] Custom user tags, stored inside `data_enc` (`DayData.tags`).
 
 ### Epic 3.4: Predictions API
-- [ ] Map DB rows to the engine `Input` and serve `GET /predictions`.
-- [ ] Test: for each golden fixture, the API result equals a direct engine call (§6.7).
+- [x] Map DB rows to the engine `Input` and serve `GET /predictions`. `today` is the user's local date. BBT, LH and life stages join the input in 4.1, 4.2 and 5.1. The wire types are the engine's own (`cycle-engine` `openapi` feature).
+- [x] Test: for each golden fixture, the API result equals a direct engine call (§6.7). `services/api/tests/tracking.rs` writes each fixture through the API and compares. The postpartum fixture needs life stages, so it joins in 5.1.
 
 ### Epic 3.5: Snapshot and offline cache (§9)
 - [ ] `GET /snapshot?since=` returns a full or delta read, including deletions (tombstones).

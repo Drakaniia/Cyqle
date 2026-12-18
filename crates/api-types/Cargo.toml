@@ -6,12 +6,17 @@ publish = false
 description = "Request and response types shared by the API and the app (spec §7)."
 
 [features]
-openapi = ["dep:utoipa", "dep:serde_json"]
+openapi = ["dep:utoipa", "dep:serde_json", "cycle-engine/openapi"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
+cycle-engine = { path = "../cycle-engine", features = ["serde"] }
 serde_json = { version = "1", optional = true }
-utoipa = { version = "5", optional = true }
+utoipa = { version = "5", features = ["chrono"], optional = true }
+
+[dev-dependencies]
+serde_json = "1"
 
 [[bin]]
 name = "openapi"

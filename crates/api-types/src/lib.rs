@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "openapi")]
 pub mod openapi;
+mod tracking;
+
+pub use tracking::*;
 
 /// RFC 7807 error body, served as `application/problem+json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
