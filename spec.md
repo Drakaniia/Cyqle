@@ -51,6 +51,47 @@ A free, privacy-conscious cycle tracking app for iOS and Android. It is built wi
 | Perimenopause (§6.6) | σ × 1.5, range cap ±15, outlier ceiling 90 days. |
 | Clinician prompt (§6.4) | 3 of the last 4 valid cycles < 21 or > 38 days, or > 90 days since the last period start outside pregnancy. Thresholds are constants pending clinical review. |
 | Partner accounts (§12.8) | Still open; decide at milestone 5. |
+| G1 hosting (2026-12-18) | `workers-rs` on Workers Free, Hyperdrive (caching off), Neon Free project `cyqle` in `aws-ap-southeast-1`. Queries use tokio-postgres `*_typed` calls. Scale is 2 users, so free-tier headroom is not a concern. |
+| G2 Android plugins (2026-12-18) | Official plugins for biometric, deep links and local notifications. Build 4 custom Kotlin plugins in Phase 2: Keystore secure storage, FCM, `FLAG_SECURE`, and icon/name via `activity-alias`. |
+
+#### Phase 1 spike results (2026-12-18)
+
+Code: `spikes/`. CI: `.github/workflows/spikes.yml`. Measured from a home network in PH (Worker colo SIN), not yet from a phone network.
+
+**Hosting (Epic 1.1, G1).** `workers-rs` 0.9 on Workers Free → Hyperdrive → Neon Free works end to end. The table is from the first Neon project in `us-east-1`. The Singapore rerun follows it. Deploy and `sqlx migrate run` both run from GitHub Actions.
+
+| Measure | Result |
+|---|---|
+| Edge round trip only (404 route) | ~260 ms |
+| `/db` (connect + 1 query) | p50 546 ms, p95 699 ms; the query alone ~235 ms (SIN to `us-east-1`) |
+| 20 concurrent `/db` | all 200, p95 617 ms |
+| Neon cold start after 6 min idle | first query 1015 ms, then ~270 ms |
+| `/bench` (1 query for 365 rows, DEK unwrap, AES-GCM decrypt of 143 KB, `predict()`) | CPU 9 to 74 ms (warm 9 to 33), wall p50 924 ms |
+| Worker secret (`MASTER_KEY`) | read OK |
+| Cron → Queue → consumer | message consumed after 6.4 s (5 s batch timeout), consumer CPU 4 ms |
+
+Findings:
+- tokio-postgres named statements break on Hyperdrive. The second statement on a connection fails with `connection closed` or `unexpected message from server`. Use the `*_typed` calls (unnamed statements). They also save a round trip per query.
+- Hyperdrive query caching is disabled. Health reads must not be served stale after a write.
+- A full-year decrypt is over the 10 ms free CPU limit. Workers did not reject those requests, but we must not depend on that. Delta `/snapshot?since=` keeps normal requests small. Test WebCrypto (`SubtleCrypto`) AES-GCM in place of the WASM `aes-gcm` crate.
+- Latency comes from distance: each query adds one SIN to `us-east-1` round trip.
+
+Rerun with Neon in `aws-ap-southeast-1`: `/db` p50 276 ms, p95 360 ms, so the database now adds ~15 ms to the edge round trip. `/bench` CPU is 9 to 41 ms with the WASM `aes-gcm` crate and 9 to 31 ms with WebCrypto (median ~20 vs ~14 ms). WebCrypto saves ~30% but a full-year read stays over 10 ms. Keep the `aes-gcm` crate for now: it is synchronous and host-testable. Switch to WebCrypto if requests start hitting the CPU limit. Keep normal requests small with delta `/snapshot?since=`.
+
+**Android (Epic 1.2, G2).** The CI-built universal debug APK (253 MB, arm64 + x86_64) installs and runs on an API 35 x86_64 emulator. The physical device is not tested yet.
+
+| Capability | Result |
+|---|---|
+| `cycle-engine` from a Tauri command | works; equals the `regular` golden fixture on device |
+| Biometric prompt | official plugin works; it reports `biometryNotEnrolled` on the emulator. The prompt itself needs a device with enrolled biometrics |
+| Deep links | official plugin works for `cyqle://invite/abc`. Verified App Links need a hosted `assetlinks.json` (untested) |
+| Scheduled local notifications | official plugin works; fired with the app in background. The alarm is inexact (~45 s window) |
+| Secure storage in Android Keystore | no official plugin: custom Kotlin plugin |
+| FCM token and push | no official plugin: custom Kotlin plugin |
+| `FLAG_SECURE` at runtime | no official plugin: custom Kotlin plugin |
+| Icon and name via `activity-alias` | no official plugin: custom Kotlin plugin |
+
+**SQLCipher (Epic 1.3).** `rusqlite` with bundled SQLCipher and vendored OpenSSL cross-compiles for `aarch64` and `x86_64` Android in CI. Opening the DB and reading 365 rows takes 4 to 9 ms on the emulator (~20 ms under QEMU), and a wrong key is rejected. Storing the key in Keystore waits on the Keystore plugin.
 
 ## 2. Research Takeaways (Flo, Clue)
 

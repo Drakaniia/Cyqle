@@ -17,21 +17,39 @@ This roadmap gives order and dependencies only. It has no dates or durations. Re
 2. **Spikes after the engine, before any API code.** The Cloudflare gate blocks the API beyond auth (§12.1).
 3. **Android first.** Phases 1 to 7 target Android only. iOS-only work moves to Phase 8: APNs, Sign in with Apple, Keychain, alternate icons, snapshot blur, TestFlight and App Store.
 4. **Sign in with Apple moves to Phase 8.** The Android launch does not need it. App Store review requires it on iOS when Google sign-in is offered.
-5. **Android ships before iOS.** Phase 7 ends with a Play Store production release.
+5. **Android ships before iOS.** Phase 7 ends with a signed APK on GitHub Releases.
+6. **Free tier only** (decided 2026-12-18). No paid plans or fees. This changes:
+   - Hosting: Cloudflare Containers needs the paid Workers plan. The API runs as `workers-rs` (WASM) on Workers Free, reaching Neon Free through Hyperdrive. The server uses `tokio-postgres`, not sqlx. `sqlx-cli` still runs migrations from CI.
+   - Secrets: plain Worker secrets (`wrangler secret put`) replace the Secrets Store.
+   - Distribution: no Play Store ($25) and no App Store ($99/yr). Android ships as a signed APK on GitHub Releases. Phase 8 (iOS) is deferred.
+   - Reviews: the paid external security review and legal review become self-review with free tools. The paid reviews move to the post-v1 backlog.
+7. **Build and release in GitHub Actions, not locally** (decided 2026-12-18). The repo is public, so Actions minutes are free. Docker images, Android builds (APK, cross-compiles, OpenSSL/SQLCipher), releases and deploys all run in CI. Local work is editing, host tests, and installing CI-built APKs on the emulator or a phone with `adb`. Docker is not installed locally.
+
+### Free-tier limits that bind the design (checked 2026-12-18)
+
+| Service | Free limit | Design impact |
+|---|---|---|
+| Workers | 100k requests/day, 10 ms CPU per request | Measure CPU per endpoint in G1. Engine and AES-GCM must fit. |
+| Hyperdrive | 100k queries/day | Batch reads. `/snapshot` should be one or two queries. |
+| Queues | 10k operations/day, 24 h retention | Notifier batches messages. Caps daily reminder volume. |
+| Cron Triggers | Included | Notifier schedule. |
+| Neon | 100 CU-hours/month and 1 GB storage per project, 10 branches | Staging and prod as branches. Scale-to-zero adds cold starts. |
+| R2 | Free tier | Data-export bundles (6.5) and encrypted DB backups (7.4). |
+| GitHub Actions | Unlimited minutes on public repos | All builds, releases, migrations, backups. |
 
 ## Phase overview
 
 | # | Phase | Goal | Depends on | Status |
 |---|---|---|---|---|
 | 0 | Engine slice | Monorepo, CI and `cycle-engine` v1 (§6) | – | Done |
-| 1 | Spikes | Prove the hosting path and the Android plugins | 0 | Not started |
+| 1 | Spikes | Prove the hosting path and the Android plugins | 0 | Done |
 | 2 | Foundation | API skeleton, auth, field encryption, Android app shell | 1 (G1, G2) | Not started |
 | 3 | Core tracking | Periods, day logs, catalog, predictions, offline cache, Home and Calendar | 2 | Not started |
 | 4 | Fertility & health | BBT, LH tests, cycle exclusion, insights and charts | 3 | Not started |
 | 5 | Modes & reminders | Life stages, pregnancy, push and local notifications | 3 | Not started |
 | 6 | Sharing, export, privacy | Partner view, PDF export, app lock, discreet mode, data rights | 4, 5 | Not started |
-| 7 | Hardening & Android launch | Performance, accessibility, security, ops, Play Store | 6 | Not started |
-| 8 | iOS | Platform parity and App Store release | 7 (build infra can start after 2) | Not started |
+| 7 | Hardening & Android launch | Performance, accessibility, security, ops, APK on GitHub Releases | 6 | Not started |
+| 8 | iOS | Platform parity and App Store release | 7, and funding for the Apple developer account | Deferred (paid) |
 | 9 | Post-v1 backlog | Deferred features | 7 | – |
 
 ```mermaid
@@ -44,8 +62,7 @@ graph LR
   P4 --> P6[6 Sharing/export/privacy]
   P5 --> P6
   P6 --> P7[7 Android launch]
-  P7 --> P8[8 iOS]
-  P2 -.build infra.-> P8
+  P7 -.deferred, paid.-> P8[8 iOS]
   P7 --> P9[9 Post-v1]
 ```
 
@@ -87,35 +104,37 @@ graph LR
 Throwaway code is fine here. Each spike ends with a short written result appended to spec §1.3.
 
 ### Epic 1.1: Hosting spike → Gate G1
-- [ ] Deploy Axum with one sqlx query to Cloudflare Containers behind a Worker, connected to Neon through Hyperdrive.
-- [ ] Measure cold start, p95 latency from a phone network, and connection pooling under concurrent requests.
-- [ ] Read a secret from the Secrets Store inside the container (the master key path for §8.1).
-- [ ] Prove the notifier path: Cron Trigger → Queue → consumer that can reach the container or run its own code.
-- [ ] Record current limits and pricing for Containers, Hyperdrive and Neon.
-- [ ] Prove `sqlx migrate` runs against Neon from CI.
+Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon Free (decision 6). Deploys run from GitHub Actions with `wrangler deploy`.
+- [x] Deploy a `workers-rs` Worker with one `tokio-postgres` query through Hyperdrive to Neon.
+- [ ] Measure cold start (Worker and Neon scale-to-zero), p95 latency from a phone network, and behavior under concurrent requests. Done from a home network (spec §1.3). The phone network is still open.
+- [x] Measure CPU time per request for a `predict()` call plus AES-256-GCM decrypt of a year of fields. It must stay under the 10 ms free limit. Result: 9 to 74 ms, over the limit (spec §1.3).
+- [x] Read a Worker secret (the master key path for §8.1).
+- [x] Prove the notifier path: Cron Trigger → Queue → consumer Worker, within 10k Queue operations/day.
+- [x] Record the free limits actually hit, and what would force a paid plan.
+- [x] Prove `sqlx migrate` runs against Neon from CI.
 
-**Done when:** G1 is decided (preferred path, the `workers-rs` fallback, or D1) and recorded with its numbers.
+**Done when:** G1 is decided (free `workers-rs` + Neon path, or D1 as the fallback) and recorded with its numbers. Met 2026-12-18: `workers-rs` + Hyperdrive + Neon in `aws-ap-southeast-1` (spec §1.3).
 
 ### Epic 1.2: Tauri Android spike → Gate G2
-- [ ] Tauri 2 with SvelteKit (`adapter-static`, SSR off) builds and runs on an Android emulator and one physical device.
-- [ ] For each capability, record "works with the official plugin", "needs a custom Kotlin plugin" or "blocked":
-  - [ ] Biometric prompt (`tauri-plugin-biometric`).
-  - [ ] Deep links and verified App Links (for partner invites).
-  - [ ] Scheduled local notifications.
-  - [ ] Secure storage backed by Android Keystore.
-  - [ ] FCM token registration and receiving push.
-  - [ ] `FLAG_SECURE` toggled at runtime.
-  - [ ] Icon and name switch via `activity-alias`.
-- [ ] Call `cycle-engine` from a Tauri command and render the result in Svelte. This proves the shared crate runs on device.
+- [ ] Tauri 2 with SvelteKit (`adapter-static`, SSR off) builds an APK in GitHub Actions. The CI-built APK installs and runs on an Android emulator and one physical device (`adb install`). Emulator done. The physical device is still open.
+- [x] For each capability, record "works with the official plugin", "needs a custom Kotlin plugin" or "blocked":
+  - [x] Biometric prompt (`tauri-plugin-biometric`).
+  - [x] Deep links and verified App Links (for partner invites).
+  - [x] Scheduled local notifications.
+  - [x] Secure storage backed by Android Keystore.
+  - [x] FCM token registration and receiving push.
+  - [x] `FLAG_SECURE` toggled at runtime.
+  - [x] Icon and name switch via `activity-alias`.
+- [x] Call `cycle-engine` from a Tauri command and render the result in Svelte. This proves the shared crate runs on device.
 
-**Done when:** G2 is decided: a plugin plan listing each custom native plugin to build.
+**Done when:** G2 is decided: a plugin plan listing each custom native plugin to build. Met 2026-12-18: custom Kotlin plugins for Keystore, FCM, `FLAG_SECURE` and `activity-alias` (spec §1.3).
 
 ### Epic 1.3: Encrypted cache spike
-- [ ] `rusqlite` with bundled SQLCipher cross-compiles for Android.
-- [ ] Generate the cache key, store it in Keystore, and open the DB on launch.
-- [ ] Measure the time to open the DB and read one year of data. This feeds the < 1.5 s cold-start target (§11).
+- [x] `rusqlite` with bundled SQLCipher cross-compiles for Android in GitHub Actions. Local Windows builds fail: vendored OpenSSL needs a full Perl and GNU `make` (found 2026-12-18). Spike code: `spikes/sqlcipher/`.
+- [ ] Generate the cache key, store it in Keystore, and open the DB on launch. Blocked on the custom Keystore plugin (G2).
+- [x] Measure the time to open the DB and read one year of data on a device, using the CI-built binary. This feeds the < 1.5 s cold-start target (§11). Result: 4 to 9 ms on the emulator.
 
-**Exit criteria (Phase 1):** G1 and G2 decided and recorded. SQLCipher works on Android.
+**Exit criteria (Phase 1):** G1 and G2 decided and recorded. SQLCipher works on Android. Met 2026-12-18. The open items above move to Phase 2: phone-network latency (2.1), the physical-device run and the Keystore cache key (2.6).
 
 ---
 
@@ -125,7 +144,8 @@ Throwaway code is fine here. Each spike ends with a short written result appende
 - [ ] Create `crates/api-types`, `services/api`, `services/notifier` (stub), `apps/mobile` and `infra/` (wrangler config, migrations).
 - [ ] CI: API integration tests against a Postgres service container, `svelte-check` and lint, and an Android debug build job.
 - [ ] Generate OpenAPI from `api-types` (§7).
-- [ ] Set up staging and prod environments (Neon branches, Worker environments), with deploys to staging on merge.
+- [ ] Set up staging and prod environments (branches of the Neon project `cyqle` in `aws-ap-southeast-1`, Worker environments), with deploys to staging on merge.
+- [ ] Measure p95 latency from a phone network against staging (carried from 1.1).
 
 ### Epic 2.2: Database baseline (§5)
 - [ ] Migrations for `users`, `sessions`, `devices` and `audit_log`.
@@ -133,7 +153,7 @@ Throwaway code is fine here. Each spike ends with a short written result appende
 - [ ] Store dates as `date`, never timestamps. Store the user timezone on `users`.
 
 ### Epic 2.3: Field encryption (§8.1)
-- [ ] Generate a per-user DEK, wrapped by the master key from the Secrets Store. Store `dek_wrapped` and `key_version`.
+- [ ] Generate a per-user DEK, wrapped by the master key from a Worker secret. Store `dek_wrapped` and `key_version`.
 - [ ] AES-256-GCM helper with a random nonce and `user_id + column` as AAD.
 - [ ] HMAC email lookup column (`email_hash`).
 - [ ] Design the key rotation and background re-wrap job. Implement it in Phase 7.
@@ -141,7 +161,7 @@ Throwaway code is fine here. Each spike ends with a short written result appende
 **Done when:** round-trip tests pass, a wrong-AAD decrypt fails, and a DB dump shows no plaintext email or health fields.
 
 ### Epic 2.4: Auth (§8.2) → needs Gate G3
-- [ ] G3: choose the transactional email provider (§12.6).
+- [ ] G3: choose the transactional email provider (§12.6). Free tier only.
 - [ ] `POST /auth/otp/request` and `/verify`: 6 digits, 10-minute expiry, 5 attempts, hashed at rest.
 - [ ] `POST /auth/google`.
 - [ ] JWT access tokens (15 min) and rotating refresh tokens with reuse detection, hashed in the DB.
@@ -154,6 +174,8 @@ Throwaway code is fine here. Each spike ends with a short written result appende
 - [ ] Turnstile verification on the OTP endpoints.
 
 ### Epic 2.6: Android app shell (§4.2, §8.3)
+- [ ] Custom Kotlin plugins from G2: Keystore secure storage, FCM token and push, `FLAG_SECURE` at runtime, icon and name via `activity-alias`.
+- [ ] Run the CI-built APK on a physical device. Store the SQLCipher cache key in Keystore and open the cache on launch (carried from 1.2 and 1.3).
 - [ ] The Rust core owns all HTTP (`reqwest`), token refresh, and token storage in Keystore.
 - [ ] Typed IPC commands. Strict Tauri capabilities and CSP: the webview gets no direct HTTP and no remote code.
 - [ ] Sign-in screens (OTP and Google).
@@ -161,7 +183,7 @@ Throwaway code is fine here. Each spike ends with a short written result appende
 
 ### Epic 2.7: Observability baseline (§11)
 - [ ] Structured logs that never contain health data, plus metrics and tracing.
-- [ ] Gate G4: crash reporting choice (self-hosted or a privacy-reviewed vendor) with PII scrubbing.
+- [ ] Gate G4: crash reporting choice (self-hosted or a privacy-reviewed vendor's free tier) with PII scrubbing.
 
 **Exit criteria (Phase 2):** a user signs in on Android against staging, the session survives an app restart, token refresh works, and an encrypted field round-trips in staging.
 
@@ -314,30 +336,33 @@ Throwaway code is fine here. Each spike ends with a short written result appende
 - [ ] Load test: API p95 < 300 ms for reads and < 500 ms for writes.
 
 ### Epic 7.3: Security
-- [ ] Threat-model review and an external security review (§11).
-- [ ] `cargo audit` / `cargo deny` and npm audit in CI.
+- [ ] Threat-model review and a self-run review against the OWASP MASVS checklist (§11). The paid external review is deferred (decision 6).
+- [ ] `cargo audit` / `cargo deny`, npm audit and GitHub code scanning in CI.
 - [ ] Master-key rotation and DEK re-wrap job, plus a rotation drill (§8.1).
 - [ ] Decide whether to add certificate pinning (optional in v1).
 
 ### Epic 7.4: Operations (§11)
 - [ ] Staged deploys (staging → prod) and migrations through `sqlx migrate`.
-- [ ] Daily encrypted PITR backups and a first restore drill.
+- [ ] Daily encrypted backups and a first restore drill. Check the Neon Free restore window. If it is too short, add a scheduled GitHub Action that writes an encrypted `pg_dump` to R2.
 - [ ] Alerting on the 99.9% availability target.
 - [ ] Written runbooks for incident response and legal requests (§8.1).
 
-### Epic 7.5: Play Store release (§12.7)
-- [ ] Health apps declaration and the Data safety form.
-- [ ] Web-accessible account deletion link (a Play requirement), and the privacy policy hosted.
-- [ ] Internal → closed → production tracks. Check the closed-testing rules that apply to the developer account.
+### Epic 7.5: GitHub Releases (decision 6)
+- [ ] Release workflow: on a version tag, GitHub Actions builds a signed release APK and attaches it to a GitHub Release. The signing keystore lives in GitHub encrypted secrets.
+- [ ] Privacy policy and a web account-deletion page hosted on GitHub Pages.
+- [ ] Install instructions for sideloading, including the checksum to verify.
+- [ ] Pre-release (beta) → release tags.
 
-**Exit criteria (Phase 7):** all §11 targets are met. Tracks T1 and T2 are signed off. The app is live on the Play Store.
+**Exit criteria (Phase 7):** all §11 targets are met. Tracks T1 and T2 are signed off. A signed APK is published on GitHub Releases.
 
 ---
 
-## Phase 8: iOS
+## Phase 8: iOS (deferred: needs the $99/yr Apple developer account)
 
-### Epic 8.1: Build infrastructure (can start any time after Phase 2)
-- [ ] macOS CI runner or a Mac. Apple developer account, signing and provisioning.
+Kept for when funding exists (decision 6). Nothing here starts under free-only.
+
+### Epic 8.1: Build infrastructure
+- [ ] macOS runner in GitHub Actions. Apple developer account, signing and provisioning.
 - [ ] Tauri iOS build running on the simulator.
 
 ### Epic 8.2: Platform parity
@@ -367,6 +392,7 @@ Throwaway code is fine here. Each spike ends with a short written result appende
 - Client-side E2EE (v2). It would disable server-side predictions and reminders (§8.1).
 - Magic-link sign-in, if v1 ships OTP only.
 - Certificate pinning, if it was deferred in 7.3.
+- Paid items deferred by decision 6, once funded: Play Store release ($25 once, with the Health apps declaration and Data safety form), iOS (Phase 8), external security review, legal review.
 
 ---
 
@@ -374,18 +400,18 @@ Throwaway code is fine here. Each spike ends with a short written result appende
 
 | Track | Scope | Start | Must finish before |
 |---|---|---|---|
-| T1 Legal & privacy | Privacy policy, disclaimers, the server-held-keys trade-off (§12.3), GDPR/CCPA rights, US state health-privacy laws, Play and App Store health-data policies (§8.4, §12.7) | Phase 2 | Phase 7 launch |
+| T1 Legal & privacy | Privacy policy from templates, disclaimers, the server-held-keys trade-off (§12.3), GDPR/CCPA rights, US state health-privacy laws (§8.4). Self-reviewed; paid legal review deferred (decision 6) | Phase 2 | Phase 7 launch |
 | T2 Clinical review | Engine thresholds (§12.5), clinician-prompt wording, insight copy, pregnancy week-by-week content | Phase 3 | Phase 7 launch |
-| T3 Funding | Cost model from the G1 numbers: Containers, Neon, email, backups, legal review (§12.4) | After G1 | Phase 7 launch |
+| T3 Funding | Free-tier headroom from the G1 numbers: which limit is hit first and at how many users, and what the first paid step costs (§12.4) | After G1 | Phase 7 launch |
 | T4 Design | Screens from §10, design system, inclusive non-gendered copy, discreet-mode visuals | Phase 2 | Each phase's UI epics |
-| T5 Security | Threat model at Phase 2, review of each new trust boundary (auth, sharing, export), external review in Phase 7 | Phase 2 | Phase 7 launch |
+| T5 Security | Threat model at Phase 2, review of each new trust boundary (auth, sharing, export), self-run MASVS review in Phase 7 | Phase 2 | Phase 7 launch |
 
 ## Decision gates
 
 | Gate | Decision | Decide in | Blocks |
 |---|---|---|---|
-| G1 | Hosting path: Containers + Hyperdrive, `workers-rs`, or D1 (§4.3) | Phase 1 | All API work beyond auth, notifier design |
-| G2 | Android plugin plan: which capabilities need custom Kotlin plugins (§12.2) | Phase 1 | Phase 2 app shell, 5.3, 6.3, 6.4 |
+| G1 | Hosting path on the free tier: `workers-rs` + Hyperdrive + Neon, or D1 as the fallback (§4.3, decision 6). Decided 2026-12-18: `workers-rs` + Neon `aws-ap-southeast-1` | Phase 1 | All API work beyond auth, notifier design |
+| G2 | Android plugin plan: which capabilities need custom Kotlin plugins (§12.2). Decided 2026-12-18: 4 custom plugins, built in 2.6 | Phase 1 | Phase 2 app shell, 5.3, 6.3, 6.4 |
 | G3 | Transactional email provider (§12.6) | Phase 2 | Epic 2.4 OTP |
 | G4 | Crash reporting: self-hosted or vendor (§11) | Phase 2 | Phase 7 |
 | G5 | Partner accounts: full account or token view (§12.8) | Start of Phase 6 | Epic 6.1 |
