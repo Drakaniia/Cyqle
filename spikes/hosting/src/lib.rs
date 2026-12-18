@@ -25,7 +25,15 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     let path = req.path();
     match (req.method(), path.as_str()) {
         (Method::Get, "/db") => db(&env).await,
-        (Method::Post, "/seed") => seed(&env).await,
+        (Method::Post, "/seed") => {
+            // ?chunk=N splits the year insert into N-row statements (default: one statement).
+            let chunk = req
+                .url()?
+                .query_pairs()
+                .find(|(k, _)| k == "chunk")
+                .and_then(|(_, v)| v.parse().ok());
+            seed(&env, chunk.unwrap_or(365)).await
+        }
         (Method::Get, "/bench") => bench(&env).await,
         (Method::Post, "/notify") => {
             send_tick(&env, "manual").await?;
@@ -91,6 +99,10 @@ fn pg(e: tokio_postgres::Error) -> Error {
     Error::RustError(format!("postgres: {e}"))
 }
 
+fn pg_at(stage: &str, e: tokio_postgres::Error) -> Error {
+    Error::RustError(format!("postgres at {stage}: {e}"))
+}
+
 async fn db(env: &Env) -> Result<Response> {
     let t0 = Date::now().as_millis();
     let client = connect(env).await?;
@@ -151,7 +163,7 @@ fn today() -> NaiveDate {
         .date_naive()
 }
 
-async fn seed(env: &Env) -> Result<Response> {
+async fn seed(env: &Env, chunk: usize) -> Result<Response> {
     let master = master_key(env)?;
     let mut dek = [0u8; 32];
     getrandom::fill(&mut dek).map_err(|e| Error::RustError(e.to_string()))?;
@@ -180,19 +192,22 @@ async fn seed(env: &Env) -> Result<Response> {
             &[&USER_ID, &dek_wrapped],
         )
         .await
-        .map_err(pg)?;
+        .map_err(|e| pg_at("upsert user", e))?;
     client
         .execute("delete from spike_day_logs where user_id = $1", &[&USER_ID])
         .await
-        .map_err(pg)?;
-    let n = client
-        .execute(
-            "insert into spike_day_logs (user_id, day, data_enc)
-             select $1, * from unnest($2::date[], $3::bytea[])",
-            &[&USER_ID, &days, &blobs],
-        )
-        .await
-        .map_err(pg)?;
+        .map_err(|e| pg_at("delete logs", e))?;
+    let mut n = 0;
+    for (d, b) in days.chunks(chunk.max(1)).zip(blobs.chunks(chunk.max(1))) {
+        n += client
+            .execute(
+                "insert into spike_day_logs (user_id, day, data_enc)
+                 select $1, * from unnest($2::date[], $3::bytea[])",
+                &[&USER_ID, &d, &b],
+            )
+            .await
+            .map_err(|e| pg_at("insert logs", e))?;
+    }
     Response::ok(format!("seeded {n} rows\n"))
 }
 
