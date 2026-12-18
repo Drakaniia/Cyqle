@@ -1,0 +1,12 @@
+[package]
+name = "doctor-pdf"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "On-device clinician PDF summary generator (roadmap Epic 6.2, spec §3.9)."
+
+[dependencies]
+api-types = { path = "../api-types" }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+cycle-engine = { path = "../cycle-engine" }
+printpdf = { version = "0.7", default-features = false }
