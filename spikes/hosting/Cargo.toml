@@ -18,6 +18,9 @@ chrono = { version = "0.4", default-features = false }
 serde = { version = "1", features = ["derive"] }
 cycle-engine = { path = "../../crates/cycle-engine", features = ["serde"] }
 wasm-bindgen-futures = "0.4.80"
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Crypto", "SubtleCrypto", "CryptoKey", "AesGcmParams"] }
 getrandom = { version = "0.4", features = ["wasm_js"] }
 
 [profile.release]

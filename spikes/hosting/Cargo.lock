@@ -975,9 +975,12 @@ dependencies = [
  "chrono",
  "cycle-engine",
  "getrandom",
+ "js-sys",
  "serde",
  "tokio-postgres",
+ "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
  "worker",
 ]
 

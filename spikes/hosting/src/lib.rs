@@ -10,15 +10,19 @@
 //! - `GET /bench`: reads the year in one query, unwraps the DEK with `MASTER_KEY`, decrypts every
 //!   row, runs `predict()`. CPU time per request comes from `wrangler tail` (`cpuTime`), because
 //!   the Workers clock does not advance during pure CPU work.
+//!   `?crypto=web` decrypts with WebCrypto (native AES-GCM) to compare CPU time.
 //! - `POST /notify`: sends one message to the queue, like the cron does.
 
 use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::{Aes256Gcm, Nonce};
 use chrono::{DateTime, Days, NaiveDate};
 use cycle_engine::{Input, Period, predict};
+use js_sys::{Array, Object, Promise, Reflect, Uint8Array};
 use serde::{Deserialize, Serialize};
 use tokio_postgres::Client;
 use tokio_postgres::types::Type;
+use wasm_bindgen::JsCast;
+use wasm_bindgen_futures::JsFuture;
 use worker::postgres_tls::PassthroughTls;
 use worker::*;
 
@@ -38,7 +42,14 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
                 .and_then(|(_, v)| v.parse().ok());
             seed(&env, chunk.unwrap_or(365)).await
         }
-        (Method::Get, "/bench") => bench(&env).await,
+        // ?crypto=web decrypts with WebCrypto instead of the WASM `aes-gcm` crate.
+        (Method::Get, "/bench") => {
+            let web = req
+                .url()?
+                .query_pairs()
+                .any(|(k, v)| k == "crypto" && v == "web");
+            bench(&env, web).await
+        }
         (Method::Post, "/notify") => {
             send_tick(&env, "manual").await?;
             Response::ok("queued")
@@ -161,6 +172,45 @@ fn open(key: &Aes256Gcm, aad: &[u8], blob: &[u8]) -> Result<Vec<u8>> {
         .map_err(|_| Error::RustError("decrypt failed".into()))
 }
 
+/// `open` for a batch through WebCrypto: native AES-GCM, one import and one `Promise.all`.
+async fn web_open_all(dek: &[u8], aad: &[u8], blobs: &[&[u8]]) -> Result<Vec<Vec<u8>>> {
+    let subtle = Reflect::get(&js_sys::global(), &"crypto".into())?
+        .unchecked_into::<web_sys::Crypto>()
+        .subtle();
+    let alg = Object::new();
+    Reflect::set(&alg, &"name".into(), &"AES-GCM".into())?;
+    let usages = Array::of1(&"decrypt".into());
+    let key = JsFuture::from(subtle.import_key_with_object(
+        "raw",
+        &Uint8Array::from(dek),
+        &alg,
+        false,
+        &usages,
+    )?)
+    .await?
+    .unchecked_into::<web_sys::CryptoKey>();
+    let aad = Uint8Array::from(aad);
+    let pending = Array::new();
+    for blob in blobs {
+        if blob.len() < 12 {
+            return Err(Error::RustError("ciphertext too short".into()));
+        }
+        let (nonce, ct) = blob.split_at(12);
+        let params = web_sys::AesGcmParams::new("AES-GCM", &Uint8Array::from(nonce));
+        params.set_additional_data(&aad);
+        pending.push(
+            &subtle
+                .decrypt_with_object_and_u8_array(&params, &key, ct)?
+                .into(),
+        );
+    }
+    let out = JsFuture::from(Promise::all(&pending)).await?;
+    Ok(Array::from(&out)
+        .iter()
+        .map(|b| Uint8Array::new(&b).to_vec())
+        .collect())
+}
+
 fn today() -> NaiveDate {
     DateTime::from_timestamp_millis(Date::now().as_millis() as i64)
         .expect("clock in range")
@@ -230,7 +280,7 @@ struct BenchResult {
     prediction: cycle_engine::Prediction,
 }
 
-async fn bench(env: &Env) -> Result<Response> {
+async fn bench(env: &Env, web: bool) -> Result<Response> {
     let master = master_key(env)?;
     let client = connect(env).await?;
     let t0 = Date::now().as_millis();
@@ -254,12 +304,21 @@ async fn bench(env: &Env) -> Result<Response> {
         format!("{USER_ID}:dek").as_bytes(),
         first.get::<_, &[u8]>(0),
     )?;
-    let dek = Aes256Gcm::new_from_slice(&dek).map_err(|_| Error::RustError("bad DEK".into()))?;
     let aad = format!("{USER_ID}:data_enc");
-    let mut decrypted_bytes = 0;
+    let blobs: Vec<&[u8]> = rows.iter().map(|r| r.get(2)).collect();
+    let plain = if web {
+        web_open_all(&dek, aad.as_bytes(), &blobs).await?
+    } else {
+        let dek =
+            Aes256Gcm::new_from_slice(&dek).map_err(|_| Error::RustError("bad DEK".into()))?;
+        blobs
+            .iter()
+            .map(|b| open(&dek, aad.as_bytes(), b))
+            .collect::<Result<_>>()?
+    };
+    let decrypted_bytes = plain.iter().map(Vec::len).sum();
     let mut periods = Vec::new();
     for (i, row) in rows.iter().enumerate() {
-        decrypted_bytes += open(&dek, aad.as_bytes(), row.get::<_, &[u8]>(2))?.len();
         // shortcut: synthetic 28-day cycles from row index; real cycles come from the `cycles` table in Phase 3.
         if i % 28 == 0 {
             let start: NaiveDate = row.get(1);
