@@ -3,10 +3,22 @@ name = "notifier"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Reminder dispatcher: Cron Trigger, then Queue, then FCM (spec §3.8). Stub until Epic 5.4."
+description = "Reminder dispatcher: Cron Trigger, then Queue, then FCM HTTP v1 (spec §3.8, Epic 5.4)."
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+api-types = { path = "../../crates/api-types" }
+chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
+cycle-engine = { path = "../../crates/cycle-engine", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", default-features = false, features = ["std", "serde"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-worker = "0.9"
+api = { path = "../api" }
+base64 = "0.22"
+worker = { version = "0.9", features = ["queue", "tokio-postgres"] }
+tokio-postgres = { version = "0.7", default-features = false, features = ["js", "with-uuid-1", "with-chrono-0_4"] }
+wasm-bindgen-futures = "0.4"

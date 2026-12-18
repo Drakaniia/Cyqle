@@ -1,4 +1,5 @@
-# Notifier Worker (roadmap Epic 2.1 stub, built out in Epic 5.4). Deploys run from GitHub Actions.
+# Notifier Worker (roadmap Epic 5.4, spec §3.8). Deploys run from GitHub Actions.
+# Pipeline: Cron Trigger (*/15 * * * *) -> REMINDER_QUEUE -> consumer -> FCM HTTP v1 (with DLQ).
 name = "cyqle-notifier"
 main = "build/worker/shim.mjs"
 compatibility_date = "2026-12-01"
@@ -9,8 +10,33 @@ command = "cargo install -q worker-build@^0.9 && worker-build --release"
 [env.staging]
 name = "cyqle-notifier-staging"
 
+[env.staging.triggers]
+crons = ["*/15 * * * *"]
+
+[[env.staging.queues.producers]]
+binding = "REMINDER_QUEUE"
+queue = "cyqle-reminders-staging"
+
+[[env.staging.queues.consumers]]
+queue = "cyqle-reminders-staging"
+max_batch_size = 25
+max_batch_timeout = 5
+max_retries = 3
+dead_letter_queue = "cyqle-reminders-dlq-staging"
+
 [env.production]
 name = "cyqle-notifier"
 
 [env.production.triggers]
 crons = ["*/15 * * * *"]
+
+[[env.production.queues.producers]]
+binding = "REMINDER_QUEUE"
+queue = "cyqle-reminders"
+
+[[env.production.queues.consumers]]
+queue = "cyqle-reminders"
+max_batch_size = 25
+max_batch_timeout = 5
+max_retries = 3
+dead_letter_queue = "cyqle-reminders-dlq"
