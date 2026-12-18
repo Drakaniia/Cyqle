@@ -11,6 +11,7 @@ use crate::error::ApiResult;
 use crate::write::read_context;
 use api_types::Prediction;
 use cycle_engine::{Input, predict};
+use tokio_postgres::types::Type;
 use tokio_postgres::{Client, Transaction};
 use uuid::Uuid;
 
@@ -24,11 +25,21 @@ pub async fn get(client: &mut Client, keys: &ServerKeys, user: Uuid) -> ApiResul
 
 /// The engine input built from the user's rows.
 pub async fn input(tx: &Transaction<'_>, user: Uuid) -> ApiResult<Input> {
+    let typical = tx
+        .query_typed(
+            "select typical_cycle_length from users where id = $1",
+            &[(&user, Type::UUID)],
+        )
+        .await?;
     Ok(Input {
         periods: cycles::periods(tx, user).await?,
         bbt: Vec::new(),
         lh_positive: Vec::new(),
         stages: Vec::new(),
         luteal_override: None,
+        typical_length: typical
+            .first()
+            .and_then(|r| r.get::<_, Option<i32>>(0))
+            .map(i64::from),
     })
 }

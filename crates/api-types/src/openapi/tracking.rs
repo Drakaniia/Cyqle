@@ -1,4 +1,5 @@
-//! OpenAPI paths for the Phase 3 tracking routes (cycles, day logs, catalog, predictions).
+//! OpenAPI paths for the Phase 3 tracking routes (cycles, day logs, catalog, predictions,
+//! snapshot).
 
 #![allow(
     dead_code,
@@ -10,19 +11,19 @@ use utoipa::OpenApi;
 use crate::{
     Confidence, Cycle, CycleCreate, CyclePatch, DayData, DayLog, DayLogConflict, DayLogPut,
     ExcludeReason, Flow, Forecast, Mucus, OvulationSource, Page, Prediction, Problem, Projection,
-    Sex, Symptom, SymptomCatalog, SymptomCategory,
+    Sex, Snapshot, Symptom, SymptomCatalog, SymptomCategory,
 };
 
 #[derive(OpenApi)]
 #[openapi(
     paths(
         list_cycles, create_cycle, patch_cycle, delete_cycle, list_logs, put_log, delete_log,
-        symptom_catalog, predictions
+        symptom_catalog, predictions, snapshot
     ),
     components(schemas(
         Cycle, CycleCreate, CyclePatch, ExcludeReason, Page<Cycle>, Flow, Mucus, Sex, DayData,
         DayLogPut, DayLog, DayLogConflict, SymptomCategory, Symptom, SymptomCatalog, Prediction,
-        Forecast, Projection, Confidence, OvulationSource,
+        Forecast, Projection, Confidence, OvulationSource, Snapshot,
     ))
 )]
 pub struct TrackingDoc;
@@ -150,3 +151,14 @@ fn symptom_catalog() {}
     )
 )]
 fn predictions() {}
+
+#[utoipa::path(
+    get, path = "/v1/snapshot", tag = "sync", security(("bearerAuth" = [])),
+    params(("since" = Option<i64>, Query, description = "The `rev` of the last snapshot; 0 or absent for a full read")),
+    responses(
+        (status = 200, description = "Changes after `since`, oldest first", body = Snapshot),
+        (status = 400, description = "Invalid since", body = Problem, content_type = "application/problem+json"),
+        (status = 401, description = "Unauthorized", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn snapshot() {}

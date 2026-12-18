@@ -10,6 +10,7 @@ pub mod error;
 pub mod logs;
 pub mod me;
 pub mod predictions;
+pub mod snapshot;
 pub mod telemetry;
 pub mod write;
 

@@ -190,7 +190,7 @@ fn is_catalog_key(k: &str) -> bool {
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
-fn day_log(row: &Row, dek: &Dek, user: Uuid) -> ApiResult<DayLog> {
+pub(crate) fn day_log(row: &Row, dek: &Dek, user: Uuid) -> ApiResult<DayLog> {
     let flow: Option<String> = row.get(1);
     let data_enc: Option<Vec<u8>> = row.get(2);
     let data = match data_enc {

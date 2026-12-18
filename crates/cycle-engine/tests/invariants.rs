@@ -44,6 +44,7 @@ fn forecast(periods: Vec<Period>, mode: Mode, today: NaiveDate) -> Forecast {
             mode,
         }],
         luteal_override: None,
+        typical_length: None,
     };
     match predict(&input, today) {
         Prediction::Cycle(f) => f,

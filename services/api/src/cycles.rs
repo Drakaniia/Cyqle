@@ -14,7 +14,8 @@ use tokio_postgres::types::Type;
 use tokio_postgres::{Client, Row, Transaction};
 use uuid::Uuid;
 
-const COLS: &str = "id, start_date, end_date, excluded, exclude_reason, keep_outlier, version";
+pub(crate) const COLS: &str =
+    "id, start_date, end_date, excluded, exclude_reason, keep_outlier, version";
 const MAX_PAGE: i64 = 200;
 
 /// Newest first. `cursor` is the `next` of the previous page.
@@ -233,7 +234,7 @@ async fn check(
     }
 }
 
-fn cycle(row: &Row) -> ApiResult<Cycle> {
+pub(crate) fn cycle(row: &Row) -> ApiResult<Cycle> {
     let reason: Option<String> = row.get(4);
     Ok(Cycle {
         id: row.get::<_, Uuid>(0).to_string(),

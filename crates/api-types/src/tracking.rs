@@ -293,6 +293,23 @@ mod double_option {
     }
 }
 
+/// `GET /v1/snapshot?since=`: what changed after `since`, oldest first (spec §9). `since=0` is a
+/// full read and carries no tombstones. Pages are capped, so call again with `since = rev` while
+/// `more` is true.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+pub struct Snapshot {
+    pub cycles: Vec<Cycle>,
+    /// Ids of deleted cycles.
+    pub deleted_cycles: Vec<String>,
+    pub logs: Vec<DayLog>,
+    /// Dates whose log was deleted.
+    pub deleted_logs: Vec<NaiveDate>,
+    /// The cursor to send as `since` next time.
+    pub rev: i64,
+    pub more: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -167,6 +167,8 @@ const LOCK_USER: &str = "select dek_wrapped, key_version, (now() at time zone ti
      from users where id = $1 and deleted_at is null for update";
 const READ_USER: &str = "select dek_wrapped, key_version, (now() at time zone timezone)::date \
      from users where id = $1 and deleted_at is null";
+const SHARE_USER: &str = "select dek_wrapped, key_version, (now() at time zone timezone)::date \
+     from users where id = $1 and deleted_at is null for share";
 
 /// The user's DEK and local date, for a read (no lock).
 pub async fn read_context(
@@ -175,6 +177,17 @@ pub async fn read_context(
     user: Uuid,
 ) -> ApiResult<(Dek, NaiveDate)> {
     user_context(tx, keys, user, READ_USER).await
+}
+
+/// Like [`read_context`], but holds off this user's writes until the transaction ends. Writes take
+/// their `rev` under the row lock of [`begin`], so a sync read that waits here never misses one
+/// that commits a lower `rev` after it.
+pub async fn sync_context(
+    tx: &Transaction<'_>,
+    keys: &ServerKeys,
+    user: Uuid,
+) -> ApiResult<(Dek, NaiveDate)> {
+    user_context(tx, keys, user, SHARE_USER).await
 }
 
 async fn user_context(

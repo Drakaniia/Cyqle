@@ -30,6 +30,7 @@ fn input(periods: Vec<Period>) -> Input {
         lh_positive: vec![],
         stages: vec![],
         luteal_override: None,
+        typical_length: None,
     }
 }
 
@@ -114,6 +115,22 @@ fn sparse_history_pads_with_28_day_cycles_and_floors_sigma_at_4() {
     assert_eq!(f.next[0].start, d("2026-03-04"));
     assert_eq!(f.next[0].range, (d("2026-02-28"), d("2026-03-08")));
     assert_eq!(f.next[1].range, (d("2026-03-27"), d("2026-04-08"))); // ±round(4·√2) = ±6
+}
+
+#[test]
+fn typical_length_replaces_the_28_day_padding() {
+    let mut i = input(history("2026-03-01", &[]));
+    i.typical_length = Some(32);
+    let f = forecast(&i, "2026-03-02");
+    assert!((f.mean_length - 32.0).abs() < 1e-9);
+    assert_eq!(f.next[0].start, d("2026-04-02"));
+    // Real cycles still count: one 28 plus two padded 32s.
+    let mut i = input(history("2026-01-01", &[28]));
+    i.typical_length = Some(32);
+    assert!(forecast(&i, "2026-02-10").mean_length < 32.0);
+    // Out-of-range answers are clamped.
+    i.typical_length = Some(500);
+    assert_eq!(forecast(&i, "2026-02-10").next.len(), 3);
 }
 
 #[test]

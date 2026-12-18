@@ -26,6 +26,7 @@ fn input(lengths: &[i64]) -> Input {
         lh_positive: vec![],
         stages: vec![],
         luteal_override: None,
+        typical_length: None,
     }
 }
 

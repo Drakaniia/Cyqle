@@ -1,4 +1,4 @@
-//! Phase 3 tracking routes: cycles, day logs, the symptom catalog and predictions. Split from
+//! Phase 3 tracking routes: cycles, day logs, the symptom catalog, predictions and the snapshot. Split from
 //! `entry.rs` to keep that file to the Worker plumbing and auth routes.
 
 use crate::entry::{
@@ -6,7 +6,7 @@ use crate::entry::{
 };
 use crate::error::{ApiError, ApiResult};
 use crate::write::{Idempotency, Reply};
-use crate::{catalog, cycles, logs, predictions};
+use crate::{catalog, cycles, logs, predictions, snapshot};
 use api_types::{CycleCreate, CyclePatch, DayLogPut};
 use chrono::NaiveDate;
 use serde::de::DeserializeOwned;
@@ -24,6 +24,7 @@ pub async fn route(req: &mut Request, env: &Env, segments: &[&str]) -> Option<Ap
             | (Method::Put | Method::Delete, ["v1", "logs", _])
             | (Method::Get, ["v1", "catalog", "symptoms"])
             | (Method::Get, ["v1", "predictions"])
+            | (Method::Get, ["v1", "snapshot"])
     );
     if !known {
         return None;
@@ -108,6 +109,16 @@ async fn handle(
         }
         (Method::Get, ["v1", "predictions"]) => {
             return json(&predictions::get(&mut client, &keys, user).await?);
+        }
+        (Method::Get, ["v1", "snapshot"]) => {
+            let since = query(req, "since")?
+                .map(|v| {
+                    v.parse()
+                        .map_err(|_| ApiError::client(400, "Invalid Since"))
+                })
+                .transpose()?
+                .unwrap_or(0);
+            return json(&snapshot::get(&mut client, &keys, user, since).await?);
         }
         _ => return Err(ApiError::client(404, "Not Found")),
     };

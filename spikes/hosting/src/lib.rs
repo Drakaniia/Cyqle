@@ -336,6 +336,7 @@ async fn bench(env: &Env, web: bool) -> Result<Response> {
         lh_positive: vec![],
         stages: vec![],
         luteal_override: None,
+        typical_length: None,
     };
     let prediction = predict(&input, today());
     Response::from_json(&BenchResult {

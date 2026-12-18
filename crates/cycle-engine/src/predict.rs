@@ -131,7 +131,10 @@ pub(crate) fn forecast(input: &Input, today: NaiveDate) -> Option<Forecast> {
         .collect();
     let sparse = lengths.len() < MIN_CYCLES;
     let mut padded = lengths.clone();
-    padded.resize(MIN_CYCLES.max(lengths.len()), DEFAULT_LENGTH);
+    let pad = input
+        .typical_length
+        .map_or(DEFAULT_LENGTH, |l| l.clamp(MIN_LENGTH, MAX_LENGTH) as f64);
+    padded.resize(MIN_CYCLES.max(lengths.len()), pad);
     let (mean, mut sigma) = weighted_stats(&padded, DECAY);
     if sparse {
         sigma = sigma.max(DEFAULT_SIGMA);

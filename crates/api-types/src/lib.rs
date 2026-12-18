@@ -125,6 +125,9 @@ pub struct Me {
     /// IANA zone name, e.g. `Asia/Manila`.
     pub timezone: String,
     pub units: Units,
+    /// Typical cycle length in days from onboarding (18 to 60). Pads sparse history (spec §6).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typical_cycle_length: Option<i32>,
 }
 
 /// `PATCH /v1/me`. Absent fields stay as they are.
@@ -137,6 +140,8 @@ pub struct MePatch {
     pub timezone: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub units: Option<Units>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typical_cycle_length: Option<i32>,
 }
 
 /// `life_stages.mode` (spec §3.6, §5).

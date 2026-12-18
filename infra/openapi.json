@@ -1131,6 +1131,63 @@
           }
         ]
       }
+    },
+    "/v1/snapshot": {
+      "get": {
+        "tags": [
+          "sync"
+        ],
+        "operationId": "snapshot",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "description": "The `rev` of the last snapshot; 0 or absent for a full read",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Changes after `since`, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid since",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1530,6 +1587,14 @@
             "type": "string",
             "description": "IANA zone name, e.g. `Asia/Manila`."
           },
+          "typical_cycle_length": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Typical cycle length in days from onboarding (18 to 60). Pads sparse history (spec §6)."
+          },
           "units": {
             "$ref": "#/components/schemas/Units"
           }
@@ -1550,6 +1615,13 @@
               "string",
               "null"
             ]
+          },
+          "typical_cycle_length": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           },
           "units": {
             "oneOf": [
@@ -1891,6 +1963,55 @@
           "protected",
           "unprotected"
         ]
+      },
+      "Snapshot": {
+        "type": "object",
+        "description": "`GET /v1/snapshot?since=`: what changed after `since`, oldest first (spec §9). `since=0` is a\nfull read and carries no tombstones. Pages are capped, so call again with `since = rev` while\n`more` is true.",
+        "required": [
+          "cycles",
+          "deleted_cycles",
+          "logs",
+          "deleted_logs",
+          "rev",
+          "more"
+        ],
+        "properties": {
+          "cycles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Cycle"
+            }
+          },
+          "deleted_cycles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids of deleted cycles."
+          },
+          "deleted_logs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Dates whose log was deleted."
+          },
+          "logs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayLog"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "rev": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The cursor to send as `since` next time."
+          }
+        }
       },
       "Symptom": {
         "type": "object",

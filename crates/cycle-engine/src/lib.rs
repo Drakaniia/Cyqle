@@ -71,6 +71,10 @@ pub struct Input {
     pub stages: Vec<Stage>,
     /// Manual luteal length setting; wins over the learned value.
     pub luteal_override: Option<i64>,
+    /// The user's own typical cycle length (onboarding). Pads sparse history in place of the
+    /// 28-day population default; clamped to the plausible 18 to 60 days.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub typical_length: Option<i64>,
 }
 
 impl Input {
