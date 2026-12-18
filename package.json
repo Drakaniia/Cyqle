@@ -1,0 +1,13 @@
+{
+  "name": "period-tracker",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter mobile dev",
+    "build": "pnpm --filter mobile build",
+    "preview": "pnpm --filter mobile preview",
+    "tauri": "pnpm --filter mobile tauri",
+    "check": "pnpm --filter mobile check",
+    "lint": "pnpm --filter mobile lint",
+    "test:i18n": "pnpm --filter mobile test:i18n"
+  }
+}
