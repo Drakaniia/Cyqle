@@ -10,9 +10,11 @@ use utoipa::OpenApi;
 
 use crate::{
     BbtLog, BbtLogPut, Confidence, Cycle, CycleCreate, CyclePatch, DayData, DayLog, DayLogConflict,
-    DayLogPut, DeletedTest, ExcludeReason, Flow, Forecast, Mucus, OvulationSource, Page,
-    Prediction, Problem, Projection, Sex, Snapshot, Symptom, SymptomCatalog, SymptomCategory,
-    TestLog, TestLogPut, TestResult, TestType,
+    DayLogPut, DeletedTest, DeviceInfo, DeviceRegister, ExcludeReason, Flow, Forecast, LifeStage,
+    LifeStageCreate, LifeStageEntry, Mucus, OvulationSource, Page, Prediction, Pregnancy,
+    PregnancyCreate, PregnancyOutcome, PregnancyPatch, Problem, Projection, Reminder,
+    ReminderPutItem, ReminderSchedule, ReminderType, RemindersPut, Sex, Snapshot, Symptom,
+    SymptomCatalog, SymptomCategory, TestLog, TestLogPut, TestResult, TestType,
 };
 
 #[derive(OpenApi)]
@@ -20,13 +22,17 @@ use crate::{
     paths(
         list_cycles, create_cycle, patch_cycle, delete_cycle, list_logs, put_log, delete_log,
         list_bbt, put_bbt, delete_bbt, list_tests, put_test, delete_test,
+        list_life_stages, create_life_stage, list_pregnancies, create_pregnancy, patch_pregnancy,
+        list_reminders, put_reminders, register_device,
         symptom_catalog, predictions, snapshot
     ),
     components(schemas(
         Cycle, CycleCreate, CyclePatch, ExcludeReason, Page<Cycle>, Flow, Mucus, Sex, DayData,
         DayLogPut, DayLog, DayLogConflict, BbtLog, BbtLogPut, TestType, TestResult, TestLog,
-        TestLogPut, DeletedTest, SymptomCategory, Symptom, SymptomCatalog, Prediction,
-        Forecast, Projection, Confidence, OvulationSource, Snapshot,
+        TestLogPut, DeletedTest, LifeStage, LifeStageEntry, LifeStageCreate, PregnancyOutcome,
+        Pregnancy, PregnancyCreate, PregnancyPatch, ReminderType, ReminderSchedule, Reminder,
+        ReminderPutItem, RemindersPut, DeviceRegister, DeviceInfo, SymptomCategory, Symptom,
+        SymptomCatalog, Prediction, Forecast, Projection, Confidence, OvulationSource, Snapshot,
     ))
 )]
 pub struct TrackingDoc;
@@ -226,6 +232,95 @@ fn put_test() {}
     )
 )]
 fn delete_test() {}
+
+#[utoipa::path(
+    get, path = "/v1/life-stages", tag = "modes", security(("bearerAuth" = [])),
+    responses(
+        (status = 200, description = "Dated life-stage history, oldest first", body = Vec<LifeStageEntry>),
+        (status = 401, description = "Unauthorized", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn list_life_stages() {}
+
+#[utoipa::path(
+    post, path = "/v1/life-stages", tag = "modes", security(("bearerAuth" = [])),
+    params(("Idempotency-Key" = Option<String>, Header)),
+    request_body = LifeStageCreate,
+    responses(
+        (status = 201, description = "Created or updated", body = LifeStageEntry, headers(("ETag" = String))),
+        (status = 409, description = "Active pregnancy must be ended via PATCH /v1/pregnancy/{id}", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Invalid mode or date", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn create_life_stage() {}
+
+#[utoipa::path(
+    get, path = "/v1/pregnancies", tag = "modes", security(("bearerAuth" = [])),
+    responses(
+        (status = 200, description = "Pregnancy records, newest first", body = Vec<Pregnancy>),
+        (status = 401, description = "Unauthorized", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn list_pregnancies() {}
+
+#[utoipa::path(
+    post, path = "/v1/pregnancy", tag = "modes", security(("bearerAuth" = [])),
+    params(("Idempotency-Key" = Option<String>, Header)),
+    request_body = PregnancyCreate,
+    responses(
+        (status = 201, description = "Pregnancy started", body = Pregnancy, headers(("ETag" = String))),
+        (status = 409, description = "An ongoing pregnancy already exists", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Invalid LMP or due date", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn create_pregnancy() {}
+
+#[utoipa::path(
+    patch, path = "/v1/pregnancy/{id}", tag = "modes", security(("bearerAuth" = [])),
+    params(
+        ("id" = String, Path),
+        ("If-Match" = String, Header, description = "Current ETag version"),
+        ("Idempotency-Key" = Option<String>, Header)
+    ),
+    request_body = PregnancyPatch,
+    responses(
+        (status = 200, description = "Updated", body = Pregnancy, headers(("ETag" = String))),
+        (status = 404, description = "Not found", body = Problem, content_type = "application/problem+json"),
+        (status = 412, description = "Version changed", body = Problem, content_type = "application/problem+json"),
+        (status = 422, description = "Invalid dates or transition", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn patch_pregnancy() {}
+
+#[utoipa::path(
+    get, path = "/v1/reminders", tag = "reminders", security(("bearerAuth" = [])),
+    responses(
+        (status = 200, description = "User's configured reminders", body = Vec<Reminder>),
+        (status = 401, description = "Unauthorized", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn list_reminders() {}
+
+#[utoipa::path(
+    put, path = "/v1/reminders", tag = "reminders", security(("bearerAuth" = [])),
+    params(("Idempotency-Key" = Option<String>, Header)),
+    request_body = RemindersPut,
+    responses(
+        (status = 200, description = "Updated reminder set", body = Vec<Reminder>),
+        (status = 422, description = "Invalid schedule or too many reminders", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn put_reminders() {}
+
+#[utoipa::path(
+    post, path = "/v1/devices", tag = "reminders", security(("bearerAuth" = [])),
+    request_body = DeviceRegister,
+    responses(
+        (status = 200, description = "Device registered or updated", body = DeviceInfo),
+        (status = 422, description = "Invalid device payload", body = Problem, content_type = "application/problem+json")
+    )
+)]
+fn register_device() {}
 
 #[utoipa::path(
     get, path = "/v1/catalog/symptoms", tag = "catalog",

@@ -313,6 +313,18 @@ pub struct Snapshot {
     pub tests: Vec<crate::TestLog>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deleted_tests: Vec<crate::DeletedTest>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub life_stages: Vec<crate::LifeStageEntry>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted_life_stages: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pregnancies: Vec<crate::Pregnancy>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted_pregnancies: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reminders: Vec<crate::Reminder>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deleted_reminders: Vec<String>,
     /// The cursor to send as `since` next time.
     pub rev: i64,
     pub more: bool,

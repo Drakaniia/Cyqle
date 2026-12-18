@@ -2,12 +2,20 @@
 
 use serde::{Deserialize, Serialize};
 
+mod data_rights;
 mod fertility;
+mod modes;
 #[cfg(feature = "openapi")]
 pub mod openapi;
+mod reminders;
+mod sharing;
 mod tracking;
 
+pub use data_rights::*;
 pub use fertility::*;
+pub use modes::*;
+pub use reminders::*;
+pub use sharing::*;
 pub use tracking::*;
 
 /// RFC 7807 error body, served as `application/problem+json`.

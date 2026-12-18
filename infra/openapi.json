@@ -855,6 +855,51 @@
         ]
       }
     },
+    "/v1/devices": {
+      "post": {
+        "tags": [
+          "reminders"
+        ],
+        "operationId": "register_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceRegister"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Device registered or updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid device payload",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/v1/health": {
       "get": {
         "tags": [],
@@ -881,6 +926,117 @@
             }
           }
         }
+      }
+    },
+    "/v1/life-stages": {
+      "get": {
+        "tags": [
+          "modes"
+        ],
+        "operationId": "list_life_stages",
+        "responses": {
+          "200": {
+            "description": "Dated life-stage history, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LifeStageEntry"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "modes"
+        ],
+        "operationId": "create_life_stage",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LifeStageCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created or updated",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LifeStageEntry"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Active pregnancy must be ended via PATCH /v1/pregnancy/{id}",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid mode or date",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/v1/logs": {
@@ -1156,6 +1312,39 @@
           }
         ]
       },
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "delete_account",
+        "responses": {
+          "200": {
+            "description": "Account soft-locked; scheduled for hard deletion in 30 days",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountDeleteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
       "patch": {
         "tags": [],
         "operationId": "patch_me",
@@ -1231,6 +1420,97 @@
           },
           "428": {
             "description": "If-Match required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/me/export": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "export_account",
+        "responses": {
+          "200": {
+            "description": "Encrypted R2 export handle or inline JSON fallback",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/me/export/{id}": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "operationId": "download_export",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Export bundle UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Decrypted JSON export bundle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountExportBundle"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Export not found or expired",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1330,6 +1610,62 @@
         ]
       }
     },
+    "/v1/partner/{owner_id}/summary": {
+      "get": {
+        "tags": [
+          "sharing"
+        ],
+        "operationId": "partner_summary",
+        "parameters": [
+          {
+            "name": "owner_id",
+            "in": "path",
+            "description": "Owner user UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scope-filtered read-only partner summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No active share",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/v1/predictions": {
       "get": {
         "tags": [
@@ -1349,6 +1685,596 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/pregnancies": {
+      "get": {
+        "tags": [
+          "modes"
+        ],
+        "operationId": "list_pregnancies",
+        "responses": {
+          "200": {
+            "description": "Pregnancy records, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Pregnancy"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/pregnancy": {
+      "post": {
+        "tags": [
+          "modes"
+        ],
+        "operationId": "create_pregnancy",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PregnancyCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Pregnancy started",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pregnancy"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An ongoing pregnancy already exists",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid LMP or due date",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/pregnancy/{id}": {
+      "patch": {
+        "tags": [
+          "modes"
+        ],
+        "operationId": "patch_pregnancy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "Current ETag version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PregnancyPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pregnancy"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Version changed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid dates or transition",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/reminders": {
+      "get": {
+        "tags": [
+          "reminders"
+        ],
+        "operationId": "list_reminders",
+        "responses": {
+          "200": {
+            "description": "User's configured reminders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Reminder"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "reminders"
+        ],
+        "operationId": "put_reminders",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemindersPut"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated reminder set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Reminder"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid schedule or too many reminders",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/shares": {
+      "get": {
+        "tags": [
+          "sharing"
+        ],
+        "operationId": "list_shares",
+        "responses": {
+          "200": {
+            "description": "Active owned/received grants and pending invites",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharesList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/shares/invites": {
+      "post": {
+        "tags": [
+          "sharing"
+        ],
+        "operationId": "create_share_invite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareInviteCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Single-use invite created (48h TTL)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareInviteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scopes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/shares/redeem": {
+      "post": {
+        "tags": [
+          "sharing"
+        ],
+        "operationId": "redeem_share_invite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareRedeemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Invite redeemed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareGrant"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid token or self-redeem",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Invite invalid or expired",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/v1/shares/{id}": {
+      "delete": {
+        "tags": [
+          "sharing"
+        ],
+        "operationId": "revoke_share_grant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Share grant UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Share revoked"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Share not found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "sharing"
+        ],
+        "operationId": "patch_share_grant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Share grant UUID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareGrantPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Scopes updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareGrant"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scopes",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Share not found",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1668,6 +2594,94 @@
   },
   "components": {
     "schemas": {
+      "AccountDeleteResponse": {
+        "type": "object",
+        "description": "`DELETE /v1/me`: immediate soft-lock, hard-delete after 30 days.",
+        "required": [
+          "deleted_at",
+          "purge_after"
+        ],
+        "properties": {
+          "deleted_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "purge_after": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AccountExportBundle": {
+        "type": "object",
+        "description": "Full JSON export of a user's account and health data (`POST /v1/me/export`).",
+        "required": [
+          "exported_at",
+          "me",
+          "cycles",
+          "day_logs",
+          "bbt_logs",
+          "test_logs",
+          "life_stages",
+          "pregnancies",
+          "reminders",
+          "shares"
+        ],
+        "properties": {
+          "bbt_logs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BbtLog"
+            }
+          },
+          "cycles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Cycle"
+            }
+          },
+          "day_logs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayLog"
+            }
+          },
+          "exported_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "life_stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LifeStageEntry"
+            }
+          },
+          "me": {
+            "$ref": "#/components/schemas/Me"
+          },
+          "pregnancies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pregnancy"
+            }
+          },
+          "reminders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reminder"
+            }
+          },
+          "shares": {
+            "$ref": "#/components/schemas/SharesList"
+          },
+          "test_logs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestLog"
+            }
+          }
+        }
+      },
       "BbtLog": {
         "type": "object",
         "description": "A logged basal body temperature. `version` is the ETag.",
@@ -2000,6 +3014,59 @@
           }
         }
       },
+      "DeviceInfo": {
+        "type": "object",
+        "description": "Response of `POST /v1/devices`. Never echoes the raw push token.",
+        "required": [
+          "id",
+          "platform",
+          "discreet_notifications",
+          "has_push_token"
+        ],
+        "properties": {
+          "discreet_notifications": {
+            "type": "boolean"
+          },
+          "has_push_token": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          }
+        }
+      },
+      "DeviceRegister": {
+        "type": "object",
+        "description": "`POST /v1/devices`: registers or updates the device's push token and discreet flag.",
+        "required": [
+          "platform",
+          "discreet_notifications"
+        ],
+        "properties": {
+          "device_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "discreet_notifications": {
+            "type": "boolean"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/Platform"
+          },
+          "push_token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "FCM (Android) or APNs (iOS) push token. Stored encrypted with the user's DEK."
+          }
+        }
+      },
       "ExcludeReason": {
         "type": "string",
         "description": "Why a cycle is excluded from predictions and statistics (spec §3.7).",
@@ -2010,6 +3077,51 @@
           "medication",
           "stress",
           "other"
+        ]
+      },
+      "ExportResponse": {
+        "type": "object",
+        "description": "`POST /v1/me/export`.",
+        "required": [
+          "export_id",
+          "expires_at",
+          "storage"
+        ],
+        "properties": {
+          "bundle": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountExportBundle"
+              }
+            ]
+          },
+          "download_path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "export_id": {
+            "type": "string"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/ExportStorage"
+          }
+        }
+      },
+      "ExportStorage": {
+        "type": "string",
+        "description": "How the export bundle is delivered.",
+        "enum": [
+          "r2",
+          "inline"
         ]
       },
       "Flow": {
@@ -2117,6 +3229,58 @@
           "pregnancy",
           "perimenopause"
         ]
+      },
+      "LifeStageCreate": {
+        "type": "object",
+        "description": "`POST /v1/life-stages`. Switches to `mode` starting on `started_on` (defaults to today).\nUse `POST /v1/pregnancy` to enter pregnancy mode.",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/LifeStage"
+          },
+          "started_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "LifeStageEntry": {
+        "type": "object",
+        "description": "One dated life-stage entry (`GET /v1/life-stages`, spec §3.6).",
+        "required": [
+          "id",
+          "mode",
+          "started_on",
+          "version"
+        ],
+        "properties": {
+          "ended_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/LifeStage"
+          },
+          "started_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "Me": {
         "type": "object",
@@ -2319,6 +3483,220 @@
           }
         }
       },
+      "PartnerFertileWindow": {
+        "type": "object",
+        "description": "Fertile window summary visible only when `fertile_window` is granted.",
+        "required": [
+          "start",
+          "end",
+          "precise"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "ovulation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "precise": {
+            "type": "boolean",
+            "description": "False in irregular mode: show \"possible fertile days\" with no single ovulation date."
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "PartnerNextPeriod": {
+        "type": "object",
+        "description": "Next period summary visible when `predictions` is granted.",
+        "required": [
+          "start",
+          "range",
+          "confidence",
+          "irregular"
+        ],
+        "properties": {
+          "confidence": {
+            "$ref": "#/components/schemas/Confidence"
+          },
+          "irregular": {
+            "type": "boolean"
+          },
+          "late_by": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "range": {
+            "type": "array",
+            "items": false,
+            "prefixItems": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "string",
+                "format": "date"
+              }
+            ]
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "PartnerPeriod": {
+        "type": "object",
+        "description": "A logged period date span visible when `period_dates` is granted.",
+        "required": [
+          "start"
+        ],
+        "properties": {
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "PartnerPregnancy": {
+        "type": "object",
+        "description": "Pregnancy progress visible when `predictions` is granted during pregnancy mode.",
+        "required": [
+          "due_date",
+          "gestational_age_days"
+        ],
+        "properties": {
+          "due_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "gestational_age_days": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PartnerSummary": {
+        "type": "object",
+        "description": "`GET /v1/partner/{owner_id}/summary`. Fields outside granted scopes are omitted.",
+        "required": [
+          "owner_id",
+          "scopes",
+          "as_of",
+          "mode"
+        ],
+        "properties": {
+          "as_of": {
+            "type": "string",
+            "format": "date"
+          },
+          "cycle_day": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "fertile_window": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerFertileWindow"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/LifeStage"
+          },
+          "next_period": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerNextPeriod"
+              }
+            ]
+          },
+          "owner_id": {
+            "type": "string"
+          },
+          "periods": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartnerPeriod"
+            }
+          },
+          "pregnancy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerPregnancy"
+              }
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareScope"
+            }
+          }
+        }
+      },
+      "PendingInvite": {
+        "type": "object",
+        "description": "An active unredeemed invite listed in `GET /v1/shares`.",
+        "required": [
+          "id",
+          "scopes",
+          "expires_at",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expires_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareScope"
+            }
+          }
+        }
+      },
       "Platform": {
         "type": "string",
         "enum": [
@@ -2374,6 +3752,151 @@
             }
           }
         ]
+      },
+      "Pregnancy": {
+        "type": "object",
+        "description": "A pregnancy record (spec §3.5). `version` is the ETag.",
+        "required": [
+          "id",
+          "lmp_date",
+          "due_date",
+          "outcome",
+          "version"
+        ],
+        "properties": {
+          "due_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Effective due date: `due_override` when set, otherwise `lmp_date + 280 days`."
+          },
+          "due_override": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "ended_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "life_stage_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lmp_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/PregnancyOutcome"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PregnancyCreate": {
+        "type": "object",
+        "description": "`POST /v1/pregnancy`. Starts pregnancy mode and creates the ongoing pregnancy record.",
+        "required": [
+          "lmp_date"
+        ],
+        "properties": {
+          "due_override": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "lmp_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "started_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Date pregnancy mode began (defaults to the user's local today)."
+          }
+        }
+      },
+      "PregnancyOutcome": {
+        "type": "string",
+        "description": "Outcome of a pregnancy record (`pregnancies.outcome`, spec §3.5, §5).",
+        "enum": [
+          "ongoing",
+          "birth",
+          "loss",
+          "ended"
+        ]
+      },
+      "PregnancyPatch": {
+        "type": "object",
+        "description": "`PATCH /v1/pregnancy/{id}`. Updates dates or ends the pregnancy (postpartum / ended transition).",
+        "properties": {
+          "due_override": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "ended_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "exclude_affected_cycle": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether ending the pregnancy excludes the affected cycle (defaults to `true`, spec §3.5)."
+          },
+          "lmp_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "next_mode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LifeStage",
+                "description": "Mode to switch to when ending a pregnancy (defaults to `period`)."
+              }
+            ]
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PregnancyOutcome"
+              }
+            ]
+          }
+        }
       },
       "Problem": {
         "type": "object",
@@ -2490,6 +4013,140 @@
           }
         }
       },
+      "Reminder": {
+        "type": "object",
+        "description": "One reminder rule (`GET /v1/reminders`).",
+        "required": [
+          "id",
+          "type",
+          "schedule",
+          "enabled",
+          "discreet_text",
+          "version"
+        ],
+        "properties": {
+          "discreet_text": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional user-defined label (encrypted at rest; never sent in push payloads)."
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ReminderSchedule"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ReminderType"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ReminderPutItem": {
+        "type": "object",
+        "description": "One entry in `PUT /v1/reminders`. Omit `id` to create a new reminder; omit an existing `id`\nfrom the list to delete it.",
+        "required": [
+          "type",
+          "schedule",
+          "enabled",
+          "discreet_text"
+        ],
+        "properties": {
+          "discreet_text": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ReminderSchedule"
+          },
+          "type": {
+            "$ref": "#/components/schemas/ReminderType"
+          }
+        }
+      },
+      "ReminderSchedule": {
+        "type": "object",
+        "description": "Schedule parameters for a reminder, in the user's local timezone.",
+        "required": [
+          "time"
+        ],
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Target calendar date for one-off `appointment` reminders."
+          },
+          "days_before": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Lead time in days for predicted cycle events (0 to 7, e.g. 2 days before period)."
+          },
+          "time": {
+            "type": "string",
+            "description": "Local wall-clock time in 24-hour `HH:MM` format (e.g. `\"08:30\"`)."
+          }
+        }
+      },
+      "ReminderType": {
+        "type": "string",
+        "description": "Reminder categories (spec §3.8).",
+        "enum": [
+          "period_approaching",
+          "fertile_window",
+          "ovulation",
+          "log_bbt",
+          "log_symptoms",
+          "custom_daily",
+          "birth_control",
+          "appointment"
+        ]
+      },
+      "RemindersPut": {
+        "type": "object",
+        "description": "`PUT /v1/reminders`: replaces the user's active reminder set atomically.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReminderPutItem"
+            }
+          }
+        }
+      },
       "SessionInfo": {
         "type": "object",
         "description": "An item of `GET /v1/me/sessions`. Times are unix seconds.",
@@ -2530,6 +4187,154 @@
           "unprotected"
         ]
       },
+      "ShareGrant": {
+        "type": "object",
+        "description": "An active sharing grant between an owner and a partner.",
+        "required": [
+          "id",
+          "owner_id",
+          "partner_id",
+          "scopes",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": "string"
+          },
+          "partner_id": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareScope"
+            }
+          }
+        }
+      },
+      "ShareGrantPatch": {
+        "type": "object",
+        "description": "`PATCH /v1/shares/{id}`.",
+        "required": [
+          "scopes"
+        ],
+        "properties": {
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareScope"
+            }
+          }
+        }
+      },
+      "ShareInviteCreate": {
+        "type": "object",
+        "description": "`POST /v1/shares/invites`.",
+        "required": [
+          "scopes"
+        ],
+        "properties": {
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareScope"
+            }
+          }
+        }
+      },
+      "ShareInviteResponse": {
+        "type": "object",
+        "description": "Returned once when an invite is created. Only the token hash is stored server-side.",
+        "required": [
+          "id",
+          "token",
+          "invite_url",
+          "scopes",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unix seconds when the invite expires (48 hours after creation)."
+          },
+          "id": {
+            "type": "string"
+          },
+          "invite_url": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareScope"
+            }
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "ShareRedeemRequest": {
+        "type": "object",
+        "description": "`POST /v1/shares/redeem`.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "ShareScope": {
+        "type": "string",
+        "description": "Data categories an owner may grant to a partner (spec §3.11).",
+        "enum": [
+          "period_dates",
+          "predictions",
+          "fertile_window"
+        ]
+      },
+      "SharesList": {
+        "type": "object",
+        "description": "`GET /v1/shares`.",
+        "required": [
+          "owned",
+          "received",
+          "pending_invites"
+        ],
+        "properties": {
+          "owned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareGrant"
+            },
+            "description": "Active grants where the current user is the owner."
+          },
+          "pending_invites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingInvite"
+            },
+            "description": "Unredeemed, unexpired invites created by the current user."
+          },
+          "received": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareGrant"
+            },
+            "description": "Active grants where the current user is the partner."
+          }
+        }
+      },
       "Snapshot": {
         "type": "object",
         "description": "`GET /v1/snapshot?since=`: what changed after `since`, oldest first (spec §9). `since=0` is a\nfull read and carries no tombstones. Pages are capped, so call again with `since = rev` while\n`more` is true.",
@@ -2568,6 +4373,12 @@
             },
             "description": "Ids of deleted cycles."
           },
+          "deleted_life_stages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "deleted_logs": {
             "type": "array",
             "items": {
@@ -2576,10 +4387,28 @@
             },
             "description": "Dates whose log was deleted."
           },
+          "deleted_pregnancies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "deleted_reminders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "deleted_tests": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DeletedTest"
+            }
+          },
+          "life_stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LifeStageEntry"
             }
           },
           "logs": {
@@ -2590,6 +4419,18 @@
           },
           "more": {
             "type": "boolean"
+          },
+          "pregnancies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Pregnancy"
+            }
+          },
+          "reminders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reminder"
+            }
           },
           "rev": {
             "type": "integer",

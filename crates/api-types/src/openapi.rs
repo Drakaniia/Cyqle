@@ -3,6 +3,7 @@
 use utoipa::openapi::security::{Http, HttpAuthScheme, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
+mod phase6;
 mod tracking;
 
 use crate::{
@@ -64,6 +65,7 @@ impl Modify for SecurityAddon {
 pub fn spec_json() -> String {
     ApiDoc::openapi()
         .merge_from(tracking::TrackingDoc::openapi())
+        .merge_from(phase6::Phase6Doc::openapi())
         .to_pretty_json()
         .expect("OpenAPI spec serializes to JSON")
 }
