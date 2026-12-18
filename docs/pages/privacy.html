@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Privacy Policy — Cyqle</title>
+	<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+	<main>
+		<nav aria-label="Site navigation">
+			<a href="index.html">Home</a>
+			<a href="privacy.html" aria-current="page">Privacy Policy</a>
+			<a href="delete-account.html">Delete Account</a>
+		</nav>
+
+		<h1>Cyqle Privacy Policy</h1>
+		<p class="muted">Effective date: 2026-12-18</p>
+
+		<h2>1. What we collect</h2>
+		<ul>
+			<li><strong>Account data:</strong> Your email address (for sign-in) and basic preferences (locale, timezone, temperature units).</li>
+			<li><strong>Health &amp; cycle data you log:</strong> Period dates, flow, symptoms, mood, notes, BBT readings, LH/pregnancy test results, life-stage mode, pregnancy dates, and reminder schedules.</li>
+			<li><strong>Push token (optional):</strong> Your Android FCM token only if you enable reminders.</li>
+		</ul>
+
+		<h2>2. What we never collect</h2>
+		<p>Cyqle collects <strong>no</strong> GPS/location data, <strong>no</strong> advertising IDs, <strong>no</strong> third-party analytics, and <strong>no</strong> third-party crash-reporting telemetry. Crash logs stay strictly on your device unless you manually share them.</p>
+
+		<h2>3. Encryption &amp; the server-held-keys trade-off</h2>
+		<div class="card">
+			<p>Every sensitive health field and email address is encrypted with a per-user AES-256-GCM key before storage, and your on-device cache is encrypted with SQLCipher backed by the Android Keystore.</p>
+			<p><strong>Honest trade-off:</strong> Our servers hold the master wrapping keys so cycle predictions, reminders, and cross-device sync work reliably. A compromise of both our server secrets and database, or a valid, binding legal order, could expose stored data. We minimize retention and notify affected users of legal orders unless legally prohibited.</p>
+		</div>
+
+		<h2>4. Your rights (GDPR, CCPA, US state health-privacy laws)</h2>
+		<ul>
+			<li><strong>Export:</strong> Download a complete JSON copy of your data anytime in <em>Privacy &amp; data → Export all data</em>, or generate an offline clinician PDF.</li>
+			<li><strong>Delete:</strong> Delete your account anytime in-app or via our <a href="delete-account.html">Account Deletion</a> page. Deletion immediately locks your account, revokes all sessions and partner shares, wipes your local cache, and permanently purges server records within 30 days.</li>
+			<li><strong>Partner sharing:</strong> Strictly opt-in, scoped to period dates / predictions / fertile window (never symptoms, notes, or BBT), and revocable instantly.</li>
+		</ul>
+
+		<h2>5. Medical disclaimer</h2>
+		<p>Cyqle is for personal informational tracking only. It is not a medical device and must not be used as a contraceptive or to diagnose, treat, or prevent any condition.</p>
+	</main>
+</body>
+</html>

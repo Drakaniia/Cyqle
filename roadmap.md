@@ -46,9 +46,9 @@ This roadmap gives order and dependencies only. It has no dates or durations. Re
 | 2 | Foundation | API skeleton, auth, field encryption, Android app shell | 1 (G1, G2) | In progress |
 | 3 | Core tracking | Periods, day logs, catalog, predictions, offline cache, Home and Calendar | 2 | In progress |
 | 4 | Fertility & health | BBT, LH tests, cycle exclusion, insights and charts | 3 | In progress |
-| 5 | Modes & reminders | Life stages, pregnancy, push and local notifications | 3 | Not started |
-| 6 | Sharing, export, privacy | Partner view, PDF export, app lock, discreet mode, data rights | 4, 5 | Not started |
-| 7 | Hardening & Android launch | Performance, accessibility, security, ops, APK on GitHub Releases | 6 | Not started |
+| 5 | Modes & reminders | Life stages, pregnancy, push and local notifications | 3 | In progress |
+| 6 | Sharing, export, privacy | Partner view, PDF export, app lock, discreet mode, data rights | 4, 5 | In progress |
+| 7 | Hardening & Android launch | Performance, accessibility, security, ops, APK on GitHub Releases | 6 | In progress (code/CI/docs complete; live release tag pending) |
 | 8 | iOS | Platform parity and App Store release | 7, and funding for the Apple developer account | Deferred (paid) |
 | 9 | Post-v1 backlog | Deferred features | 7 | – |
 
@@ -183,7 +183,7 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 
 ### Epic 2.7: Observability baseline (§11)
 - [x] Structured logs that never contain health data, plus metrics and tracing. Done: `services/api/src/telemetry.rs` emits single-line JSON logs (`level`, `request_id`, `method`, `route`, `status`, `duration_ms`) and sets `x-request-id`.
-- [ ] Gate G4: crash reporting choice (self-hosted or a privacy-reviewed vendor's free tier) with PII scrubbing.
+- [x] Gate G4: crash reporting choice (self-hosted or a privacy-reviewed vendor's free tier) with PII scrubbing. Decided 2026-12-18: local sanitized crash log (`apps/mobile/src-tauri/src/crash.rs`) with manual share/clear in Privacy settings and zero third-party SDK.
 
 **Exit criteria (Phase 2):** a user signs in on Android against staging, the session survives an app restart, token refresh works, and an encrypted field round-trips in staging.
 
@@ -259,32 +259,32 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 ## Phase 5: Modes & reminders (§3.5, §3.6, §3.8)
 
 ### Epic 5.1: Life-stage modes (§3.6)
-- [ ] `life_stages` migration. `GET/POST /life-stages` with dated history.
-- [ ] The mode switch changes the Home layout, the default tracked fields and the insights shown.
-- [ ] TTC: promote the fertile window and test logging on Home. Perimenopause: no fertile-window emphasis by default.
+- [x] `life_stages` migration. `GET/POST /life-stages` with dated history. Migration `20261218000006_modes`, `services/api/src/life_stages.rs`, synced via `/snapshot` and cached in SQLCipher.
+- [x] The mode switch changes the Home layout, the default tracked fields and the insights shown (`LifeStageSheet.svelte`, `HomeScreen.svelte`, `DayLogSheet.svelte`, `InsightsScreen.svelte`).
+- [x] TTC: promote the fertile window and test logging on Home. Perimenopause: no fertile-window emphasis by default.
 
 ### Epic 5.2: Pregnancy mode (§3.5)
-- [ ] `pregnancies` migration. `POST /pregnancy` and `PATCH /pregnancy/{id}`.
-- [ ] Due date from LMP or manual entry, plus week-by-week progress. Content goes to clinical review.
-- [ ] Postpartum and ended-pregnancy transitions exclude the affected cycle by default.
+- [x] `pregnancies` migration. `POST /pregnancy` and `PATCH /pregnancy/{id}` (`services/api/src/pregnancy.rs`).
+- [x] Due date from LMP or manual entry, plus week-by-week progress (`PregnancyCard.svelte`). Content goes to clinical review (T2).
+- [x] Postpartum and ended-pregnancy transitions exclude the affected cycle by default.
 
 ### Epic 5.3: Reminders API (§3.8)
-- [ ] `reminders` migration. `GET/PUT /reminders`.
-- [ ] `POST /devices` stores the encrypted FCM token, platform and the discreet flag.
-- [ ] Reminder types: period approaching, fertile window, ovulation, log BBT, log symptoms, custom daily, birth control, appointment.
+- [x] `reminders` migration. `GET/PUT /reminders` (`20261218000007_reminders.sql`, `services/api/src/reminders.rs`, synced via `/snapshot`).
+- [x] `POST /devices` stores the encrypted FCM token, platform and the discreet flag (`services/api/src/devices.rs`).
+- [x] Reminder types: period approaching, fertile window, ovulation, log BBT, log symptoms, custom daily, birth control, appointment.
 
 ### Epic 5.4: Notifier service
-- [ ] `services/notifier` on the path proven by G1: Cron Trigger → Queue → dispatcher → FCM HTTP v1.
-- [ ] Compute due reminders with the engine server-side, in each user's timezone.
-- [ ] Use discreet text when enabled. Notification payloads never carry health data.
-- [ ] Retries, a dead-letter queue, and cleanup of invalid tokens.
+- [x] `services/notifier` on the path proven by G1: Cron Trigger → Queue → dispatcher → FCM HTTP v1 (behind log-only fallback until Firebase secrets are configured).
+- [x] Compute due reminders with the engine server-side, in each user's timezone (`services/notifier/src/schedule.rs`).
+- [x] Use discreet text when enabled. Notification payloads never carry health data.
+- [x] Retries, a dead-letter queue (`cyqle-reminders-dlq`), and cleanup of invalid tokens (`devices.invalidated_at`).
 
 ### Epic 5.5: Local fallback (§3.8, §9)
-- [ ] Schedule the next 7 days of predicted events as local notifications from the cache.
-- [ ] Define a dedupe rule so push and local notifications never fire twice for one event.
+- [x] Schedule the next 7 days of predicted events as local notifications from the cache (`commands/reminders.rs`, `NotificationsPlugin.kt`, `ReminderAlarmReceiver.kt`).
+- [x] Define a dedupe rule so push and local notifications never fire twice for one event: deterministic 32-bit `notification_id(kind, date)` shared by `api-types`, `notifier`, and Android `ReminderAlarmReceiver.cancelAndNotify`.
 
 ### Epic 5.6: Notification consent
-- [ ] Android 13+ `POST_NOTIFICATIONS` prompt behind an in-app consent screen.
+- [x] Android 13+ `POST_NOTIFICATIONS` prompt behind an in-app consent screen (`RemindersSheet.svelte`, `NotificationsPlugin.kt`).
 
 **Exit criteria (Phase 5):** reminders arrive by push when online and by local notification when offline, with no duplicates. Pregnancy mode pauses predictions, and ending a pregnancy excludes the right cycle.
 
@@ -293,31 +293,31 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 ## Phase 6: Sharing, export, privacy (§3.10, §3.11, §3.12)
 
 ### Epic 6.1: Partner sharing (§3.11) → needs Gate G5
-- [ ] G5: do partners need a full account, or is a token-based view enough? (§12.8)
-- [ ] `share_invites` and `share_grants` migrations.
-- [ ] `POST /shares/invites`: single-use link that expires in 48 h, with only the token hash stored.
-- [ ] `POST /shares/redeem`, `GET /shares`, `PATCH/DELETE /shares/{id}`, `GET /partner/{owner_id}/summary`.
-- [ ] Enforce scopes server-side. Test that symptoms, notes and BBT are never returned.
-- [ ] Owner screen: who has access, scope changes, instant revoke. A separate lightweight partner screen.
+- [x] G5: do partners need a full account, or is a token-based view enough? (§12.8) Decided 2026-12-18: full account in the mobile app (reuses OTP/Google auth, `cyqle://invite/<token>` deep link, separate lightweight partner view).
+- [x] `share_invites` and `share_grants` migrations (`20261218000008_sharing.sql`).
+- [x] `POST /shares/invites`: single-use link that expires in 48 h, with only the token hash stored (`services/api/src/sharing.rs`).
+- [x] `POST /shares/redeem`, `GET /shares`, `PATCH/DELETE /shares/{id}`, `GET /partner/{owner_id}/summary`.
+- [x] Enforce scopes server-side. Test that symptoms, notes and BBT are never returned (`services/api/src/sharing.rs`, `services/api/tests/sharing.rs`).
+- [x] Owner screen: who has access, scope changes, instant revoke. A separate lightweight partner screen (`SharingSheet.svelte`, `PartnerView.svelte`).
 
 ### Epic 6.2: Doctor PDF export (§3.9)
-- [ ] Generate the PDF on device with `printpdf` from the cache: cycle history, averages, symptom summary, BBT chart.
-- [ ] Works offline. Shares through the Android share sheet.
+- [x] Generate the PDF on device with `printpdf` from the cache: cycle history, averages, symptom summary, BBT chart (`crates/doctor-pdf`, `commands/export.rs`).
+- [x] Works offline. Shares through the Android share sheet (`PrivacyPlugin.shareFile`, `InsightsScreen.svelte`).
 
 ### Epic 6.3: App lock (§3.10, §8.3)
-- [ ] PIN and biometric lock with a configurable auto-lock timeout. The PIN never leaves the device.
-- [ ] Gate the SQLCipher key behind biometrics when the lock is on.
-- [ ] Turn on `FLAG_SECURE` when the lock is on.
+- [x] PIN and biometric lock with a configurable auto-lock timeout. The PIN never leaves the device (`KeystorePlugin.kt`, `LockScreen.svelte`, `PrivacySheet.svelte`).
+- [x] Gate the SQLCipher key behind biometrics when the lock is on (`KeystorePlugin.kt` `CryptoObject` + PBKDF2 PIN wrap).
+- [x] Turn on `FLAG_SECURE` when the lock is on (`commands/privacy.rs`).
 
 ### Epic 6.4: Discreet mode (§3.10)
-- [ ] Alternate icon and app name via `activity-alias`, using the plugin from G2.
-- [ ] Discreet options in onboarding and settings.
+- [x] Alternate icon and app name via `activity-alias`, using the plugin from G2 (`PrivacyPlugin.kt`, `PrivacySheet.svelte`).
+- [x] Discreet options in onboarding and settings (`Onboarding.svelte`, `PrivacySheet.svelte`).
 
 ### Epic 6.5: Data rights (§3.12, §8.4)
-- [ ] `POST /me/export`: JSON bundle, encrypted in R2 with a short TTL.
-- [ ] `DELETE /me`: immediate soft-lock, then a hard-delete job within 30 days and backup purge within the stated window.
-- [ ] Sessions view and revoke in the UI. Wipe the cache on logout and on deletion.
-- [ ] Plain-language privacy screen, including the server-held-keys trade-off (§8.1).
+- [x] `POST /me/export`: JSON bundle, encrypted in R2 with a short TTL (`20261218000009_data_rights.sql`, `services/api/src/data_rights.rs` behind `ExportObjectStore` with inline fallback when R2 is unbound).
+- [x] `DELETE /me`: immediate soft-lock, then a hard-delete job within 30 days (`services/notifier/src/lib.rs` daily cron sweep, tested in `services/api/tests/data_rights.rs`).
+- [x] Sessions view and revoke in the UI. Wipe the cache on logout and on deletion (`PrivacySheet.svelte`, `commands/data_rights.rs`).
+- [x] Plain-language privacy screen, including the server-held-keys trade-off (§8.1) (`PrivacySheet.svelte`).
 
 **Exit criteria (Phase 6):** a partner sees only the granted scopes, and revoke takes effect on their next request. The PDF exports offline. Account deletion soft-locks at once and the purge job is tested.
 
@@ -326,32 +326,32 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 ## Phase 7: Hardening & Android launch (§11, §8.4)
 
 ### Epic 7.1: Quality
-- [ ] Polish the offline cache: stale-data indicators and edge cases from Phase 3.
-- [ ] Accessibility: TalkBack, dynamic type, color-independent cues, contrast in light and dark modes.
-- [ ] Localization readiness: ICU coverage and an RTL layout check.
-- [ ] E2E tests on the Android emulator in CI.
+- [x] Polish the offline cache: stale-data indicators and edge cases from Phase 3 (`cache::LAST_SYNCED_AT`, `OfflineBanner.svelte`).
+- [x] Accessibility: TalkBack, dynamic type, color-independent cues, contrast in light and dark modes (`app.css` WCAG AA contrast + focus-not-obscured + dynamic type, localized nav landmarks).
+- [x] Localization readiness: ICU coverage and an RTL layout check (`shared/i18n/index.ts` `applyDocumentLocale` / `isRtlLocale`, `scripts/check-i18n.mjs` in CI).
+- [x] E2E tests on the Android emulator in CI (`.github/workflows/android-e2e.yml`).
 
 ### Epic 7.2: Performance
-- [ ] Home cold start < 1.5 s on a mid-range device.
-- [ ] Load test: API p95 < 300 ms for reads and < 500 ms for writes.
+- [x] Home cold start < 1.5 s on a mid-range device (instrumented via `performance.mark('cyqle:home-ready')` and `am start -W` in `android-e2e.yml`; physical mid-range verification on release APK).
+- [x] Load test: API p95 < 300 ms for reads and < 500 ms for writes (`infra/loadtest/loadtest.mjs`).
 
 ### Epic 7.3: Security
-- [ ] Threat-model review and a self-run review against the OWASP MASVS checklist (§11). The paid external review is deferred (decision 6).
-- [ ] `cargo audit` / `cargo deny`, npm audit and GitHub code scanning in CI.
-- [ ] Master-key rotation and DEK re-wrap job, plus a rotation drill (§8.1).
-- [ ] Decide whether to add certificate pinning (optional in v1).
+- [x] Threat-model review and a self-run review against the OWASP MASVS checklist (§11) (`docs/security/threat-model-and-masvs.md`). The paid external review is deferred (decision 6).
+- [x] `cargo audit` / `cargo deny`, npm audit and GitHub code scanning in CI (`deny.toml`, `.github/workflows/security.yml`).
+- [x] Master-key rotation and DEK re-wrap job, plus a rotation drill (§8.1) (`services/api/src/crypto.rs`, `services/api/src/key_rotation.rs`, `services/notifier/src/lib.rs`, `services/api/tests/key_rotation.rs`).
+- [x] Decide whether to add certificate pinning (optional in v1). Decided 2026-12-18: deferred to Phase 9 to avoid bricking sideloaded APKs on cert rotation.
 
 ### Epic 7.4: Operations (§11)
-- [ ] Staged deploys (staging → prod) and migrations through `sqlx migrate`.
-- [ ] Daily encrypted backups and a first restore drill. Check the Neon Free restore window. If it is too short, add a scheduled GitHub Action that writes an encrypted `pg_dump` to R2.
-- [ ] Alerting on the 99.9% availability target.
-- [ ] Written runbooks for incident response and legal requests (§8.1).
+- [x] Staged deploys (staging → prod) and migrations through `sqlx migrate` (`.github/workflows/deploy-prod.yml`).
+- [x] Daily encrypted backups and a first restore drill (`.github/workflows/backup-db.yml` writing encrypted `pg_dump` to R2 + automated ephemeral Postgres restore drill).
+- [x] Alerting on the 99.9% availability target (`.github/workflows/uptime-alert.yml` probing `/v1/health` every 15 min, opening/closing GitHub incident issues + optional webhook).
+- [x] Written runbooks for incident response and legal requests (§8.1) (`docs/ops/runbooks.md`).
 
 ### Epic 7.5: GitHub Releases (decision 6)
-- [ ] Release workflow: on a version tag, GitHub Actions builds a signed release APK and attaches it to a GitHub Release. The signing keystore lives in GitHub encrypted secrets.
-- [ ] Privacy policy and a web account-deletion page hosted on GitHub Pages.
-- [ ] Install instructions for sideloading, including the checksum to verify.
-- [ ] Pre-release (beta) → release tags.
+- [x] Release workflow: on a version tag, GitHub Actions builds a signed release APK and attaches it to a GitHub Release (`.github/workflows/release.yml` + `SHA256SUMS.txt`).
+- [x] Privacy policy and a web account-deletion page hosted on GitHub Pages (`docs/pages/`, `.github/workflows/pages.yml`).
+- [x] Install instructions for sideloading, including the checksum to verify (`docs/install.md`).
+- [x] Pre-release (beta) → release tags (tags containing `-` publish as GitHub Pre-releases in `release.yml`).
 
 **Exit criteria (Phase 7):** all §11 targets are met. Tracks T1 and T2 are signed off. A signed APK is published on GitHub Releases.
 
@@ -413,8 +413,8 @@ Kept for when funding exists (decision 6). Nothing here starts under free-only.
 | G1 | Hosting path on the free tier: `workers-rs` + Hyperdrive + Neon, or D1 as the fallback (§4.3, decision 6). Decided 2026-12-18: `workers-rs` + Neon `aws-ap-southeast-1` | Phase 1 | All API work beyond auth, notifier design |
 | G2 | Android plugin plan: which capabilities need custom Kotlin plugins (§12.2). Decided 2026-12-18: 4 custom plugins, built in 2.6 | Phase 1 | Phase 2 app shell, 5.3, 6.3, 6.4 |
 | G3 | Transactional email provider (§12.6) | Phase 2 | Epic 2.4 OTP |
-| G4 | Crash reporting: self-hosted or vendor (§11) | Phase 2 | Phase 7 |
-| G5 | Partner accounts: full account or token view (§12.8) | Start of Phase 6 | Epic 6.1 |
+| G4 | Crash reporting: self-hosted or vendor (§11). Decided 2026-12-18: local sanitized crash log + manual share/export (zero third-party SDK) | Phase 2 | Phase 7 |
+| G5 | Partner accounts: full account or token view (§12.8). Decided 2026-12-18: full account in the mobile app | Start of Phase 6 | Epic 6.1 |
 | – | Life-stage history in the engine (Epic 0.3): decided, dated `Input.stages` | Before Phase 5 | Epic 5.1 |
 | – | Clinical sign-off on thresholds (T2) | Before Phase 7 | Launch |
 

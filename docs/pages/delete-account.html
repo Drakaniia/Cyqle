@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Delete Account — Cyqle</title>
+	<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+	<main>
+		<nav aria-label="Site navigation">
+			<a href="index.html">Home</a>
+			<a href="privacy.html">Privacy Policy</a>
+			<a href="delete-account.html" aria-current="page">Delete Account</a>
+		</nav>
+
+		<h1>Delete Your Cyqle Account</h1>
+
+		<div class="card">
+			<h2>Option 1: In the Cyqle Android app (fastest)</h2>
+			<ol>
+				<li>Open Cyqle and go to <strong>Home → Privacy &amp; data</strong>.</li>
+				<li>(Optional) Tap <strong>Export all data (JSON)</strong> first if you want a personal copy.</li>
+				<li>Tap <strong>Delete account</strong> and confirm.</li>
+			</ol>
+		</div>
+
+		<h2>Option 2: Lost device or uninstalled app</h2>
+		<p>Reinstall Cyqle, sign in with your email or Google account, and use Option 1 above. If you cannot access the app, open a private deletion request with the account email address via the repository's security contact so we can verify ownership and trigger the same deletion flow.</p>
+
+		<h2>What happens when you delete your account</h2>
+		<ul>
+			<li><strong>Immediately:</strong> Your account is locked, all active device sessions and partner share grants are revoked, and the encrypted local cache on your phone is wiped.</li>
+			<li><strong>Within 30 days:</strong> All database rows (cycles, day logs, BBT, tests, pregnancies, reminders, shares, and wrapped encryption keys) are permanently hard-deleted by the automated purge job.</li>
+			<li><strong>Backups:</strong> Encrypted disaster-recovery database backups age out automatically according to the backup retention window and are never restored for deleted accounts.</li>
+		</ul>
+	</main>
+</body>
+</html>

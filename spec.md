@@ -50,7 +50,7 @@ A free, privacy-conscious cycle tracking app for iOS and Android. It is built wi
 | Irregular fertile window (§6.4) | Window still returned, widened by the cycle range, precision Low. Confirmed BBT/LH yields a precise window. |
 | Perimenopause (§6.6) | σ × 1.5, range cap ±15, outlier ceiling 90 days. |
 | Clinician prompt (§6.4) | 3 of the last 4 valid cycles < 21 or > 38 days, or > 90 days since the last period start outside pregnancy. Thresholds are constants pending clinical review. |
-| Partner accounts (§12.8) | Still open; decide at milestone 5. |
+| Partner accounts (§12.8) | Decided 2026-12-18 (G5): full account in the mobile app (reuses OTP/Google auth, `cyqle://invite/<token>` deep link, separate lightweight read-only partner view). |
 | G1 hosting (2026-12-18) | `workers-rs` on Workers Free, Hyperdrive (caching off), Neon Free project `cyqle` in `aws-ap-southeast-1`. Queries use tokio-postgres `*_typed` calls. Scale is 2 users, so free-tier headroom is not a concern. |
 | G2 Android plugins (2026-12-18) | Official plugins for biometric, deep links and local notifications. Build 4 custom Kotlin plugins in Phase 2: Keystore secure storage, FCM, `FLAG_SECURE`, and icon/name via `activity-alias`. |
 
