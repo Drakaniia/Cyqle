@@ -1,29 +1,168 @@
-//! Worker entry point: routing and the Hyperdrive connection.
+//! Worker entry point: routing, secrets, the Hyperdrive connection, and HTTP mapping.
+//!
+//! Secrets (`wrangler secret put <NAME> --env <env>`), each 32 bytes in standard base64:
+//! `MASTER_KEY` (wraps DEKs), `EMAIL_HMAC_KEY` (email and token lookup hashes), `JWT_KEY`.
+//! Vars: `KEY_VERSION` (of `MASTER_KEY`, default 1); `EMAIL_MODE = "log"` writes OTP codes to the
+//! Worker log instead of sending them (staging only, until gate G3 picks a provider).
 
-use api_types::Problem;
+use crate::auth::jwt::{Claims, Jwt};
+use crate::auth::{otp, session};
+use crate::crypto::ServerKeys;
+use crate::error::{ApiError, ApiResult};
+use crate::me;
+use api_types::{MePatch, OtpRequest, OtpVerify, Problem, RefreshRequest};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use tokio_postgres::Client;
+use uuid::Uuid;
 use worker::postgres_tls::PassthroughTls;
-use worker::{Context, Env, Method, Request, Response, Result, console_error, event};
+use worker::{
+    Context, Date, Env, Method, Request, Response, Result, console_error, console_log, event,
+};
 
 #[event(fetch)]
-async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
-    match (req.method(), req.path().as_str()) {
-        (Method::Get, "/v1/health") => health(&env).await,
-        _ => problem(Problem::new(404, "Not Found")),
+async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
+    match route(&mut req, &env).await {
+        Ok(resp) => Ok(resp),
+        Err(e) => {
+            if let ApiError::Internal(msg) = &e {
+                console_error!("{} {}: {msg}", req.method(), req.path());
+            }
+            problem(e.into_problem())
+        }
+    }
+}
+
+async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {
+    let path = req.path();
+    let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
+    match (req.method(), segments.as_slice()) {
+        (Method::Get, ["v1", "health"]) => health(env).await,
+        (Method::Post, ["v1", "auth", "otp", "request"]) => {
+            let body: OtpRequest = json_body(req).await?;
+            let code = otp::request(&connect(env).await?, &keys(env)?, &body.email).await?;
+            send_code(env, &body.email, &code)?;
+            Ok(Response::empty().map_err(internal)?.with_status(202))
+        }
+        (Method::Post, ["v1", "auth", "otp", "verify"]) => {
+            let body: OtpVerify = json_body(req).await?;
+            let (client, keys) = (connect(env).await?, keys(env)?);
+            let user = otp::verify(&client, &keys, &body.email, &body.code).await?;
+            let pair =
+                session::create(&client, &keys, &jwt(env)?, user, body.platform, now()).await?;
+            json(&pair)
+        }
+        (Method::Post, ["v1", "auth", "refresh"]) => {
+            let body: RefreshRequest = json_body(req).await?;
+            let client = connect(env).await?;
+            let pair =
+                session::refresh(&client, &keys(env)?, &jwt(env)?, &body.refresh_token, now())
+                    .await?;
+            json(&pair)
+        }
+        (Method::Post, ["v1", "auth", "logout"]) => {
+            let claims = authenticate(req, env)?;
+            session::revoke(&mut connect(env).await?, claims.sub, claims.sid).await?;
+            no_content()
+        }
+        (Method::Get, ["v1", "me"]) => {
+            let claims = authenticate(req, env)?;
+            let (me, version) = me::get(&mut connect(env).await?, claims.sub).await?;
+            with_etag(json(&me)?, version)
+        }
+        (Method::Patch, ["v1", "me"]) => {
+            let claims = authenticate(req, env)?;
+            let if_match = if_match(req)?;
+            let body: MePatch = json_body(req).await?;
+            let (me, version) =
+                me::patch(&mut connect(env).await?, claims.sub, if_match, &body).await?;
+            with_etag(json(&me)?, version)
+        }
+        (Method::Get, ["v1", "me", "sessions"]) => {
+            let claims = authenticate(req, env)?;
+            json(&session::list(&mut connect(env).await?, claims.sub, claims.sid).await?)
+        }
+        (Method::Delete, ["v1", "me", "sessions", id]) => {
+            let claims = authenticate(req, env)?;
+            let id = Uuid::try_parse(id).map_err(|_| ApiError::client(404, "Session Not Found"))?;
+            session::revoke(&mut connect(env).await?, claims.sub, id).await?;
+            no_content()
+        }
+        _ => Err(ApiError::client(404, "Not Found")),
     }
 }
 
 /// Liveness plus one round trip to Postgres.
-async fn health(env: &Env) -> Result<Response> {
-    let ok = match connect(env).await {
-        Ok(client) => client.query_typed("select 1", &[]).await.is_ok(),
-        Err(_) => false,
-    };
-    if ok {
-        Response::ok("ok")
-    } else {
-        problem(Problem::new(503, "Database Unavailable"))
+async fn health(env: &Env) -> ApiResult<Response> {
+    let client = connect(env)
+        .await
+        .map_err(|_| ApiError::client(503, "Database Unavailable"))?;
+    client
+        .query_typed("select 1", &[])
+        .await
+        .map_err(|_| ApiError::client(503, "Database Unavailable"))?;
+    Response::ok("ok").map_err(internal)
+}
+
+/// Delivers an OTP code. Only the log sender exists until gate G3 picks an email provider.
+fn send_code(env: &Env, email: &str, code: &str) -> ApiResult<()> {
+    match env.var("EMAIL_MODE").map(|v| v.to_string()).as_deref() {
+        Ok("log") => {
+            // The domain only, so the log holds no full address.
+            let domain = email.rsplit_once('@').map_or("", |(_, d)| d);
+            console_log!("otp for *@{domain}: {code}");
+            Ok(())
+        }
+        _ => Err(ApiError::client(503, "Email Delivery Not Configured")),
     }
+}
+
+fn authenticate(req: &Request, env: &Env) -> ApiResult<Claims> {
+    let unauthorized = || ApiError::client(401, "Unauthorized");
+    let header = req
+        .headers()
+        .get("authorization")
+        .map_err(internal)?
+        .ok_or_else(unauthorized)?;
+    let token = header.strip_prefix("Bearer ").ok_or_else(unauthorized)?;
+    jwt(env)?.verify(token, now()).ok_or_else(unauthorized)
+}
+
+/// The version from `If-Match: "<n>"`. 428 when absent, since `PATCH` must not overwrite blindly.
+fn if_match(req: &Request) -> ApiResult<i32> {
+    let value = req
+        .headers()
+        .get("if-match")
+        .map_err(internal)?
+        .ok_or_else(|| ApiError::client(428, "If-Match Required"))?;
+    value
+        .trim_start_matches("W/")
+        .trim_matches('"')
+        .parse()
+        .map_err(|_| ApiError::client(412, "Precondition Failed"))
+}
+
+async fn json_body<T: DeserializeOwned>(req: &mut Request) -> ApiResult<T> {
+    req.json()
+        .await
+        .map_err(|_| ApiError::client(400, "Invalid JSON Body"))
+}
+
+fn json<T: Serialize>(value: &T) -> ApiResult<Response> {
+    Response::from_json(value).map_err(internal)
+}
+
+fn no_content() -> ApiResult<Response> {
+    Ok(Response::empty().map_err(internal)?.with_status(204))
+}
+
+fn with_etag(mut resp: Response, version: i32) -> ApiResult<Response> {
+    resp.headers_mut()
+        .set("etag", &format!("\"{version}\""))
+        .map_err(internal)?;
+    Ok(resp)
 }
 
 fn problem(p: Problem) -> Result<Response> {
@@ -34,16 +173,48 @@ fn problem(p: Problem) -> Result<Response> {
     Ok(resp)
 }
 
-async fn connect(env: &Env) -> Result<Client> {
-    let hd = env.hyperdrive("HYPERDRIVE")?;
+fn keys(env: &Env) -> ApiResult<ServerKeys> {
+    let version = match env.var("KEY_VERSION") {
+        Ok(v) => v.to_string().parse().map_err(internal)?,
+        Err(_) => 1,
+    };
+    Ok(ServerKeys::new(
+        &secret(env, "MASTER_KEY")?,
+        version,
+        &secret(env, "EMAIL_HMAC_KEY")?,
+    )?)
+}
+
+fn jwt(env: &Env) -> ApiResult<Jwt> {
+    Jwt::new(&secret(env, "JWT_KEY")?)
+        .ok_or_else(|| ApiError::Internal("JWT_KEY must be 32 bytes".into()))
+}
+
+fn secret(env: &Env, name: &str) -> ApiResult<Vec<u8>> {
+    let value = env.secret(name).map_err(internal)?.to_string();
+    STANDARD
+        .decode(value.trim())
+        .map_err(|e| ApiError::Internal(format!("{name} is not base64: {e}")))
+}
+
+fn now() -> i64 {
+    // Unix milliseconds fit an i64 until the year 292 million.
+    (Date::now().as_millis() / 1000) as i64
+}
+
+fn internal(e: impl std::fmt::Display) -> ApiError {
+    ApiError::Internal(e.to_string())
+}
+
+async fn connect(env: &Env) -> ApiResult<Client> {
+    let hd = env.hyperdrive("HYPERDRIVE").map_err(internal)?;
     let config: tokio_postgres::Config = hd
         .connection_string()
         .parse()
-        .map_err(|e| worker::Error::RustError(format!("bad connection string: {e}")))?;
+        .map_err(|e| ApiError::Internal(format!("bad connection string: {e}")))?;
     let (client, conn) = config
-        .connect_raw(hd.connect()?, PassthroughTls)
-        .await
-        .map_err(|e| worker::Error::RustError(format!("postgres: {e}")))?;
+        .connect_raw(hd.connect().map_err(internal)?, PassthroughTls)
+        .await?;
     wasm_bindgen_futures::spawn_local(async move {
         if let Err(e) = conn.await {
             console_error!("postgres connection: {e}");

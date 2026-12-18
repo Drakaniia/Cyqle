@@ -24,3 +24,92 @@ impl Problem {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Platform {
+    Android,
+    Ios,
+}
+
+impl Platform {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Android => "android",
+            Self::Ios => "ios",
+        }
+    }
+}
+
+/// `POST /v1/auth/otp/request`. Answered with 202 and no body.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OtpRequest {
+    pub email: String,
+}
+
+/// `POST /v1/auth/otp/verify`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OtpVerify {
+    pub email: String,
+    pub code: String,
+    pub platform: Platform,
+}
+
+/// `POST /v1/auth/refresh`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RefreshRequest {
+    pub refresh_token: String,
+}
+
+/// Answer to a sign-in or refresh. The refresh token rotates on every use: send each one once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TokenPair {
+    pub access_token: String,
+    /// Seconds until the access token expires.
+    pub expires_in: i64,
+    pub refresh_token: String,
+}
+
+/// An item of `GET /v1/me/sessions`. Times are unix seconds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionInfo {
+    pub id: String,
+    pub platform: Platform,
+    pub created_at: i64,
+    pub last_seen: i64,
+    /// The session that made this request.
+    pub current: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Temperature {
+    C,
+    F,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Units {
+    pub temperature: Temperature,
+}
+
+/// `GET /v1/me`. The `ETag` header carries the version for `PATCH`'s `If-Match`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Me {
+    pub id: String,
+    pub locale: String,
+    /// IANA zone name, e.g. `Asia/Manila`.
+    pub timezone: String,
+    pub units: Units,
+}
+
+/// `PATCH /v1/me`. Absent fields stay as they are.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MePatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locale: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units: Option<Units>,
+}

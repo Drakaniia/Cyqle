@@ -103,6 +103,16 @@ impl ServerKeys {
         mac.update(normalize_email(email).as_bytes());
         mac.finalize().into_bytes().to_vec()
     }
+
+    /// Keyed hash of a secret stored for lookup or comparison (OTP codes, refresh tokens).
+    /// `purpose` separates the domains; it never contains a NUL, and emails are not hashed here.
+    pub fn secret_hash(&self, purpose: &str, secret: &[u8]) -> Vec<u8> {
+        let mut mac = self.email_mac.clone();
+        mac.update(purpose.as_bytes());
+        mac.update(&[0]);
+        mac.update(secret);
+        mac.finalize().into_bytes().to_vec()
+    }
 }
 
 /// One user's data-encryption key.
@@ -141,9 +151,13 @@ pub fn normalize_email(email: &str) -> String {
 
 /// A random (version 4) UUID. Users get their id before insert, because it is part of the AAD.
 pub fn random_uuid() -> Result<Uuid, CryptoError> {
-    let mut bytes = [0u8; 16];
+    Ok(uuid::Builder::from_random_bytes(random_bytes()?).into_uuid())
+}
+
+pub fn random_bytes<const N: usize>() -> Result<[u8; N], CryptoError> {
+    let mut bytes = [0u8; N];
     getrandom::fill(&mut bytes).map_err(|_| CryptoError::Random)?;
-    Ok(uuid::Builder::from_random_bytes(bytes).into_uuid())
+    Ok(bytes)
 }
 
 /// The user id has a fixed 16 bytes, so `id || column` cannot collide across columns.
