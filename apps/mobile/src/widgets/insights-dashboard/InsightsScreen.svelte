@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { core, errorText } from '#shared/api/core.ts';
 	import { t } from '#shared/i18n/index.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
 	import type { Me } from '#entities/tracking/types.ts';
@@ -19,6 +20,25 @@
 	const effectiveMe = $derived(tracking?.me ?? me);
 	const locale = $derived(effectiveMe?.locale ?? 'en');
 	const unit = $derived(effectiveMe?.units.temperature ?? 'c');
+	const mode = $derived(tracking?.current_mode ?? 'period');
+
+	let pdfBusy = $state(false);
+	let pdfStatus = $state<string | null>(null);
+	let pdfErr = $state<string | null>(null);
+
+	async function exportPdf() {
+		pdfBusy = true;
+		pdfStatus = null;
+		pdfErr = null;
+		try {
+			await core.exportDoctorPdf();
+			pdfStatus = 'Clinician PDF ready to share.';
+		} catch (e) {
+			pdfErr = errorText(e);
+		} finally {
+			pdfBusy = false;
+		}
+	}
 
 	const forecast = $derived(
 		tracking?.prediction && typeof tracking.prediction === 'object' && 'Cycle' in tracking.prediction
@@ -59,14 +79,34 @@
 <section class="insights">
 	<header class="top">
 		<h1>{t('insights.title', undefined, locale)}</h1>
-		<button type="button" class="settings-btn" onclick={onOpenSettings}>
-			{t('fertility.settings', undefined, locale)}
-		</button>
+		<div class="top-actions">
+			<button type="button" class="settings-btn" onclick={() => void exportPdf()} disabled={pdfBusy}>
+				{pdfBusy ? 'Creating PDF…' : 'Doctor PDF'}
+			</button>
+			<button type="button" class="settings-btn" onclick={onOpenSettings}>
+				{t('fertility.settings', undefined, locale)}
+			</button>
+		</div>
 	</header>
+	{#if pdfErr}
+		<p class="error" role="alert">{pdfErr}</p>
+	{:else if pdfStatus}
+		<p class="muted" role="status">{pdfStatus}</p>
+	{/if}
 
 	{#if !tracking}
 		<p class="muted" role="status">{t('home.loading', undefined, locale)}</p>
 	{:else}
+		{#if mode === 'pregnancy'}
+			<article class="clinician" role="note">
+				<p>{t('pregnancy.pausedNote', undefined, locale)}</p>
+			</article>
+		{:else if mode === 'perimenopause'}
+			<article class="insight-card" role="note">
+				<p>{t('mode.perimenopauseNote', undefined, locale)}</p>
+			</article>
+		{/if}
+
 		{#if forecast?.see_clinician}
 			<article class="clinician" role="note">
 				<p>{t('insights.clinician', undefined, locale)}</p>
@@ -83,7 +123,9 @@
 			<p class="muted">{t('insights.emptyCards', undefined, locale)}</p>
 		{/if}
 
-		<BbtChart readings={tracking.bbt} shift={tracking.bbt_shift} {unit} {locale} />
+		{#if mode === 'ttc' || (mode !== 'perimenopause' && tracking.bbt.length > 0) || mode === 'period'}
+			<BbtChart readings={tracking.bbt} shift={tracking.bbt_shift} {unit} {locale} />
+		{/if}
 
 		<CycleLengthChart
 			history={tracking.insights.history}
@@ -116,6 +158,15 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
+	}
+	.top-actions {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.error {
+		color: var(--danger);
+		margin: 0;
 	}
 	.settings-btn {
 		min-height: 44px;

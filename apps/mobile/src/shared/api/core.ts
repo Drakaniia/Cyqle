@@ -6,20 +6,54 @@ import type {
 	DayLog,
 	DayLogPut,
 	ExcludeReason,
+	LifeStage,
 	Me,
+	PartnerSummary,
+	PregnancyPatch,
+	ReminderPutItem,
+	ReminderSettings,
+	ShareGrant,
+	ShareInviteResponse,
+	ShareScope,
+	SharesList,
 	Temperature,
 	TestResult,
 	TestType,
 	Tracking
 } from '#entities/tracking/types.ts';
 
-export type { Me };
-
-export type LifeStage = 'period' | 'ttc' | 'pregnancy' | 'perimenopause';
+export type { LifeStage, Me };
 
 export interface Launch {
 	signedIn: boolean;
 	lifeStage: LifeStage | null;
+	locked: boolean;
+}
+
+export interface LockStatus {
+	enabled: boolean;
+	locked: boolean;
+	biometricEnabled: boolean;
+	biometricAvailable: boolean;
+	timeoutSecs: number;
+}
+
+export interface DiscreetStatus {
+	secureScreen: boolean;
+	icon: AppIcon;
+}
+
+export interface SessionInfo {
+	id: string;
+	platform: 'android' | 'ios';
+	created_at: number;
+	last_seen: number;
+	current: boolean;
+}
+
+export interface AccountDeleteResponse {
+	deleted_at: number;
+	purge_after: number;
 }
 
 export type AppIcon = 'default' | 'discreet';
@@ -76,7 +110,55 @@ export const core = {
 		invoke<void>('save_fertility_settings', {
 			temperature,
 			...(lutealLength !== undefined ? { lutealLength } : {})
-		})
+		}),
+	switchLifeStage: (mode: LifeStage, startedOn?: string | null) =>
+		invoke<void>('switch_life_stage', { mode, startedOn: startedOn ?? null }),
+	startPregnancy: (lmpDate: string, dueOverride?: string | null, startedOn?: string | null) =>
+		invoke<void>('start_pregnancy', {
+			lmpDate,
+			dueOverride: dueOverride ?? null,
+			startedOn: startedOn ?? null
+		}),
+	updatePregnancy: (id: string, version: number, patch: PregnancyPatch) =>
+		invoke<void>('update_pregnancy', { id, version, patch }),
+	getReminders: () => invoke<ReminderSettings>('get_reminders'),
+	saveReminders: (items: ReminderPutItem[], discreetNotifications: boolean) =>
+		invoke<void>('save_reminders', { items, discreetNotifications }),
+	requestNotificationPermission: () => invoke<boolean>('request_notification_permission'),
+	rescheduleLocalNotifications: () => invoke<void>('reschedule_local_notifications'),
+	listShares: () => invoke<SharesList>('list_shares'),
+	createShareInvite: (scopes: ShareScope[]) =>
+		invoke<ShareInviteResponse>('create_share_invite', { scopes }),
+	redeemShareInvite: (token: string) => invoke<ShareGrant>('redeem_share_invite', { token }),
+	updateShareScopes: (id: string, scopes: ShareScope[]) =>
+		invoke<ShareGrant>('update_share_scopes', { id, scopes }),
+	revokeShare: (id: string) => invoke<void>('revoke_share', { id }),
+	getPartnerSummary: (ownerId: string) =>
+		invoke<PartnerSummary>('get_partner_summary', { ownerId }),
+	exportDoctorPdf: () => invoke<string>('export_doctor_pdf'),
+	getLockStatus: () => invoke<LockStatus>('get_lock_status'),
+	configureAppLock: (
+		enabled: boolean,
+		pin: string | null,
+		biometricEnabled: boolean,
+		timeoutSecs: number
+	) =>
+		invoke<void>('configure_app_lock', {
+			enabled,
+			pin,
+			biometricEnabled,
+			timeoutSecs
+		}),
+	unlockWithPin: (pin: string) => invoke<void>('unlock_with_pin', { pin }),
+	unlockWithBiometric: () => invoke<void>('unlock_with_biometric'),
+	lockApp: () => invoke<void>('lock_app'),
+	getDiscreetStatus: () => invoke<DiscreetStatus>('get_discreet_status'),
+	exportCrashLog: () => invoke<boolean>('export_crash_log'),
+	clearCrashLog: () => invoke<void>('clear_crash_log'),
+	listSessions: () => invoke<SessionInfo[]>('list_sessions'),
+	revokeSession: (id: string) => invoke<void>('revoke_session', { id }),
+	exportAccountJson: () => invoke<string>('export_account_json'),
+	deleteAccount: () => invoke<AccountDeleteResponse>('delete_account')
 };
 
 export function isCoreError(e: unknown): e is CoreError {
@@ -125,5 +207,22 @@ const apiText: Record<string, string> = {
 	'Invalid Temperature': 'Enter a temperature between 34.0 °C and 42.0 °C (93.2 °F to 107.6 °F).',
 	'Invalid Time': 'Use 24-hour HH:MM format for the reading time.',
 	'Invalid Test Result': 'That test result isn’t valid for the selected test type.',
-	'Invalid Luteal Length': 'Luteal phase length must be between 10 and 16 days.'
+	'Invalid Luteal Length': 'Luteal phase length must be between 10 and 16 days.',
+	'Active Pregnancy Must Be Ended First': 'End your current pregnancy before switching to another mode.',
+	'Pregnancy Already Active': 'Pregnancy mode is already active.',
+	'LMP After Start Date': 'Last menstrual period date must be on or before the start date.',
+	'Due Date Must Follow LMP': 'Due date must be after the last menstrual period date.',
+	'Invalid End Date': 'End date must be between the LMP date and today.',
+	'Start Before Current Stage': 'A new stage cannot start before the current stage started.',
+	'Invalid Reminder Time': 'Use 24-hour HH:MM format for reminder times.',
+	'Invalid Lead Days': 'Lead time must be between 0 and 7 days.',
+	'Appointment Requires Date': 'Choose a date for your appointment reminder.',
+	'Too Many Reminders': 'You can save up to 32 reminders.',
+	'At Least One Scope Required': 'Choose at least one item to share.',
+	'Invalid Invite Token': 'Enter a valid invite link or code.',
+	'Invite Invalid Or Expired': 'That invite link is invalid, expired, or already used.',
+	'Cannot Redeem Own Invite': 'You cannot redeem your own invite link.',
+	'Share Not Found': 'That shared view is no longer active.',
+	'Wrong PIN': 'That PIN is incorrect. Try again.',
+	'Export Not Found Or Expired': 'That export link expired. Request a new export.'
 };

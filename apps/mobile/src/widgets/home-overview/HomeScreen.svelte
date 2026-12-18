@@ -1,18 +1,27 @@
 <script lang="ts">
-	import { t } from '#shared/i18n/index.ts';
+	import { t, type MessageKey } from '#shared/i18n/index.ts';
 	import { diffDays, formatShortDate } from '#shared/lib/dates.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
 	import type { Me } from '#shared/api/core.ts';
 	import FertileCard from './FertileCard.svelte';
+	import PregnancyCard from './PregnancyCard.svelte';
 
 	let {
 		me,
 		onOpenLog,
+		onOpenMode,
+		onOpenReminders,
+		onOpenSharing,
+		onOpenPrivacy,
 		onOpenSettings,
 		onSignOut
 	}: {
 		me: Me | null;
 		onOpenLog: (date: string) => void;
+		onOpenMode: () => void;
+		onOpenReminders: () => void;
+		onOpenSharing: () => void;
+		onOpenPrivacy: () => void;
 		onOpenSettings: () => void;
 		onSignOut: () => void;
 	} = $props();
@@ -22,6 +31,8 @@
 	const tracking = $derived(trackingStore.data);
 	const ongoing = $derived(tracking?.cycles.find((c) => !c.end) ?? null);
 	const locale = $derived(me?.locale ?? 'en');
+	const mode = $derived(tracking?.current_mode ?? 'period');
+	const modeLabelKey = $derived(`mode.${mode}` as MessageKey);
 
 	const forecast = $derived(
 		tracking?.prediction && typeof tracking.prediction === 'object' && 'Cycle' in tracking.prediction
@@ -60,6 +71,14 @@
 			{/if}
 		</div>
 		<div class="top-actions">
+			<button type="button" class="mode-trigger" onclick={onOpenMode}>
+				{t(modeLabelKey, undefined, locale)}
+			</button>
+			<button type="button" class="signout" onclick={onOpenReminders}>
+				{t('reminders.button', undefined, locale)}
+			</button>
+			<button type="button" class="signout" onclick={onOpenSharing}>Sharing</button>
+			<button type="button" class="signout" onclick={onOpenPrivacy}>Privacy</button>
 			<button type="button" class="signout" onclick={onOpenSettings}>
 				{t('fertility.settings', undefined, locale)}
 			</button>
@@ -71,20 +90,32 @@
 
 	{#if !tracking}
 		<p class="muted" role="status">{t('home.loading', undefined, locale)}</p>
+	{:else if pregnant}
+		<PregnancyCard
+			dueDate={pregnant.due_date}
+			gestationalAgeDays={pregnant.gestational_age_days}
+			today={tracking.today}
+			pregnancy={tracking.active_pregnancy}
+			{locale}
+			onManage={onOpenMode}
+		/>
+
+		{#if trackingStore.error}
+			<p class="error" role="alert">{trackingStore.error}</p>
+		{/if}
+
+		<div class="actions">
+			<button type="button" class="btn primary" onclick={() => onOpenLog(tracking.today)}>
+				{t('home.logToday', undefined, locale)}
+			</button>
+		</div>
 	{:else}
+		{#if mode === 'ttc' && forecast}
+			<FertileCard {forecast} {locale} />
+		{/if}
+
 		<article class="card">
-			{#if pregnant}
-				<p class="headline">
-					{t(
-						'home.nextPeriod.pregnant',
-						{
-							weeks: Math.floor(pregnant.gestational_age_days / 7),
-							days: pregnant.gestational_age_days % 7
-						},
-						locale
-					)}
-				</p>
-			{:else if forecast}
+			{#if forecast}
 				<div class="meta-row">
 					<span class="cycle-day">
 						{t('home.cycleDay', { day: forecast.cycle_day }, locale)}
@@ -123,9 +154,13 @@
 			{:else}
 				<p class="headline">{t('home.nextPeriod.empty', undefined, locale)}</p>
 			{/if}
+
+			{#if mode === 'perimenopause'}
+				<p class="muted peri-note">{t('mode.perimenopauseNote', undefined, locale)}</p>
+			{/if}
 		</article>
 
-		{#if forecast}
+		{#if mode === 'period' && forecast}
 			<FertileCard {forecast} {locale} />
 		{/if}
 
@@ -144,19 +179,35 @@
 		{/if}
 
 		<div class="actions">
-			<button
-				type="button"
-				class="btn primary"
-				disabled={busy || trackingStore.offline}
-				onclick={togglePeriod}
-			>
-				{ongoing
-					? t('home.period.end', undefined, locale)
-					: t('home.period.start', undefined, locale)}
-			</button>
-			<button type="button" class="btn" onclick={() => onOpenLog(tracking.today)}>
-				{t('home.logToday', undefined, locale)}
-			</button>
+			{#if mode === 'ttc'}
+				<button type="button" class="btn primary" onclick={() => onOpenLog(tracking.today)}>
+					{t('mode.ttcQuickLog', undefined, locale)}
+				</button>
+				<button
+					type="button"
+					class="btn"
+					disabled={busy || trackingStore.offline}
+					onclick={togglePeriod}
+				>
+					{ongoing
+						? t('home.period.end', undefined, locale)
+						: t('home.period.start', undefined, locale)}
+				</button>
+			{:else}
+				<button
+					type="button"
+					class="btn primary"
+					disabled={busy || trackingStore.offline}
+					onclick={togglePeriod}
+				>
+					{ongoing
+						? t('home.period.end', undefined, locale)
+						: t('home.period.start', undefined, locale)}
+				</button>
+				<button type="button" class="btn" onclick={() => onOpenLog(tracking.today)}>
+					{t('home.logToday', undefined, locale)}
+				</button>
+			{/if}
 		</div>
 	{/if}
 </section>
@@ -178,6 +229,21 @@
 		gap: 8px;
 		flex-wrap: wrap;
 		justify-content: flex-end;
+	}
+	.mode-trigger {
+		min-height: 44px;
+		padding: 8px 14px;
+		border-radius: 12px;
+		border: 1.5px solid var(--accent);
+		background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+		color: var(--text);
+		font-weight: 700;
+		font-size: 0.88rem;
+		cursor: pointer;
+	}
+	.peri-note {
+		font-size: 0.88rem;
+		line-height: 1.4;
 	}
 	.signout {
 		min-height: 44px;

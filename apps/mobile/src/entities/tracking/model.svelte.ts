@@ -3,6 +3,8 @@ import type {
 	BbtLogPut,
 	DayLogPut,
 	ExcludeReason,
+	LifeStage,
+	PregnancyPatch,
 	Temperature,
 	TestResult,
 	TestType,
@@ -36,6 +38,7 @@ class TrackingStore {
 			await core.sync();
 			this.offline = false;
 			this.data = await core.getTracking();
+			void core.rescheduleLocalNotifications().catch(() => {});
 		} catch (e) {
 			if (isCoreError(e) && e.kind === 'offline') {
 				this.offline = true;
@@ -94,6 +97,22 @@ class TrackingStore {
 		lutealLength?: number | null
 	): Promise<boolean> {
 		return this.runWrite(() => core.saveFertilitySettings(temperature, lutealLength));
+	}
+
+	async switchLifeStage(mode: LifeStage, startedOn?: string | null): Promise<boolean> {
+		return this.runWrite(() => core.switchLifeStage(mode, startedOn));
+	}
+
+	async startPregnancy(
+		lmpDate: string,
+		dueOverride?: string | null,
+		startedOn?: string | null
+	): Promise<boolean> {
+		return this.runWrite(() => core.startPregnancy(lmpDate, dueOverride, startedOn));
+	}
+
+	async updatePregnancy(id: string, version: number, patch: PregnancyPatch): Promise<boolean> {
+		return this.runWrite(() => core.updatePregnancy(id, version, patch));
 	}
 
 	/** Throws `CoreError` on `conflict` so the caller can show the keep-mine-or-theirs prompt. */

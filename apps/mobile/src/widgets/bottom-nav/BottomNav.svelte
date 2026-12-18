@@ -19,7 +19,7 @@
 	];
 </script>
 
-<nav class="nav" aria-label="Primary">
+<nav class="nav" aria-label={t('nav.ariaLabel')}>
 	<div class="inner">
 		{#each tabs as tab (tab.id)}
 			<button

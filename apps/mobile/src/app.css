@@ -4,8 +4,8 @@
 	--bg: #ffffff;
 	--surface: #f2f2f5;
 	--text: #16161a;
-	--muted: #6b6b76;
-	--accent: #d6407f;
+	--muted: #595964;
+	--accent: #c22d6d;
 	--accent-text: #ffffff;
 	--danger: #b3261e;
 	--radius: 16px;
@@ -42,7 +42,7 @@ body {
 input,
 textarea,
 select {
-	font-size: 16px;
+	font-size: max(1rem, 16px);
 }
 
 button {
@@ -56,6 +56,20 @@ button {
 :focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 2px;
+	scroll-margin-top: 24px;
+	scroll-margin-bottom: 96px;
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
 }
 
 /* A screen: fills the visible area and keeps content clear of the system bars. */

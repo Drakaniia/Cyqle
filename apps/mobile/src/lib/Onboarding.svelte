@@ -6,11 +6,31 @@
 
 	let { onDone }: { onDone: (stage: LifeStage) => void } = $props();
 
-	let step = $state<'consent' | 'disclaimer' | 'stage' | 'cycle'>('consent');
+	let step = $state<'consent' | 'disclaimer' | 'discreet' | 'stage' | 'cycle'>('consent');
 	let consent = $state(false);
+	let discreetIcon = $state(false);
+	let secureScreen = $state(false);
 	let stage = $state<LifeStage | null>(null);
 	let busy = $state(false);
 	let error = $state<string | null>(null);
+
+	async function saveDiscreetStep() {
+		busy = true;
+		error = null;
+		try {
+			if (secureScreen) {
+				await core.setSecureScreen(true);
+			}
+			if (discreetIcon) {
+				await core.setAppIcon('discreet');
+			}
+			step = 'stage';
+		} catch (e) {
+			error = errorText(e);
+		} finally {
+			busy = false;
+		}
+	}
 
 	const stages: { value: LifeStage; label: string; hint: string }[] = [
 		{ value: 'period', label: 'Track my cycle', hint: 'Periods, symptoms and predictions' },
@@ -67,7 +87,28 @@
 		<p><strong>Cyqle is not a contraceptive.</strong> Don’t rely on it to prevent pregnancy.</p>
 		<p class="muted">If something about your cycle worries you, talk to a clinician.</p>
 		<div class="spacer"></div>
-		<button class="btn primary" onclick={() => (step = 'stage')}>I understand</button>
+		<button class="btn primary" onclick={() => (step = 'discreet')}>I understand</button>
+	{:else if step === 'discreet'}
+		<h1>Privacy on your phone</h1>
+		<p class="muted">
+			Optional. You can change these anytime in Privacy settings, or add a PIN and biometric lock
+			later.
+		</p>
+		<label class="check">
+			<input type="checkbox" bind:checked={discreetIcon} />
+			<span>Use discreet app icon and name ("Planner") on the home screen.</span>
+		</label>
+		<label class="check">
+			<input type="checkbox" bind:checked={secureScreen} />
+			<span>Hide screen content in screenshots and the app switcher.</span>
+		</label>
+		<div class="spacer"></div>
+		{#if error}
+			<p class="error" role="alert">{error}</p>
+		{/if}
+		<button class="btn primary" disabled={busy} onclick={saveDiscreetStep}>
+			{busy ? 'Applying…' : 'Continue'}
+		</button>
 	{:else if step === 'stage'}
 		<h1>What brings you here?</h1>
 		<p class="muted">You can change this later in settings.</p>

@@ -164,12 +164,89 @@ export interface Me {
 	luteal_length?: number | null;
 }
 
+export type LifeStage = 'period' | 'ttc' | 'pregnancy' | 'perimenopause';
+
+export interface LifeStageEntry {
+	id: string;
+	mode: LifeStage;
+	started_on: string;
+	ended_on?: string | null;
+	version: number;
+}
+
+export type PregnancyOutcome = 'ongoing' | 'birth' | 'loss' | 'ended';
+
+export interface Pregnancy {
+	id: string;
+	life_stage_id?: string | null;
+	lmp_date: string;
+	due_date: string;
+	due_override?: string | null;
+	outcome: PregnancyOutcome;
+	ended_on?: string | null;
+	version: number;
+}
+
+export interface PregnancyPatch {
+	lmp_date?: string;
+	due_override?: string | null;
+	outcome?: PregnancyOutcome;
+	ended_on?: string;
+	next_mode?: LifeStage;
+	exclude_affected_cycle?: boolean;
+}
+
+export type ReminderType =
+	| 'period_approaching'
+	| 'fertile_window'
+	| 'ovulation'
+	| 'log_bbt'
+	| 'log_symptoms'
+	| 'custom_daily'
+	| 'birth_control'
+	| 'appointment';
+
+export interface ReminderSchedule {
+	time: string;
+	days_before?: number | null;
+	date?: string | null;
+}
+
+export interface Reminder {
+	id: string;
+	type: ReminderType;
+	schedule: ReminderSchedule;
+	enabled: boolean;
+	discreet_text: boolean;
+	label?: string | null;
+	version: number;
+}
+
+export interface ReminderPutItem {
+	id?: string | null;
+	type: ReminderType;
+	schedule: ReminderSchedule;
+	enabled: boolean;
+	discreet_text: boolean;
+	label?: string | null;
+}
+
+export interface ReminderSettings {
+	reminders: Reminder[];
+	discreetNotifications: boolean;
+	permissionGranted: boolean;
+}
+
 export interface Tracking {
 	today: string;
 	cycles: Cycle[];
 	logs: DayLog[];
 	bbt: BbtLog[];
 	tests: TestLog[];
+	life_stages: LifeStageEntry[];
+	pregnancies: Pregnancy[];
+	current_mode: LifeStage;
+	active_pregnancy: Pregnancy | null;
 	bbt_shift: BbtShift | null;
 	prediction: Prediction;
 	phase: Phase | null;
@@ -178,4 +255,73 @@ export interface Tracking {
 	catalog: SymptomCatalog | null;
 	me: Me | null;
 	synced: boolean;
+	last_synced_at?: number | null;
+}
+
+export type ShareScope = 'period_dates' | 'predictions' | 'fertile_window';
+
+export interface ShareInviteResponse {
+	id: string;
+	token: string;
+	invite_url: string;
+	scopes: ShareScope[];
+	expires_at: number;
+}
+
+export interface PendingInvite {
+	id: string;
+	scopes: ShareScope[];
+	expires_at: number;
+	created_at: number;
+}
+
+export interface ShareGrant {
+	id: string;
+	owner_id: string;
+	partner_id: string;
+	scopes: ShareScope[];
+	created_at: number;
+}
+
+export interface SharesList {
+	owned: ShareGrant[];
+	received: ShareGrant[];
+	pending_invites: PendingInvite[];
+}
+
+export interface PartnerPeriod {
+	start: string;
+	end?: string | null;
+}
+
+export interface PartnerNextPeriod {
+	start: string;
+	range: [string, string];
+	confidence: Confidence;
+	irregular: boolean;
+	late_by?: number | null;
+}
+
+export interface PartnerFertileWindow {
+	start: string;
+	end: string;
+	precise: boolean;
+	ovulation?: string | null;
+}
+
+export interface PartnerPregnancy {
+	due_date: string;
+	gestational_age_days: number;
+}
+
+export interface PartnerSummary {
+	owner_id: string;
+	scopes: ShareScope[];
+	as_of: string;
+	mode: LifeStage;
+	periods?: PartnerPeriod[];
+	cycle_day?: number;
+	next_period?: PartnerNextPeriod;
+	fertile_window?: PartnerFertileWindow;
+	pregnancy?: PartnerPregnancy;
 }

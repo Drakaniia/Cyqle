@@ -47,6 +47,7 @@
 	];
 
 	const tracking = $derived(trackingStore.data);
+	const currentMode = $derived(tracking?.current_mode ?? 'period');
 	const todayIso = $derived(tracking?.today ?? new Date().toISOString().slice(0, 10));
 	const unit = $derived<Temperature>(tracking?.me?.units.temperature ?? 'c');
 	const existing = $derived(tracking?.logs.find((l) => l.date === date) ?? null);
@@ -285,34 +286,52 @@
 		</article>
 	{/if}
 
-	<div class="group">
-		<h2>{t('log.flow', undefined, locale)}</h2>
-		<div class="chips" role="group" aria-label={t('log.flow', undefined, locale)}>
-			{#each flows as f (f.key)}
-				<button
-					type="button"
-					class="chip"
-					aria-pressed={flow === f.value}
-					disabled={trackingStore.offline}
-					onclick={() => (flow = f.value)}
-				>
-					{t(f.key, undefined, locale)}
-				</button>
-			{/each}
-		</div>
-	</div>
+	{#if currentMode === 'ttc'}
+		<FertilityFields
+			{unit}
+			{locale}
+			disabled={trackingStore.offline}
+			bind:tempDraft
+			bind:timeDraft
+			bind:disturbed
+			bind:lhResult
+			bind:pregResult
+			bind:mucus
+		/>
+	{/if}
 
-	<FertilityFields
-		{unit}
-		{locale}
-		disabled={trackingStore.offline}
-		bind:tempDraft
-		bind:timeDraft
-		bind:disturbed
-		bind:lhResult
-		bind:pregResult
-		bind:mucus
-	/>
+	{#if currentMode !== 'pregnancy'}
+		<div class="group">
+			<h2>{t('log.flow', undefined, locale)}</h2>
+			<div class="chips" role="group" aria-label={t('log.flow', undefined, locale)}>
+				{#each flows as f (f.key)}
+					<button
+						type="button"
+						class="chip"
+						aria-pressed={flow === f.value}
+						disabled={trackingStore.offline}
+						onclick={() => (flow = f.value)}
+					>
+						{t(f.key, undefined, locale)}
+					</button>
+				{/each}
+			</div>
+		</div>
+	{/if}
+
+	{#if currentMode === 'period'}
+		<FertilityFields
+			{unit}
+			{locale}
+			disabled={trackingStore.offline}
+			bind:tempDraft
+			bind:timeDraft
+			bind:disturbed
+			bind:lhResult
+			bind:pregResult
+			bind:mucus
+		/>
+	{/if}
 
 	{#if groupedCatalog.length > 0}
 		<div class="group">

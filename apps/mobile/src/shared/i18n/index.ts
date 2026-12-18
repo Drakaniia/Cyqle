@@ -3,7 +3,21 @@ import en from './en.json';
 
 export type MessageKey = keyof typeof en;
 
+const RTL_LANGS = new Set(['ar', 'fa', 'he', 'ps', 'sd', 'ug', 'ur', 'yi']);
 const cache = new Map<string, IntlMessageFormat>();
+
+export function isRtlLocale(locale: string): boolean {
+	const primary = locale.trim().toLowerCase().split(/[-_]/)[0];
+	return RTL_LANGS.has(primary);
+}
+
+/** Syncs `<html lang dir>` with the active user locale for TalkBack and RTL layout mirroring. */
+export function applyDocumentLocale(locale: string): void {
+	if (typeof document === 'undefined') return;
+	const clean = locale.trim() || 'en';
+	document.documentElement.lang = clean;
+	document.documentElement.dir = isRtlLocale(clean) ? 'rtl' : 'ltr';
+}
 
 function formatKey(locale: string, key: string, values?: Record<string, unknown>): string {
 	const catalog: Record<string, string> = en;
