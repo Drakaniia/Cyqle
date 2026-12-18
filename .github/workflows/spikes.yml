@@ -70,13 +70,11 @@ jobs:
           workspaces: spikes/tauri-android/src-tauri
       - run: npm ci
       - run: npm run check
+      # Runner machine variables are not in the `env` context, so export via the shell.
+      - run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
       # shortcut: gen/android is regenerated each run; commit it once custom Kotlin plugins land (G2).
       - run: npx tauri android init --ci
-        env:
-          NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
       - run: npx tauri android build --debug --apk -t aarch64 -t x86_64
-        env:
-          NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
       - uses: actions/upload-artifact@v4
         with:
           name: spike-tauri-apk
@@ -107,6 +105,8 @@ jobs:
       - if: inputs.deploy
         uses: cloudflare/wrangler-action@v3
         with:
+          # worker-build 0.9 emits `import source`, which the action's default wrangler 3 cannot parse.
+          wranglerVersion: "4.176.0"
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: spikes/hosting
