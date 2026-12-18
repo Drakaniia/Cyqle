@@ -9,6 +9,8 @@ export interface Launch {
 	lifeStage: LifeStage | null;
 }
 
+export type AppIcon = "default" | "discreet";
+
 export interface Me {
 	id: string;
 	locale: string;
@@ -33,6 +35,9 @@ export const core = {
 	getMe: () => invoke<Me>("get_me"),
 	setLifeStage: (stage: LifeStage) => invoke<void>("set_life_stage", { stage }),
 	signOut: () => invoke<void>("sign_out"),
+	setSecureScreen: (enabled: boolean) =>
+		invoke<void>("set_secure_screen", { enabled }),
+	setAppIcon: (icon: AppIcon) => invoke<void>("set_app_icon", { icon }),
 };
 
 export function isCoreError(e: unknown): e is CoreError {

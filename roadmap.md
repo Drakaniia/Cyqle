@@ -131,7 +131,7 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 
 ### Epic 1.3: Encrypted cache spike
 - [x] `rusqlite` with bundled SQLCipher cross-compiles for Android in GitHub Actions. Local Windows builds fail: vendored OpenSSL needs a full Perl and GNU `make` (found 2026-12-18). Spike code: `spikes/sqlcipher/`.
-- [ ] Generate the cache key, store it in Keystore, and open the DB on launch. Blocked on the custom Keystore plugin (G2).
+- [x] Generate the cache key, store it in Keystore, and open the DB on launch. Done in 2.6 (`KeystorePlugin`).
 - [x] Measure the time to open the DB and read one year of data on a device, using the CI-built binary. This feeds the < 1.5 s cold-start target (§11). Result: 4 to 9 ms on the emulator.
 
 **Exit criteria (Phase 1):** G1 and G2 decided and recorded. SQLCipher works on Android. Met 2026-12-18. The open items above move to Phase 2: phone-network latency (2.1), the physical-device run and the Keystore cache key (2.6).
@@ -174,12 +174,12 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 - [ ] Turnstile verification on the OTP endpoints. Waits for 2.6: the widget is tied to the app's hostname, and the per-IP and per-email limits cover abuse until then.
 
 ### Epic 2.6: Android app shell (§4.2, §8.3)
-- [ ] Custom Kotlin plugins from G2: Keystore secure storage, FCM token and push, `FLAG_SECURE` at runtime, icon and name via `activity-alias`.
-- [ ] Run the CI-built APK on a physical device. Store the SQLCipher cache key in Keystore and open the cache on launch (carried from 1.2 and 1.3).
-- [ ] The Rust core owns all HTTP (`reqwest`), token refresh, and token storage in Keystore.
-- [ ] Typed IPC commands. Strict Tauri capabilities and CSP: the webview gets no direct HTTP and no remote code.
-- [ ] Sign-in screens (OTP and Google).
-- [ ] Onboarding skeleton: consent, the "not a contraceptive" disclaimer, and life-stage choice (§1.2, §3.12).
+- [ ] Custom Kotlin plugins from G2: Keystore secure storage, FCM token and push, `FLAG_SECURE` at runtime, icon and name via `activity-alias`. Done: `KeystorePlugin`, and `PrivacyPlugin` for `FLAG_SECURE` (kept across restarts) and the `LauncherDefault`/`LauncherDiscreet` aliases. Open: FCM, which needs a Firebase project. The discreet icon and the name "Planner" are placeholders for T4.
+- [ ] Run the CI-built APK on a physical device. Store the SQLCipher cache key in Keystore and open the cache on launch (carried from 1.2 and 1.3). Done: the Keystore-wrapped cache key, which holds the refresh token. Open: the physical device.
+- [x] The Rust core owns all HTTP (`reqwest` on rustls), token refresh, and token storage. The access token stays in memory. The refresh token lives in the SQLCipher cache under the Keystore-wrapped key.
+- [x] Typed IPC commands. Strict Tauri capabilities and CSP: the webview gets no direct HTTP and no remote code. Each command has its own `allow-*` permission.
+- [x] Sign-in screens (OTP and Google).
+- [x] Onboarding skeleton: consent, the "not a contraceptive" disclaimer, and life-stage choice (§1.2, §3.12). The life stage stays on device until the API lands (5.1).
 
 ### Epic 2.7: Observability baseline (§11)
 - [ ] Structured logs that never contain health data, plus metrics and tracing.

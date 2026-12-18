@@ -13,6 +13,8 @@
     "allow-sign-in-with-google",
     "allow-get-me",
     "allow-set-life-stage",
-    "allow-sign-out"
+    "allow-sign-out",
+    "allow-set-secure-screen",
+    "allow-set-app-icon"
   ]
 }

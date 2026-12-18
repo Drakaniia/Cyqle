@@ -16,6 +16,7 @@ pub fn run() {
             tauri::Builder::default()
                 .plugin(native::keystore())
                 .plugin(native::google_sign_in())
+                .plugin(native::privacy())
                 .manage(core)
                 .invoke_handler(tauri::generate_handler![
                     commands::launch_state,
@@ -25,6 +26,8 @@ pub fn run() {
                     commands::get_me,
                     commands::set_life_stage,
                     commands::sign_out,
+                    commands::set_secure_screen,
+                    commands::set_app_icon,
                 ])
                 .run(tauri::generate_context!())
                 .map_err(|e| e.to_string())

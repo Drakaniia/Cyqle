@@ -2,15 +2,17 @@
 //! called from Rust only, so the webview gets no permission for them.
 
 use crate::error::{Error, Result};
-use tauri::plugin::{Builder, TauriPlugin};
 #[cfg(target_os = "android")]
 use tauri::Manager;
+use tauri::plugin::{Builder, TauriPlugin};
 use tauri::{AppHandle, Runtime};
 
 #[cfg(target_os = "android")]
 struct Keystore<R: Runtime>(tauri::plugin::PluginHandle<R>);
 #[cfg(target_os = "android")]
 struct GoogleSignIn<R: Runtime>(tauri::plugin::PluginHandle<R>);
+#[cfg(target_os = "android")]
+struct Privacy<R: Runtime>(tauri::plugin::PluginHandle<R>);
 
 pub fn keystore<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("keystore")
@@ -30,6 +32,18 @@ pub fn google_sign_in<R: Runtime>() -> TauriPlugin<R> {
             #[cfg(target_os = "android")]
             _app.manage(GoogleSignIn(
                 _api.register_android_plugin("dev.cyqle.app", "GoogleSignInPlugin")?,
+            ));
+            Ok(())
+        })
+        .build()
+}
+
+pub fn privacy<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("privacy")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _app.manage(Privacy(
+                _api.register_android_plugin("dev.cyqle.app", "PrivacyPlugin")?,
             ));
             Ok(())
         })
@@ -87,5 +101,54 @@ pub async fn google_id_token<R: Runtime>(
     {
         let _ = (app, server_client_id);
         Err(Error::internal("Google sign-in is Android-only for now"))
+    }
+}
+
+/// The launcher entry, one per `activity-alias` in the manifest (spec §3.10).
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppIcon {
+    Default,
+    Discreet,
+}
+
+/// Turns `FLAG_SECURE` on or off: no screenshots or app-switcher preview (spec §8.3). The plugin
+/// keeps the choice across restarts.
+pub fn set_secure_screen<R: Runtime>(app: &AppHandle<R>, enabled: bool) -> Result<()> {
+    #[cfg(target_os = "android")]
+    {
+        app.state::<Privacy<R>>()
+            .0
+            .run_mobile_plugin::<serde::de::IgnoredAny>(
+                "setSecure",
+                serde_json::json!({ "enabled": enabled }),
+            )
+            .map(drop)
+            .map_err(Error::internal)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, enabled);
+        Err(Error::internal("screen protection is Android-only for now"))
+    }
+}
+
+/// Shows `icon` in the launcher and hides the other entry.
+pub fn set_app_icon<R: Runtime>(app: &AppHandle<R>, icon: AppIcon) -> Result<()> {
+    #[cfg(target_os = "android")]
+    {
+        app.state::<Privacy<R>>()
+            .0
+            .run_mobile_plugin::<serde::de::IgnoredAny>(
+                "setIcon",
+                serde_json::json!({ "icon": icon }),
+            )
+            .map(drop)
+            .map_err(Error::internal)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, icon);
+        Err(Error::internal("icon switching is Android-only for now"))
     }
 }

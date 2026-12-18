@@ -6,6 +6,8 @@ const COMMANDS: &[&str] = &[
     "get_me",
     "set_life_stage",
     "sign_out",
+    "set_secure_screen",
+    "set_app_icon",
 ];
 
 fn main() {

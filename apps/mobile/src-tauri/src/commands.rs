@@ -95,3 +95,15 @@ pub async fn sign_out(app: AppHandle, core: State<'_, Core>) -> Result<()> {
     }
     state.wipe(&app)
 }
+
+/// Screenshot and app-switcher protection. Settings UI lands with the app lock (Epic 6.3).
+#[tauri::command]
+pub fn set_secure_screen(app: AppHandle, enabled: bool) -> Result<()> {
+    native::set_secure_screen(&app, enabled)
+}
+
+/// The discreet launcher icon and name. Settings UI lands with discreet mode (Epic 6.4).
+#[tauri::command]
+pub fn set_app_icon(app: AppHandle, icon: native::AppIcon) -> Result<()> {
+    native::set_app_icon(&app, icon)
+}
