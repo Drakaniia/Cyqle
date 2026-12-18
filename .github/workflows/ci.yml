@@ -31,3 +31,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@cross
       - run: cross test -p cycle-engine --all-features --target aarch64-linux-android
+        env:
+          # The released cross image ships NDK r21, which lacks the libunwind current Rust links against.
+          # shortcut: floating `main` tag, pin a digest or release tag once cross ships one with NDK r25+.
+          CROSS_TARGET_AARCH64_LINUX_ANDROID_IMAGE: ghcr.io/cross-rs/aarch64-linux-android:main
