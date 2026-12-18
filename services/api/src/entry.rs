@@ -12,6 +12,7 @@ use crate::auth::{google, otp, session};
 use crate::crypto::ServerKeys;
 use crate::error::{ApiError, ApiResult};
 use crate::me;
+use crate::telemetry::{format_request_log, route_label};
 use api_types::{GoogleSignIn, MePatch, OtpRequest, OtpVerify, Problem, RefreshRequest};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -27,15 +28,54 @@ use worker::{
 
 #[event(fetch)]
 async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
-    match route(&mut req, &env).await {
-        Ok(resp) => Ok(resp),
+    let start_ms = Date::now().as_millis();
+    let request_id = req
+        .headers()
+        .get("cf-ray")
+        .ok()
+        .flatten()
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| {
+            let mut bytes = [0u8; 16];
+            let _ = getrandom::fill(&mut bytes);
+            uuid::Builder::from_random_bytes(bytes)
+                .into_uuid()
+                .to_string()
+        });
+    let method = req.method().to_string();
+    let path = req.path();
+    let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
+    let route_name = route_label(&method, &segments);
+
+    let (mut resp, err_msg) = match route(&mut req, &env).await {
+        Ok(resp) => (resp, None),
         Err(e) => {
-            if let ApiError::Internal(msg) = &e {
-                console_error!("{} {}: {msg}", req.method(), req.path());
-            }
-            problem(e.into_problem())
+            let err_msg = match &e {
+                ApiError::Internal(msg) => Some(msg.clone()),
+                ApiError::Client(_) => None,
+            };
+            (problem(e.into_problem())?, err_msg)
         }
+    };
+
+    let duration_ms = Date::now().as_millis().saturating_sub(start_ms);
+    let status = resp.status_code();
+    let log_line = format_request_log(
+        &request_id,
+        &method,
+        route_name,
+        status,
+        duration_ms,
+        err_msg.as_deref(),
+    );
+    if status >= 500 {
+        console_error!("{log_line}");
+    } else {
+        console_log!("{log_line}");
     }
+
+    let _ = resp.headers_mut().set("x-request-id", &request_id);
+    Ok(resp)
 }
 
 async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {

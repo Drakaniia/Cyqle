@@ -6,6 +6,7 @@ pub mod crypto;
 pub mod db;
 pub mod error;
 pub mod me;
+pub mod telemetry;
 
 #[cfg(target_arch = "wasm32")]
 mod entry;

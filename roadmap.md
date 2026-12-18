@@ -141,9 +141,9 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 ## Phase 2: Foundation (§4, §5, §7, §8.1, §8.2)
 
 ### Epic 2.1: Monorepo scaffold (§4.1)
-- [ ] Create `crates/api-types`, `services/api`, `services/notifier` (stub), `apps/mobile` and `infra/` (wrangler config, migrations). Done: `crates/api-types`, `services/api` and `services/notifier` (each with its own `wrangler.toml`, since `worker-build` runs in the crate), `infra/migrations`, and `apps/mobile` (an empty shell with a strict CSP, plus the generated Android project, which the Kotlin plugins in 2.6 extend).
-- [ ] CI: API integration tests against a Postgres service container, `svelte-check` and lint, and an Android debug build job. Done: the `api` job (migrations, tests, WASM clippy) and the `mobile` job (`svelte-check`, eslint, universal debug APK artifact).
-- [ ] Generate OpenAPI from `api-types` (§7).
+- [x] Create `crates/api-types`, `services/api`, `services/notifier` (stub), `apps/mobile` and `infra/` (wrangler config, migrations). Done: `crates/api-types`, `services/api` and `services/notifier` (each with its own `wrangler.toml`, since `worker-build` runs in the crate), `infra/migrations`, and `apps/mobile` (an empty shell with a strict CSP, plus the generated Android project, which the Kotlin plugins in 2.6 extend).
+- [x] CI: API integration tests against a Postgres service container, `svelte-check` and lint, and an Android debug build job. Done: the `api` job (migrations, tests, WASM clippy) and the `mobile` job (`svelte-check`, eslint, universal debug APK artifact).
+- [x] Generate OpenAPI from `api-types` (§7). Done: `utoipa` schemas on `api-types` (`openapi` feature), `infra/openapi.json` verified in CI.
 - [ ] Set up staging and prod environments (branches of the Neon project `cyqle` in `aws-ap-southeast-1`, Worker environments), with deploys to staging on merge. Done: Worker envs and the `deploy-staging` job. Open: the Neon branches, Hyperdrive ids, secrets, and the `STAGING_READY` variable that turns the job on.
 - [ ] Measure p95 latency from a phone network against staging (carried from 1.1).
 
@@ -182,7 +182,7 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 - [x] Onboarding skeleton: consent, the "not a contraceptive" disclaimer, and life-stage choice (§1.2, §3.12). The life stage stays on device until the API lands (5.1).
 
 ### Epic 2.7: Observability baseline (§11)
-- [ ] Structured logs that never contain health data, plus metrics and tracing.
+- [x] Structured logs that never contain health data, plus metrics and tracing. Done: `services/api/src/telemetry.rs` emits single-line JSON logs (`level`, `request_id`, `method`, `route`, `status`, `duration_ms`) and sets `x-request-id`.
 - [ ] Gate G4: crash reporting choice (self-hosted or a privacy-reviewed vendor's free tier) with PII scrubbing.
 
 **Exit criteria (Phase 2):** a user signs in on Android against staging, the session survives an app restart, token refresh works, and an encrypted field round-trips in staging.
