@@ -71,9 +71,8 @@ button {
 	background: none;
 	border: 0;
 	padding: 0;
-	transition: scale 300ms var(--spring), background-color 150ms, color 150ms;
+	transition: background-color 150ms, color 150ms;
 }
-button:active:not(:disabled) { scale: .94; transition-duration: 80ms; }
 button:disabled { opacity: .5; cursor: default; }
 input, textarea, select {
 	accent-color: var(--accent);

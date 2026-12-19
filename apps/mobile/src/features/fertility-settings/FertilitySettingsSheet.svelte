@@ -131,12 +131,7 @@
 		background: var(--surface);
 		color: var(--text);
 		font-weight: 600;
-		transition:
-			transform 110ms var(--ease-out),
-			border-color 120ms ease;
-	}
-	.seg-btn:active:not(:disabled) {
-		transform: scale(0.97);
+		transition: border-color 120ms ease;
 	}
 	.seg-btn[aria-pressed='true'] {
 		border-color: var(--accent);
@@ -151,10 +146,5 @@
 		color: var(--text);
 		font: inherit;
 		cursor: pointer;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.seg-btn:active:not(:disabled) {
-			transform: none;
-		}
 	}
 </style>

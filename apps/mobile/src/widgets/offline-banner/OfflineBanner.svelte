@@ -99,14 +99,5 @@
 		color: var(--text);
 		font-weight: 600;
 		font-size: 0.85rem;
-		transition: transform 120ms var(--ease-out);
-	}
-	.retry:active {
-		transform: scale(0.97);
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.retry:active {
-			transform: none;
-		}
 	}
 </style>

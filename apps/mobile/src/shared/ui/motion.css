@@ -17,5 +17,4 @@
 		transition: none !important;
 		scroll-behavior: auto !important;
 	}
-	button:active { scale: none !important; transform: none !important; }
 }
