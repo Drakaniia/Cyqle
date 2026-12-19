@@ -107,7 +107,7 @@ pub async fn google_id_token<R: Runtime>(
             .await
         {
             Ok(t) => Ok(t.id_token),
-            Err(e) if e.to_string().contains("cancelled") => Err(Error::Cancelled),
+            Err(e) if e.to_string().contains("CYQLE_SIGN_IN_CANCELLED") => Err(Error::Cancelled),
             Err(e) => Err(Error::internal(e)),
         }
     }

@@ -1,6 +1,7 @@
 package dev.cyqle.app
 
 import android.app.Activity
+import android.util.Log
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -26,6 +27,10 @@ class IdTokenArgs {
 /** Sign in with Google through Credential Manager. Resolves `{ idToken }`. */
 @TauriPlugin
 class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
+    private companion object {
+        const val TAG = "CyqleGoogleSignIn"
+    }
+
     @Command
     fun idToken(invoke: Invoke) {
         val args = invoke.parseArgs(IdTokenArgs::class.java)
@@ -46,8 +51,21 @@ class GoogleSignInPlugin(private val activity: Activity) : Plugin(activity) {
                     invoke.reject("unexpected credential type")
                 }
             } catch (e: GetCredentialCancellationException) {
-                invoke.reject("cancelled", "CANCELLED")
+                val msg = e.message
+                Log.w(TAG, "sign-in cancelled: $msg")
+                // Play services also reports post-selection failures (e.g. "[16] Account reauth failed."
+                // when this APK's SHA-1 has no Android OAuth client) as GetCredentialCancellationException.
+                // shortcut: matches Play services' message text; switch if it exposes a typed error.
+                val userCancelled = msg.isNullOrBlank() ||
+                    msg.contains("by the user", ignoreCase = true) ||
+                    msg.contains("user cancel", ignoreCase = true)
+                if (userCancelled) {
+                    invoke.reject("CYQLE_SIGN_IN_CANCELLED", "CANCELLED")
+                } else {
+                    invoke.reject(msg)
+                }
             } catch (e: Exception) {
+                Log.w(TAG, "sign-in failed", e)
                 invoke.reject(e.message ?: "google sign-in failed")
             }
         }
