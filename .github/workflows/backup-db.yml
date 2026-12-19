@@ -35,7 +35,7 @@ jobs:
 
       - name: Dump and encrypt production database
         env:
-          DATABASE_URL: ${{ secrets.NEON_PROD_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.NEON_PRODUCTION_DATABASE_URL }}
           BACKUP_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
         run: |
           set -euo pipefail

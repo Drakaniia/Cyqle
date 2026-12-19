@@ -30,7 +30,7 @@ jobs:
       - name: Run Postgres migrations (production)
         run: sqlx migrate run --source infra/migrations
         env:
-          DATABASE_URL: ${{ secrets.NEON_PROD_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.NEON_PRODUCTION_DATABASE_URL }}
 
       - name: Deploy cyqle-api (production)
         uses: cloudflare/wrangler-action@v3

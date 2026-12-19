@@ -64,11 +64,13 @@ jobs:
           STATUS: ${{ steps.probe.outputs.status }}
 
       - name: Send optional webhook alert
-        if: steps.probe.outcome == 'failure' && secrets.ALERT_WEBHOOK_URL != ''
+        # `secrets` is not allowed in step `if:`, so the empty-secret check lives in the script.
+        if: steps.probe.outcome == 'failure'
         env:
           WEBHOOK: ${{ secrets.ALERT_WEBHOOK_URL }}
           STATUS: ${{ steps.probe.outputs.status }}
         run: |
+          if [ -z "$WEBHOOK" ]; then echo "ALERT_WEBHOOK_URL not set; skipping."; exit 0; fi
           curl --silent --show-error -X POST -H 'Content-Type: application/json' \
             -d "{\"text\":\"Cyqle /v1/health failed (status=$STATUS)\"}" "$WEBHOOK"
 

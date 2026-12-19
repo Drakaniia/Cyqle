@@ -11,6 +11,9 @@ on:
 permissions:
   contents: read
   security-events: write
+  # rustsec/audit-check reports results as a check run.
+  checks: write
+  issues: write
 
 jobs:
   rust-audit:
