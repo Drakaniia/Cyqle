@@ -91,7 +91,7 @@
 			{#if lock?.biometricAvailable}
 				<label class="check-row">
 					<input type="checkbox" bind:checked={bioDraft} />
-					<span>Allow biometric unlock (gates the local cache key)</span>
+					<span>Use biometric unlock</span>
 				</label>
 			{/if}
 			<button
@@ -143,7 +143,7 @@
 <style>
 	h3 {
 		margin: 0;
-		font-size: 1rem;
+		font-size: 1.2rem;
 	}
 	p {
 		margin: 0;
@@ -155,8 +155,8 @@
 	}
 	.card {
 		background: var(--surface);
-		border-radius: 14px;
-		padding: 14px;
+		border-radius: 20px;
+		padding: 18px;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -174,6 +174,7 @@
 		color: var(--text);
 	}
 	.check-row {
+		min-height: 44px;
 		display: flex;
 		align-items: center;
 		gap: 10px;

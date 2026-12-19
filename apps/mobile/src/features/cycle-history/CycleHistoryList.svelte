@@ -217,7 +217,7 @@
 	}
 	h2 {
 		margin: 0;
-		font-size: 1.05rem;
+		font-size: 1.3rem;
 	}
 	.list {
 		list-style: none;
@@ -230,7 +230,7 @@
 	.row {
 		padding: 14px 16px;
 		border-radius: var(--radius);
-		background: var(--surface);
+		background: var(--lilac);
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -258,7 +258,7 @@
 	}
 	.tag {
 		padding: 3px 10px;
-		border-radius: 10px;
+		border-radius: 22px;
 		background: var(--bg);
 		font-size: 0.82rem;
 		font-weight: 600;
@@ -286,7 +286,7 @@
 	.select {
 		min-height: 44px;
 		padding: 0 12px;
-		border-radius: 10px;
+		border-radius: 22px;
 		border: 1.5px solid color-mix(in srgb, var(--muted) 35%, transparent);
 		background: var(--bg);
 		color: var(--text);
@@ -300,7 +300,7 @@
 	.action-btn {
 		min-height: 44px;
 		padding: 8px 14px;
-		border-radius: 10px;
+		border-radius: 22px;
 		border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
 		background: var(--bg);
 		color: var(--text);

@@ -65,7 +65,8 @@
 				max={bounds.max}
 				placeholder={bounds.placeholder}
 				{disabled}
-				bind:value={tempDraft}
+				value={tempDraft}
+				oninput={(e) => tempDraft = e.currentTarget.value}
 			/>
 		</label>
 		<label class="field-sm">
@@ -131,84 +132,8 @@
 </div>
 
 <style>
-	.group {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-	h2 {
-		margin: 0;
-		font-size: 1rem;
-		font-weight: 700;
-	}
-	.bbt-row {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: 10px;
-	}
-	.field-sm {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		font-size: 0.88rem;
-		font-weight: 600;
-		color: var(--muted);
-	}
-	.field-sm input {
-		box-sizing: border-box;
-		width: 100%;
-		min-height: 44px;
-		padding: 0 12px;
-		border-radius: 12px;
-		border: 1.5px solid color-mix(in srgb, var(--muted) 35%, transparent);
-		background: var(--surface);
-		color: var(--text);
-		font-family: inherit;
-	}
-	.check-row {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-height: 44px;
-		font-size: 0.92rem;
-		cursor: pointer;
-	}
-	.check-row input {
-		width: 20px;
-		height: 20px;
-		accent-color: var(--accent);
-		cursor: pointer;
-	}
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-	.chip {
-		min-height: 44px;
-		padding: 8px 14px;
-		border-radius: 12px;
-		border: 1.5px solid transparent;
-		background: var(--surface);
-		color: var(--text);
-		font-size: 0.92rem;
-		font-weight: 500;
-		transition:
-			transform 110ms var(--ease-out),
-			border-color 120ms ease,
-			background-color 120ms ease;
-	}
-	.chip:active:not(:disabled) {
-		transform: scale(0.97);
-	}
-	.chip[aria-pressed='true'] {
-		border-color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 14%, var(--surface));
-		font-weight: 600;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.chip:active:not(:disabled) {
-			transform: none;
-		}
-	}
+	.group, .field-sm { display: flex; flex-direction: column; gap: 10px; }
+	.bbt-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+	.field-sm { gap: 4px; font-size: .9rem; color: var(--muted); }
+	.check-row { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: .95rem; cursor: pointer; }
 </style>

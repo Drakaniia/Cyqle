@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Sheet from '#shared/ui/Sheet.svelte';
 	import { t, type MessageKey } from '#shared/i18n/index.ts';
 	import { formatShortDate } from '#shared/lib/dates.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
@@ -65,12 +66,6 @@
 		}
 	});
 
-	function handleKeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') {
-			e.preventDefault();
-			onClose();
-		}
-	}
 
 	async function saveSwitch() {
 		if (trackingStore.offline || busy) return;
@@ -113,30 +108,128 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
 {#if open}
-	<div class="backdrop" role="presentation" onclick={onClose}>
-		<div
-			class="sheet"
-			role="dialog"
-			aria-modal="true"
-			aria-labelledby="life-stage-title"
-			tabindex="-1"
-			onclick={(e) => e.stopPropagation()}
-			onkeydown={(e) => e.stopPropagation()}
-		>
-			<header class="sheet-head">
-				<h2 id="life-stage-title">{t('mode.title', undefined, locale)}</h2>
-				<button type="button" class="close-btn" onclick={onClose}>
-					{t('settings.close', undefined, locale)}
+	<Sheet title={t('mode.title', undefined, locale)} {onClose}>
+		{#if activePregnancy}
+			<div class="section">
+				<p class="muted hint">{t('pregnancy.pausedNote', undefined, locale)}</p>
+
+				<label class="field">
+					<span class="label">{t('pregnancy.lmpLabel', undefined, locale)}</span>
+					<input
+						type="date"
+						class="input"
+						max={today}
+						bind:value={lmpDate}
+						disabled={trackingStore.offline}
+					/>
+				</label>
+
+				<label class="field">
+					<span class="label">{t('pregnancy.dueOverrideLabel', undefined, locale)}</span>
+					<span class="muted hint">{t('pregnancy.dueOverrideHint', undefined, locale)}</span>
+					<input
+						type="date"
+						class="input"
+						bind:value={dueOverride}
+						disabled={trackingStore.offline}
+					/>
+				</label>
+
+				<button
+					type="button"
+					class="btn primary"
+					disabled={busy || trackingStore.offline || !lmpDate}
+					onclick={savePregnancyDates}
+				>
+					{busy ? t('mode.saving', undefined, locale) : t('pregnancy.updateDates', undefined, locale)}
 				</button>
-			</header>
+			</div>
 
-			{#if activePregnancy}
+			<div class="divider"></div>
+
+			<div class="section">
+				{#if !endModeOpen}
+					<button
+						type="button"
+						class="btn"
+						disabled={trackingStore.offline}
+						onclick={() => (endModeOpen = true)}
+					>
+						{t('pregnancy.endTitle', undefined, locale)}
+					</button>
+				{:else}
+					<h3>{t('pregnancy.endTitle', undefined, locale)}</h3>
+
+					<label class="field">
+						<span class="label">{t('pregnancy.outcomeLabel', undefined, locale)}</span>
+						<select class="input" bind:value={endOutcome} disabled={trackingStore.offline}>
+							{#each outcomes as item (item.value)}
+								<option value={item.value}>{t(item.key, undefined, locale)}</option>
+							{/each}
+						</select>
+					</label>
+
+					<label class="field">
+						<span class="label">{t('pregnancy.endDateLabel', undefined, locale)}</span>
+						<input
+							type="date"
+							class="input"
+							min={activePregnancy.lmp_date}
+							max={today}
+							bind:value={endDate}
+							disabled={trackingStore.offline}
+						/>
+					</label>
+
+					<label class="field">
+						<span class="label">{t('pregnancy.nextModeLabel', undefined, locale)}</span>
+						<select class="input" bind:value={nextMode} disabled={trackingStore.offline}>
+							<option value="period">{t('mode.period', undefined, locale)}</option>
+							<option value="ttc">{t('mode.ttc', undefined, locale)}</option>
+							<option value="perimenopause">{t('mode.perimenopause', undefined, locale)}</option>
+						</select>
+					</label>
+
+					<label class="check-row">
+						<input
+							type="checkbox"
+							bind:checked={excludeCycle}
+							disabled={trackingStore.offline}
+						/>
+						<span>{t('pregnancy.excludeCycle', undefined, locale)}</span>
+					</label>
+
+					<button
+						type="button"
+						class="btn primary"
+						disabled={busy || trackingStore.offline}
+						onclick={endPregnancy}
+					>
+						{busy ? t('mode.saving', undefined, locale) : t('pregnancy.endAction', undefined, locale)}
+					</button>
+				{/if}
+			</div>
+		{:else}
+			<p class="muted hint">{t('mode.switchHint', undefined, locale)}</p>
+
+			<div class="mode-grid" role="radiogroup" aria-label={t('mode.title', undefined, locale)}>
+				{#each modes as item (item.value)}
+					<button
+						type="button"
+						role="radio"
+						aria-checked={selectedMode === item.value}
+						class="mode-btn"
+						disabled={trackingStore.offline}
+						onclick={() => (selectedMode = item.value)}
+					>
+						{t(item.key, undefined, locale)}
+					</button>
+				{/each}
+			</div>
+
+			{#if selectedMode === 'pregnancy'}
 				<div class="section">
-					<p class="muted hint">{t('pregnancy.pausedNote', undefined, locale)}</p>
-
 					<label class="field">
 						<span class="label">{t('pregnancy.lmpLabel', undefined, locale)}</span>
 						<input
@@ -147,7 +240,6 @@
 							disabled={trackingStore.offline}
 						/>
 					</label>
-
 					<label class="field">
 						<span class="label">{t('pregnancy.dueOverrideLabel', undefined, locale)}</span>
 						<span class="muted hint">{t('pregnancy.dueOverrideHint', undefined, locale)}</span>
@@ -158,218 +250,52 @@
 							disabled={trackingStore.offline}
 						/>
 					</label>
-
-					<button
-						type="button"
-						class="btn primary"
-						disabled={busy || trackingStore.offline || !lmpDate}
-						onclick={savePregnancyDates}
-					>
-						{busy ? t('mode.saving', undefined, locale) : t('pregnancy.updateDates', undefined, locale)}
-					</button>
 				</div>
+			{/if}
 
-				<div class="divider"></div>
-
-				<div class="section">
-					{#if !endModeOpen}
-						<button
-							type="button"
-							class="btn"
-							disabled={trackingStore.offline}
-							onclick={() => (endModeOpen = true)}
-						>
-							{t('pregnancy.endTitle', undefined, locale)}
-						</button>
-					{:else}
-						<h3>{t('pregnancy.endTitle', undefined, locale)}</h3>
-
-						<label class="field">
-							<span class="label">{t('pregnancy.outcomeLabel', undefined, locale)}</span>
-							<select class="input" bind:value={endOutcome} disabled={trackingStore.offline}>
-								{#each outcomes as item (item.value)}
-									<option value={item.value}>{t(item.key, undefined, locale)}</option>
-								{/each}
-							</select>
-						</label>
-
-						<label class="field">
-							<span class="label">{t('pregnancy.endDateLabel', undefined, locale)}</span>
-							<input
-								type="date"
-								class="input"
-								min={activePregnancy.lmp_date}
-								max={today}
-								bind:value={endDate}
-								disabled={trackingStore.offline}
-							/>
-						</label>
-
-						<label class="field">
-							<span class="label">{t('pregnancy.nextModeLabel', undefined, locale)}</span>
-							<select class="input" bind:value={nextMode} disabled={trackingStore.offline}>
-								<option value="period">{t('mode.period', undefined, locale)}</option>
-								<option value="ttc">{t('mode.ttc', undefined, locale)}</option>
-								<option value="perimenopause">{t('mode.perimenopause', undefined, locale)}</option>
-							</select>
-						</label>
-
-						<label class="check-row">
-							<input
-								type="checkbox"
-								bind:checked={excludeCycle}
-								disabled={trackingStore.offline}
-							/>
-							<span>{t('pregnancy.excludeCycle', undefined, locale)}</span>
-						</label>
-
-						<button
-							type="button"
-							class="btn primary"
-							disabled={busy || trackingStore.offline}
-							onclick={endPregnancy}
-						>
-							{busy ? t('mode.saving', undefined, locale) : t('pregnancy.endAction', undefined, locale)}
-						</button>
-					{/if}
-				</div>
-			{:else}
-				<p class="muted hint">{t('mode.switchHint', undefined, locale)}</p>
-
-				<div class="mode-grid" role="radiogroup" aria-label={t('mode.title', undefined, locale)}>
-					{#each modes as item (item.value)}
-						<button
-							type="button"
-							role="radio"
-							aria-checked={selectedMode === item.value}
-							class="mode-btn"
-							disabled={trackingStore.offline}
-							onclick={() => (selectedMode = item.value)}
-						>
-							{t(item.key, undefined, locale)}
-						</button>
-					{/each}
-				</div>
-
-				{#if selectedMode === 'pregnancy'}
-					<div class="section">
-						<label class="field">
-							<span class="label">{t('pregnancy.lmpLabel', undefined, locale)}</span>
-							<input
-								type="date"
-								class="input"
-								max={today}
-								bind:value={lmpDate}
-								disabled={trackingStore.offline}
-							/>
-						</label>
-						<label class="field">
-							<span class="label">{t('pregnancy.dueOverrideLabel', undefined, locale)}</span>
-							<span class="muted hint">{t('pregnancy.dueOverrideHint', undefined, locale)}</span>
-							<input
-								type="date"
-								class="input"
-								bind:value={dueOverride}
-								disabled={trackingStore.offline}
-							/>
-						</label>
-					</div>
+			<button
+				type="button"
+				class="btn primary"
+				disabled={busy ||
+					trackingStore.offline ||
+					(selectedMode === currentMode && selectedMode !== 'pregnancy') ||
+					(selectedMode === 'pregnancy' && !lmpDate)}
+				onclick={saveSwitch}
+			>
+				{#if busy}
+					{t('mode.saving', undefined, locale)}
+				{:else if selectedMode === 'pregnancy'}
+					{t('pregnancy.startAction', undefined, locale)}
+				{:else}
+					{t('mode.save', undefined, locale)}
 				{/if}
+			</button>
+		{/if}
 
-				<button
-					type="button"
-					class="btn primary"
-					disabled={busy ||
-						trackingStore.offline ||
-						(selectedMode === currentMode && selectedMode !== 'pregnancy') ||
-						(selectedMode === 'pregnancy' && !lmpDate)}
-					onclick={saveSwitch}
-				>
-					{#if busy}
-						{t('mode.saving', undefined, locale)}
-					{:else if selectedMode === 'pregnancy'}
-						{t('pregnancy.startAction', undefined, locale)}
-					{:else}
-						{t('mode.save', undefined, locale)}
-					{/if}
-				</button>
-			{/if}
+		{#if trackingStore.error}
+			<p class="error" role="alert">{trackingStore.error}</p>
+		{/if}
 
-			{#if trackingStore.error}
-				<p class="error" role="alert">{trackingStore.error}</p>
-			{/if}
-
-			{#if history.length > 0}
-				<div class="divider"></div>
-				<div class="section">
-					<h3>{t('mode.historyTitle', undefined, locale)}</h3>
-					<ul class="history-list">
-						{#each [...history].reverse() as item (item.id)}
-							<li>
-								<strong>{t(modeKey(item.mode), undefined, locale)}</strong>
-								<span class="muted">
-									{t('mode.since', { date: formatShortDate(item.started_on, locale) }, locale)}
-								</span>
-							</li>
-						{/each}
-					</ul>
-				</div>
-			{/if}
-		</div>
-	</div>
+		{#if history.length > 0}
+			<div class="divider"></div>
+			<div class="section">
+				<h3>{t('mode.historyTitle', undefined, locale)}</h3>
+				<ul class="history-list">
+					{#each [...history].reverse() as item (item.id)}
+						<li>
+							<strong>{t(modeKey(item.mode), undefined, locale)}</strong>
+							<span class="muted">
+								{t('mode.since', { date: formatShortDate(item.started_on, locale) }, locale)}
+							</span>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+	</Sheet>
 {/if}
 
 <style>
-	.backdrop {
-		position: fixed;
-		inset: 0;
-		background: rgba(14, 14, 17, 0.56);
-		display: flex;
-		align-items: flex-end;
-		justify-content: center;
-		z-index: 40;
-		padding: 16px;
-	}
-	.sheet {
-		width: 100%;
-		max-width: 480px;
-		max-height: 88dvh;
-		overflow-y: auto;
-		background: var(--bg);
-		color: var(--text);
-		border-radius: 20px;
-		padding: 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-		box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
-	}
-	.sheet-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-	}
-	h2,
-	h3 {
-		margin: 0;
-	}
-	h2 {
-		font-size: 1.2rem;
-	}
-	h3 {
-		font-size: 1rem;
-	}
-	.close-btn {
-		min-height: 44px;
-		padding: 8px 14px;
-		border-radius: 12px;
-		border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
-		background: transparent;
-		color: var(--text);
-		font-weight: 600;
-		cursor: pointer;
-	}
 	.section {
 		display: flex;
 		flex-direction: column;
@@ -381,9 +307,9 @@
 		gap: 8px;
 	}
 	.mode-btn {
-		min-height: 48px;
+		min-height: 54px;
 		padding: 10px 12px;
-		border-radius: 12px;
+		border-radius: 16px;
 		border: 1.5px solid transparent;
 		background: var(--surface);
 		color: var(--text);
@@ -393,7 +319,7 @@
 	}
 	.mode-btn[aria-checked='true'] {
 		border-color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+		background: color-mix(in srgb, var(--accent) 9%, var(--bg));
 	}
 	.field {
 		display: flex;
@@ -411,8 +337,8 @@
 	.input {
 		min-height: 46px;
 		padding: 0 12px;
-		border-radius: 12px;
-		border: 1.5px solid color-mix(in srgb, var(--muted) 35%, transparent);
+		border-radius: 16px;
+		border: 1px solid var(--line);
 		background: var(--surface);
 		color: var(--text);
 		font: inherit;

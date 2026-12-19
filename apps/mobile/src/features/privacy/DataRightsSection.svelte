@@ -141,7 +141,7 @@
 <style>
 	h3 {
 		margin: 0;
-		font-size: 1rem;
+		font-size: 1.2rem;
 	}
 	p {
 		margin: 0;
@@ -153,8 +153,8 @@
 	}
 	.card {
 		background: var(--surface);
-		border-radius: 14px;
-		padding: 14px;
+		border-radius: 20px;
+		padding: 18px;
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -201,6 +201,7 @@
 		padding: 0 8px;
 	}
 	.privacy-copy {
+		background: var(--lilac);
 		font-size: 0.92rem;
 	}
 	.danger-btn {
@@ -211,6 +212,6 @@
 	}
 	.danger-confirm {
 		background: var(--danger);
-		color: #ffffff;
+		color: var(--bg);
 	}
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Sheet from '#shared/ui/Sheet.svelte';
 	import { t } from '#shared/i18n/index.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
 	import type { Me, Temperature } from '#entities/tracking/types.ts';
@@ -30,12 +31,6 @@
 		}
 	});
 
-	function handleKeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') {
-			e.preventDefault();
-			onClose();
-		}
-	}
 
 	async function save() {
 		if (trackingStore.offline || busy) return;
@@ -49,128 +44,68 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
 {#if open}
-	<div class="backdrop" role="presentation" onclick={onClose}>
-		<div
-			class="sheet"
-			role="dialog"
-			aria-modal="true"
-			aria-labelledby="fertility-settings-title"
-			tabindex="-1"
-			onclick={(e) => e.stopPropagation()}
-			onkeydown={(e) => e.stopPropagation()}
-		>
-			<header class="sheet-head">
-				<h2 id="fertility-settings-title">{t('settings.title', undefined, locale)}</h2>
-				<button type="button" class="close-btn" onclick={onClose}>
-					{t('settings.close', undefined, locale)}
-				</button>
-			</header>
-
-			<div class="group">
-				<span class="label">{t('settings.tempUnit', undefined, locale)}</span>
-				<div class="seg" role="group" aria-label={t('settings.tempUnit', undefined, locale)}>
-					<button
-						type="button"
-						class="seg-btn"
-						aria-pressed={unit === 'c'}
-						disabled={trackingStore.offline}
-						onclick={() => (unit = 'c')}
-					>
-						°C
-					</button>
-					<button
-						type="button"
-						class="seg-btn"
-						aria-pressed={unit === 'f'}
-						disabled={trackingStore.offline}
-						onclick={() => (unit = 'f')}
-					>
-						°F
-					</button>
-				</div>
-			</div>
-
-			<div class="group">
-				<label class="label" for="luteal-select">{t('settings.luteal', undefined, locale)}</label>
-				<p class="muted hint">{t('settings.lutealHint', undefined, locale)}</p>
-				<select
-					id="luteal-select"
-					class="select"
+	<Sheet title={t('settings.title', undefined, locale)} {onClose}>
+		<div class="group">
+			<span class="label">{t('settings.tempUnit', undefined, locale)}</span>
+			<div class="seg" role="group" aria-label={t('settings.tempUnit', undefined, locale)}>
+				<button
+					type="button"
+					class="seg-btn"
+					aria-pressed={unit === 'c'}
 					disabled={trackingStore.offline}
-					value={luteal === null ? '' : String(luteal)}
-					onchange={(e) => {
-						const v = e.currentTarget.value;
-						luteal = v === '' ? null : Number(v);
-					}}
+					onclick={() => (unit = 'c')}
 				>
-					<option value="">{t('settings.lutealAuto', undefined, locale)}</option>
-					{#each lutealOptions as days (days)}
-						<option value={String(days)}>{t('settings.lutealDays', { days }, locale)}</option>
-					{/each}
-				</select>
+					°C
+				</button>
+				<button
+					type="button"
+					class="seg-btn"
+					aria-pressed={unit === 'f'}
+					disabled={trackingStore.offline}
+					onclick={() => (unit = 'f')}
+				>
+					°F
+				</button>
 			</div>
-
-			{#if trackingStore.error}
-				<p class="error" role="alert">{trackingStore.error}</p>
-			{/if}
-
-			<button
-				type="button"
-				class="btn primary"
-				disabled={busy || trackingStore.offline}
-				onclick={save}
-			>
-				{busy ? t('settings.saving', undefined, locale) : t('settings.save', undefined, locale)}
-			</button>
 		</div>
-	</div>
+
+		<div class="group">
+			<label class="label" for="luteal-select">{t('settings.luteal', undefined, locale)}</label>
+			<p class="muted hint">{t('settings.lutealHint', undefined, locale)}</p>
+			<select
+				id="luteal-select"
+				class="select"
+				disabled={trackingStore.offline}
+				value={luteal === null ? '' : String(luteal)}
+				onchange={(e) => {
+					const v = e.currentTarget.value;
+					luteal = v === '' ? null : Number(v);
+				}}
+			>
+				<option value="">{t('settings.lutealAuto', undefined, locale)}</option>
+				{#each lutealOptions as days (days)}
+					<option value={String(days)}>{t('settings.lutealDays', { days }, locale)}</option>
+				{/each}
+			</select>
+		</div>
+
+		{#if trackingStore.error}
+			<p class="error" role="alert">{trackingStore.error}</p>
+		{/if}
+
+		<button
+			type="button"
+			class="btn primary"
+			disabled={busy || trackingStore.offline}
+			onclick={save}
+		>
+			{busy ? t('settings.saving', undefined, locale) : t('settings.save', undefined, locale)}
+		</button>
+	</Sheet>
 {/if}
 
 <style>
-	.backdrop {
-		position: fixed;
-		inset: 0;
-		background: rgba(14, 14, 17, 0.56);
-		display: flex;
-		align-items: flex-end;
-		justify-content: center;
-		z-index: 40;
-		padding: 16px;
-	}
-	.sheet {
-		width: 100%;
-		max-width: 480px;
-		background: var(--bg);
-		color: var(--text);
-		border-radius: 20px;
-		padding: 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-		box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
-	}
-	.sheet-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-	}
-	h2 {
-		margin: 0;
-		font-size: 1.2rem;
-	}
-	.close-btn {
-		min-height: 44px;
-		padding: 8px 14px;
-		border-radius: 12px;
-		border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
-		background: transparent;
-		color: var(--text);
-		font-weight: 600;
-	}
 	.group {
 		display: flex;
 		flex-direction: column;
@@ -191,7 +126,7 @@
 	}
 	.seg-btn {
 		min-height: 44px;
-		border-radius: 12px;
+		border-radius: 16px;
 		border: 1.5px solid transparent;
 		background: var(--surface);
 		color: var(--text);
@@ -205,13 +140,13 @@
 	}
 	.seg-btn[aria-pressed='true'] {
 		border-color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+		background: color-mix(in srgb, var(--accent) 9%, var(--bg));
 	}
 	.select {
-		min-height: 48px;
+		min-height: 54px;
 		padding: 0 14px;
-		border-radius: 12px;
-		border: 1.5px solid color-mix(in srgb, var(--muted) 35%, transparent);
+		border-radius: 16px;
+		border: 1px solid var(--line);
 		background: var(--surface);
 		color: var(--text);
 		font: inherit;

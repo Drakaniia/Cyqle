@@ -1,0 +1,165 @@
+<script lang="ts">
+	import Mail from '@lucide/svelte/icons/mail';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import Brand from '#shared/ui/Brand.svelte';
+	import { core, errorText } from '#shared/api/core.ts';
+
+	let {
+		onSignedIn,
+		onSkip,
+		onBack,
+		backLabel = 'Back to setup',
+		fromOnboarding = false
+	}: {
+		onSignedIn: () => Promise<void> | void;
+		onSkip?: () => Promise<void> | void;
+		onBack?: () => void;
+		backLabel?: string;
+		fromOnboarding?: boolean;
+	} = $props();
+
+	let step = $state<'email' | 'code'>('email');
+	let email = $state('');
+	let code = $state('');
+	let busy = $state(false);
+	let error = $state<string | null>(null);
+
+	async function run(action: () => Promise<void>) {
+		busy = true;
+		error = null;
+		try {
+			await action();
+		} catch (e) {
+			error = errorText(e);
+		} finally {
+			busy = false;
+		}
+	}
+
+	const sendCode = () =>
+		run(async () => {
+			await core.requestCode(email.trim());
+			code = '';
+			step = 'code';
+		});
+
+	const verify = () =>
+		run(async () => {
+			await core.verifyCode(email.trim(), code.trim());
+			await onSignedIn();
+		});
+
+	const google = () =>
+		run(async () => {
+			await core.signInWithGoogle();
+			await onSignedIn();
+		});
+
+	const skip = () =>
+		run(async () => {
+			if (onSkip) {
+				await onSkip();
+			}
+		});
+</script>
+
+<main class="screen">
+	<Brand />
+	<div class="spacer"></div>
+	{#key step}
+	<div class="auth arrive">
+	{#if step === 'email'}
+		<h1>{fromOnboarding ? 'Save your cycle profile' : 'Welcome to Cyqle'}</h1>
+		<p class="muted">
+			{fromOnboarding
+				? 'Sign in to save your setup and keep your cycle data safe across devices.'
+				: 'Sign in to keep your cycle data safe across devices.'}
+		</p>
+		<form
+			onsubmit={(e) => {
+				e.preventDefault();
+				sendCode();
+			}}
+		>
+			<label class="field">
+				Email
+				<input
+					placeholder="you@example.com"
+					type="email"
+					autocomplete="email"
+					autocapitalize="none"
+					autocorrect="off"
+					enterkeyhint="send"
+					required
+					bind:value={email}
+				/>
+			</label>
+			<button class="btn primary wide" type="submit" disabled={busy || !email.trim()}>
+				<Mail size={19}/> Email me a code
+			</button>
+		</form>
+		<button class="btn wide" type="button" disabled={busy} onclick={google}>
+			Continue with Google
+		</button>
+		{#if onSkip}
+			<button class="btn wide" type="button" disabled={busy} onclick={skip}>
+				Skip for now
+			</button>
+		{/if}
+		{#if onBack}
+			<button class="link" type="button" disabled={busy} onclick={onBack}>
+				<ArrowLeft size={17}/> {backLabel}
+			</button>
+		{/if}
+	{:else}
+		<h1>Check your email</h1>
+		<p class="muted">We sent a 6-digit code to <strong>{email.trim()}</strong>. It expires in 10 minutes.</p>
+		<form
+			onsubmit={(e) => {
+				e.preventDefault();
+				verify();
+			}}
+		>
+			<label class="field">
+				Code
+				<input
+					class="code"
+					inputmode="numeric"
+					autocomplete="one-time-code"
+					maxlength="6"
+					pattern="[0-9]{6}"
+					enterkeyhint="done"
+					required
+					bind:value={code}
+				/>
+			</label>
+			<button class="btn primary wide" type="submit" disabled={busy || code.trim().length !== 6}>
+				Sign in
+			</button>
+		</form>
+		<button class="link" type="button" disabled={busy} onclick={() => (step = 'email')}>
+			Use a different email
+		</button>
+	{/if}
+	{#if error}
+		<p class="error" role="alert">{error}</p>
+	{/if}
+	</div>
+	{/key}
+	<div class="spacer"></div>
+</main>
+
+<style>
+	main { overflow: clip; }
+	.auth { display: grid; gap: 14px; }
+	.code { text-align: center; font-size: 1.45rem; letter-spacing: .28em; }
+	form { margin-top: 12px; }
+	form {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.wide {
+		width: 100%;
+	}
+</style>

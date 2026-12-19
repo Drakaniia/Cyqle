@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Sheet from '#shared/ui/Sheet.svelte';
 	import { core, errorText } from '#shared/api/core.ts';
 	import { t, type MessageKey } from '#shared/i18n/index.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
@@ -79,12 +80,6 @@
 		}
 	});
 
-	function handleKeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') {
-			e.preventDefault();
-			onClose();
-		}
-	}
 
 	async function askPermission() {
 		err = null;
@@ -138,192 +133,122 @@
 	}
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
-
 {#if open}
-	<div class="backdrop" role="presentation" onclick={onClose}>
-		<div
-			class="sheet"
-			role="dialog"
-			aria-modal="true"
-			aria-labelledby="reminders-title"
-			tabindex="-1"
-			onclick={(e) => e.stopPropagation()}
-			onkeydown={(e) => e.stopPropagation()}
-		>
-			<header class="sheet-head">
-				<h2 id="reminders-title">{t('reminders.title', undefined, locale)}</h2>
-				<button type="button" class="close-btn" onclick={onClose}>
-					{t('settings.close', undefined, locale)}
+	<Sheet title={t('reminders.title', undefined, locale)} {onClose}>
+		{#if !permissionGranted}
+			<article class="consent-card" role="region" aria-label={t('reminders.consentTitle', undefined, locale)}>
+				<h3>{t('reminders.consentTitle', undefined, locale)}</h3>
+				<p class="hint">{t('reminders.consentBody', undefined, locale)}</p>
+				{#if deniedOnce}
+					<p class="muted hint">{t('reminders.consentDenied', undefined, locale)}</p>
+				{/if}
+				<button type="button" class="btn primary" onclick={askPermission}>
+					{t('reminders.consentAction', undefined, locale)}
 				</button>
-			</header>
+			</article>
+		{/if}
 
-			{#if !permissionGranted}
-				<article class="consent-card" role="region" aria-label={t('reminders.consentTitle', undefined, locale)}>
-					<h3>{t('reminders.consentTitle', undefined, locale)}</h3>
-					<p class="hint">{t('reminders.consentBody', undefined, locale)}</p>
-					{#if deniedOnce}
-						<p class="muted hint">{t('reminders.consentDenied', undefined, locale)}</p>
-					{/if}
-					<button type="button" class="btn primary" onclick={askPermission}>
-						{t('reminders.consentAction', undefined, locale)}
-					</button>
-				</article>
-			{/if}
+		{#if trackingStore.offline}
+			<p class="muted hint">{t('reminders.offlineHint', undefined, locale)}</p>
+		{/if}
 
-			{#if trackingStore.offline}
-				<p class="muted hint">{t('reminders.offlineHint', undefined, locale)}</p>
-			{/if}
+		{#if loading}
+			<p class="muted" role="status">{t('home.loading', undefined, locale)}</p>
+		{:else}
+			<label class="discreet-row">
+				<input
+					type="checkbox"
+					bind:checked={discreet}
+					disabled={trackingStore.offline}
+				/>
+				<span>
+					<strong>{t('reminders.discreet', undefined, locale)}</strong>
+					<span class="muted block-hint">{t('reminders.discreetHint', undefined, locale)}</span>
+				</span>
+			</label>
 
-			{#if loading}
-				<p class="muted" role="status">{t('home.loading', undefined, locale)}</p>
-			{:else}
-				<label class="discreet-row">
-					<input
-						type="checkbox"
-						bind:checked={discreet}
-						disabled={trackingStore.offline}
-					/>
-					<span>
-						<strong>{t('reminders.discreet', undefined, locale)}</strong>
-						<span class="muted block-hint">{t('reminders.discreetHint', undefined, locale)}</span>
-					</span>
-				</label>
+			<ul class="list">
+				{#each rows as row (row.type)}
+					<li class="rem-item">
+						<label class="toggle-row">
+							<input
+								type="checkbox"
+								bind:checked={row.enabled}
+								disabled={trackingStore.offline}
+							/>
+							<span class="rem-name">{t(typeKey(row.type), undefined, locale)}</span>
+						</label>
 
-				<ul class="list">
-					{#each rows as row (row.type)}
-						<li class="rem-item">
-							<label class="toggle-row">
-								<input
-									type="checkbox"
-									bind:checked={row.enabled}
-									disabled={trackingStore.offline}
-								/>
-								<span class="rem-name">{t(typeKey(row.type), undefined, locale)}</span>
-							</label>
+						{#if row.enabled}
+							<div class="controls">
+								<label class="ctrl">
+									<span class="ctrl-label">{t('reminders.time', undefined, locale)}</span>
+									<input
+										type="time"
+										class="input"
+										bind:value={row.time}
+										disabled={trackingStore.offline}
+									/>
+								</label>
 
-							{#if row.enabled}
-								<div class="controls">
+								{#if hasLeadDays(row.type)}
 									<label class="ctrl">
-										<span class="ctrl-label">{t('reminders.time', undefined, locale)}</span>
+										<span class="ctrl-label">{t('reminders.daysBefore', undefined, locale)}</span>
 										<input
-											type="time"
+											type="number"
 											class="input"
-											bind:value={row.time}
+											min={0}
+											max={7}
+											bind:value={row.daysBefore}
 											disabled={trackingStore.offline}
 										/>
 									</label>
+								{/if}
 
-									{#if hasLeadDays(row.type)}
-										<label class="ctrl">
-											<span class="ctrl-label">{t('reminders.daysBefore', undefined, locale)}</span>
-											<input
-												type="number"
-												class="input"
-												min={0}
-												max={7}
-												bind:value={row.daysBefore}
-												disabled={trackingStore.offline}
-											/>
-										</label>
-									{/if}
+								{#if row.type === 'appointment'}
+									<label class="ctrl">
+										<span class="ctrl-label">
+											{t('reminders.appointmentDate', undefined, locale)}
+										</span>
+										<input
+											type="date"
+											class="input"
+											min={today}
+											bind:value={row.date}
+											disabled={trackingStore.offline}
+										/>
+									</label>
+								{/if}
+							</div>
+						{/if}
+					</li>
+				{/each}
+			</ul>
 
-									{#if row.type === 'appointment'}
-										<label class="ctrl">
-											<span class="ctrl-label">
-												{t('reminders.appointmentDate', undefined, locale)}
-											</span>
-											<input
-												type="date"
-												class="input"
-												min={today}
-												bind:value={row.date}
-												disabled={trackingStore.offline}
-											/>
-										</label>
-									{/if}
-								</div>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-
-				{#if err}
-					<p class="error" role="alert">{err}</p>
-				{/if}
-
-				<button
-					type="button"
-					class="btn primary"
-					disabled={busy || trackingStore.offline}
-					onclick={save}
-				>
-					{busy ? t('reminders.saving', undefined, locale) : t('reminders.save', undefined, locale)}
-				</button>
+			{#if err}
+				<p class="error" role="alert">{err}</p>
 			{/if}
-		</div>
-	</div>
+
+			<button
+				type="button"
+				class="btn primary"
+				disabled={busy || trackingStore.offline}
+				onclick={save}
+			>
+				{busy ? t('reminders.saving', undefined, locale) : t('reminders.save', undefined, locale)}
+			</button>
+		{/if}
+	</Sheet>
 {/if}
 
 <style>
-	.backdrop {
-		position: fixed;
-		inset: 0;
-		background: rgba(14, 14, 17, 0.56);
-		display: flex;
-		align-items: flex-end;
-		justify-content: center;
-		z-index: 40;
-		padding: 16px;
-	}
-	.sheet {
-		width: 100%;
-		max-width: 480px;
-		max-height: 88dvh;
-		overflow-y: auto;
-		background: var(--bg);
-		color: var(--text);
-		border-radius: 20px;
-		padding: 20px;
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-		box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
-	}
-	.sheet-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-	}
-	h2,
-	h3 {
-		margin: 0;
-	}
-	h2 {
-		font-size: 1.2rem;
-	}
-	h3 {
-		font-size: 1rem;
-	}
-	.close-btn {
-		min-height: 44px;
-		padding: 8px 14px;
-		border-radius: 12px;
-		border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
-		background: transparent;
-		color: var(--text);
-		font-weight: 600;
-		cursor: pointer;
-	}
 	.consent-card {
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
 		padding: 14px 16px;
 		border-radius: var(--radius);
-		background: var(--surface);
-		border: 1.5px solid var(--accent);
+		background: var(--lilac);
 	}
 	.hint {
 		margin: 0;
@@ -340,7 +265,7 @@
 		align-items: flex-start;
 		gap: 10px;
 		padding: 12px;
-		border-radius: 12px;
+		border-radius: 16px;
 		background: var(--surface);
 		cursor: pointer;
 	}
@@ -363,14 +288,14 @@
 		flex-direction: column;
 		gap: 10px;
 		padding: 12px 14px;
-		border-radius: 12px;
+		border-radius: 16px;
 		background: var(--surface);
 	}
 	.toggle-row {
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		min-height: 40px;
+		min-height: 44px;
 		cursor: pointer;
 	}
 	.rem-name {
@@ -396,7 +321,7 @@
 		min-height: 44px;
 		padding: 0 10px;
 		border-radius: 10px;
-		border: 1.5px solid color-mix(in srgb, var(--muted) 35%, transparent);
+		border: 1px solid var(--line);
 		background: var(--bg);
 		color: var(--text);
 		font: inherit;

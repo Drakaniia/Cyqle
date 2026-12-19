@@ -1,6 +1,13 @@
 <script lang="ts">
+	import Check from '@lucide/svelte/icons/check';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import Thermometer from '@lucide/svelte/icons/thermometer';
+	import FlowPicker from './FlowPicker.svelte';
+	import SymptomPicker from './SymptomPicker.svelte';
 	import { isCoreError } from '#shared/api/core.ts';
-	import { symptomLabel, t, type MessageKey } from '#shared/i18n/index.ts';
+	import { symptomLabel, t } from '#shared/i18n/index.ts';
 	import { addDays, formatShortDate } from '#shared/lib/dates.ts';
 	import { displayTemp, toCelsius } from '#shared/lib/temperature.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
@@ -9,8 +16,6 @@
 		DayLogPut,
 		Flow,
 		Mucus,
-		Symptom,
-		SymptomCategory,
 		Temperature,
 		TestResult
 	} from '#entities/tracking/types.ts';
@@ -25,26 +30,6 @@
 		locale?: string;
 		onDateChange: (nextDate: string) => void;
 	} = $props();
-
-	const flows: { value: Flow | null; key: MessageKey }[] = [
-		{ value: null, key: 'log.flow.none' },
-		{ value: 'spotting', key: 'log.flow.spotting' },
-		{ value: 'light', key: 'log.flow.light' },
-		{ value: 'medium', key: 'log.flow.medium' },
-		{ value: 'heavy', key: 'log.flow.heavy' }
-	];
-
-	const categoryOrder: SymptomCategory[] = [
-		'pain',
-		'mood',
-		'energy',
-		'discharge',
-		'sleep',
-		'digestion',
-		'skin',
-		'sex_contraception',
-		'other'
-	];
 
 	const tracking = $derived(trackingStore.data);
 	const currentMode = $derived(tracking?.current_mode ?? 'period');
@@ -72,12 +57,25 @@
 	let pregResult = $state<TestResult | null>(null);
 	let busy = $state(false);
 	let savedFlash = $state(false);
+	$effect(() => {
+		if (!savedFlash) return;
+		const timer = window.setTimeout(() => savedFlash = false, 1800);
+		return () => clearTimeout(timer);
+	});
+	let confirmClear = $state(false);
+
+	function changeDate(next: string) {
+		savedFlash = confirmClear = false;
+		conflictServer = undefined;
+		tagDraft = '';
+		onDateChange(next);
+	}
 	let conflictServer = $state<DayLog | null | undefined>(undefined);
 	let loadedKey = $state('');
 
 	$effect(() => {
 		const key = `${date}:${existing?.version ?? 0}:${existingBbt?.version ?? 0}:${existingLh?.version ?? 0}:${existingPreg?.version ?? 0}:${unit}`;
-		if (key !== loadedKey) {
+		if (!busy && key !== loadedKey && conflictServer === undefined) {
 			loadedKey = key;
 			flow = existing?.flow ?? null;
 			mucus = existing?.mucus ?? null;
@@ -89,30 +87,9 @@
 			disturbed = existingBbt?.disturbed ?? false;
 			lhResult = existingLh?.result ?? null;
 			pregResult = existingPreg?.result ?? null;
-			savedFlash = false;
 			conflictServer = undefined;
 		}
 	});
-
-	const groupedCatalog = $derived.by(() => {
-		const items = (tracking?.catalog?.items ?? []).filter((s) => !s.retired);
-		const map: Partial<Record<SymptomCategory, Symptom[]>> = {};
-		for (const item of items) {
-			(map[item.category] ??= []).push(item);
-		}
-		return categoryOrder
-			.map((cat) => ({
-				category: cat,
-				items: (map[cat] ?? []).sort((a, b) => a.sort - b.sort)
-			}))
-			.filter((g) => g.items.length > 0);
-	});
-
-	function toggleSymptom(key: string) {
-		symptoms = symptoms.includes(key)
-			? symptoms.filter((s) => s !== key)
-			: [...symptoms, key];
-	}
 
 	function addTag() {
 		const cleaned = tagDraft.trim();
@@ -140,7 +117,7 @@
 	}
 
 	async function saveFertilityWrites(): Promise<boolean> {
-		const parsedTemp = tempDraft.trim() === '' ? null : Number(tempDraft);
+		const parsedTemp = tempDraft === '' ? null : Number(tempDraft);
 		const bbtChanged =
 			(parsedTemp !== null && !Number.isNaN(parsedTemp)) !== Boolean(existingBbt) ||
 			(existingBbt !== null &&
@@ -202,12 +179,17 @@
 	}
 
 	async function clearDay() {
+		if (!confirmClear) {
+			confirmClear = true;
+			return;
+		}
+		confirmClear = false;
 		if (trackingStore.offline || !existing) return;
 		busy = true;
 		try {
 			const ok = await trackingStore.saveDayLog(date, existing.version, {});
 			if (ok) {
-				flow = null;
+				flow = mucus = null;
 				symptoms = [];
 				tags = [];
 				note = '';
@@ -226,31 +208,32 @@
 		const s = conflictServer;
 		conflictServer = undefined;
 		flow = s?.flow ?? null;
+		mucus = s?.mucus ?? null;
 		symptoms = [...(s?.symptoms ?? [])];
 		tags = [...(s?.tags ?? [])];
 		note = s?.note ?? '';
 	}
 </script>
 
-<section class="log">
+<section class="log" aria-label={t('log.title')}>
 	<header class="log-head">
 		<button
 			type="button"
-			class="step-btn"
-			aria-label="Previous day"
-			onclick={() => onDateChange(addDays(date, -1))}
+			class="icon-btn"
+			aria-label="Previous day" disabled={busy}
+			onclick={() => changeDate(addDays(date, -1))}
 		>
-			‹
+			<ChevronLeft/>
 		</button>
 		<h1>{t('log.date', { date: formatShortDate(date, locale) }, locale)}</h1>
 		<button
 			type="button"
-			class="step-btn"
+			class="icon-btn"
 			aria-label="Next day"
-			disabled={date >= todayIso}
-			onclick={() => onDateChange(addDays(date, 1))}
+			disabled={busy || date >= todayIso}
+			onclick={() => changeDate(addDays(date, 1))}
 		>
-			›
+			<ChevronRight/>
 		</button>
 	</header>
 
@@ -286,11 +269,11 @@
 		</article>
 	{/if}
 
-	{#if currentMode === 'ttc'}
+	{#snippet fertilityFields()}
 		<FertilityFields
 			{unit}
 			{locale}
-			disabled={trackingStore.offline}
+			disabled={trackingStore.offline || busy}
 			bind:tempDraft
 			bind:timeDraft
 			bind:disturbed
@@ -298,70 +281,25 @@
 			bind:pregResult
 			bind:mucus
 		/>
-	{/if}
+	{/snippet}
 
+	{#if currentMode === 'ttc'}{@render fertilityFields()}{/if}
 	{#if currentMode !== 'pregnancy'}
-		<div class="group">
-			<h2>{t('log.flow', undefined, locale)}</h2>
-			<div class="chips" role="group" aria-label={t('log.flow', undefined, locale)}>
-				{#each flows as f (f.key)}
-					<button
-						type="button"
-						class="chip"
-						aria-pressed={flow === f.value}
-						disabled={trackingStore.offline}
-						onclick={() => (flow = f.value)}
-					>
-						{t(f.key, undefined, locale)}
-					</button>
-				{/each}
-			</div>
-		</div>
+		<FlowPicker bind:flow {locale} disabled={trackingStore.offline || busy}/>
 	{/if}
-
+	<SymptomPicker catalog={tracking?.catalog?.items ?? []} bind:symptoms {locale} disabled={trackingStore.offline || busy}/>
 	{#if currentMode === 'period'}
-		<FertilityFields
-			{unit}
-			{locale}
-			disabled={trackingStore.offline}
-			bind:tempDraft
-			bind:timeDraft
-			bind:disturbed
-			bind:lhResult
-			bind:pregResult
-			bind:mucus
-		/>
-	{/if}
-
-	{#if groupedCatalog.length > 0}
-		<div class="group">
-			<h2>{t('log.symptoms', undefined, locale)}</h2>
-			{#each groupedCatalog as group (group.category)}
-				<div class="sub-group">
-					<h3>{t(`category.${group.category}` as MessageKey, undefined, locale)}</h3>
-					<div class="chips">
-						{#each group.items as item (item.key)}
-							<button
-								type="button"
-								class="chip"
-								aria-pressed={symptoms.includes(item.key)}
-								disabled={trackingStore.offline}
-								onclick={() => toggleSymptom(item.key)}
-							>
-								{symptomLabel(item.key, locale)}
-							</button>
-						{/each}
-					</div>
-				</div>
-			{/each}
-		</div>
+		<details>
+			<summary><Thermometer size={19}/>{t('log.fertility')}<ChevronDown size={18}/></summary>
+			{@render fertilityFields()}
+		</details>
 	{/if}
 
 	<div class="group">
 		<h2>{t('log.tags', undefined, locale)}</h2>
 		<div class="tag-row">
 			<input
-				type="text"
+				type="text" aria-label={t('log.tags')}
 				placeholder={t('log.tags.placeholder', undefined, locale)}
 				disabled={trackingStore.offline}
 				bind:value={tagDraft}
@@ -369,7 +307,7 @@
 			/>
 			<button
 				type="button"
-				class="add-btn"
+				class="btn"
 				disabled={trackingStore.offline || !tagDraft.trim()}
 				onclick={addTag}
 			>
@@ -381,7 +319,7 @@
 				{#each tags as tag (tag)}
 					<button
 						type="button"
-						class="chip active-tag"
+						class="chip"
 						disabled={trackingStore.offline}
 						onclick={() => removeTag(tag)}
 					>
@@ -405,169 +343,42 @@
 	{#if trackingStore.offline}
 		<p class="muted">{t('log.offlineHint', undefined, locale)}</p>
 	{/if}
-	{#if trackingStore.error}
-		<p class="error" role="alert">{trackingStore.error}</p>
-	{/if}
-	{#if savedFlash}
-		<p class="saved" role="status">{t('log.saved', undefined, locale)}</p>
-	{/if}
-
-	<div class="actions">
-		<button
-			type="button"
-			class="btn primary"
-			disabled={busy || trackingStore.offline}
-			onclick={() => submit()}
-		>
-			{busy ? t('log.saving', undefined, locale) : t('log.save', undefined, locale)}
-		</button>
-		{#if existing}
-			<button
-				type="button"
-				class="btn"
-				disabled={busy || trackingStore.offline}
-				onclick={clearDay}
-			>
-				{t('log.clear', undefined, locale)}
-			</button>
-		{/if}
+	<div class="bar">
+		{#if trackingStore.error}<p class="error" role="alert">{trackingStore.error}</p>{/if}
+		<div class="actions">
+			{#if existing && !confirmClear}
+				<button class="btn danger" disabled={busy || trackingStore.offline} onclick={clearDay}>{t('log.clear', undefined, locale)}</button>
+			{/if}
+			{#if confirmClear}
+				<button class="btn" onclick={() => confirmClear = false}>{t('common.cancel')}</button>
+				<button class="btn danger" disabled={busy || trackingStore.offline} onclick={clearDay}>{t('log.confirmClear')}</button>
+			{:else}
+				<button class="btn primary" disabled={busy || trackingStore.offline || conflictServer !== undefined} onclick={() => submit()} aria-live="polite">
+					{#if savedFlash}<Check size={20}/>{t('log.saved', undefined, locale)}
+					{:else}{busy ? t('log.saving', undefined, locale) : t('log.save', undefined, locale)}{/if}
+				</button>
+			{/if}
+		</div>
 	</div>
 </section>
 
 <style>
-	.log {
-		display: flex;
-		flex-direction: column;
-		gap: 18px;
-	}
-	.log-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-	}
-	.log-head h1 {
-		font-size: 1.35rem;
-		text-align: center;
-	}
-	.step-btn {
-		min-width: 44px;
-		min-height: 44px;
-		border-radius: 12px;
-		border: 1px solid color-mix(in srgb, var(--muted) 30%, transparent);
-		background: var(--surface);
-		color: var(--text);
-		font-size: 1.35rem;
-		line-height: 1;
-	}
-	.step-btn:disabled {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-	.group {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-	h2,
-	.label-head {
-		margin: 0;
-		font-size: 1rem;
-		font-weight: 700;
-	}
-	h3 {
-		margin: 4px 0 0;
-		font-size: 0.88rem;
-		font-weight: 600;
-		color: var(--muted);
-	}
-	.sub-group {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.chips {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-	}
-	.chip {
-		min-height: 44px;
-		padding: 8px 14px;
-		border-radius: 12px;
-		border: 1.5px solid transparent;
-		background: var(--surface);
-		color: var(--text);
-		font-size: 0.92rem;
-		font-weight: 500;
-		transition:
-			transform 110ms var(--ease-out),
-			border-color 120ms ease,
-			background-color 120ms ease;
-	}
-	.chip:active {
-		transform: scale(0.97);
-	}
-	.chip[aria-pressed='true'],
-	.chip.active-tag {
-		border-color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 14%, var(--surface));
-		font-weight: 600;
-	}
-	.tag-row {
-		display: flex;
-		gap: 8px;
-	}
-	input[type='text'],
-	textarea {
-		box-sizing: border-box;
-		width: 100%;
-		padding: 12px 14px;
-		border-radius: 12px;
-		border: 1.5px solid color-mix(in srgb, var(--muted) 35%, transparent);
-		background: var(--surface);
-		color: var(--text);
-		font-family: inherit;
-	}
-	.add-btn {
-		min-height: 44px;
-		padding: 0 16px;
-		border-radius: 12px;
-		border: 0;
-		background: var(--surface);
-		color: var(--text);
-		font-weight: 600;
-	}
-	.conflict {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: 16px;
-		border-radius: var(--radius);
-		background: var(--surface);
-		border: 2px solid var(--danger);
-	}
-	.conflict h2,
-	.conflict p {
-		margin: 0;
-	}
-	.server-preview {
-		font-weight: 600;
-	}
-	.conflict-actions,
-	.actions {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-	.saved {
-		margin: 0;
-		font-weight: 600;
-		color: var(--accent);
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.chip:active {
-			transform: none;
-		}
-	}
+	.log, .conflict, .conflict-actions, .group { display: flex; flex-direction: column; gap: 12px; }
+	.log { gap: 24px; }
+	.log-head, .tag-row, .actions, summary { display: flex; align-items: center; gap: 10px; }
+	.log-head { justify-content: space-between; }
+	h1 { font-size: 1.7rem; text-align: center; }
+	.log :global(h2), .label-head { font-size: 1.25rem; font-weight: 660; }
+	.log :global(.chips) { display: flex; flex-wrap: wrap; gap: 8px; }
+	.log :global(.chip) { min-height: 44px; padding: 8px 15px; background: var(--surface); border-radius: 24px; font-size: .93rem; font-weight: 510; display: inline-flex; align-items: center; gap: 5px; }
+	.log :global(.chip[aria-pressed=true]) { background: var(--lilac); box-shadow: inset 0 0 0 1.5px var(--text); font-weight: 610; }
+	summary { list-style: none; font-weight: 610; padding: 16px; background: var(--ice); border-radius: 16px; cursor: pointer; }
+	summary::-webkit-details-marker { display: none; }
+	summary :global(svg:last-child) { margin-inline-start: auto; }
+	details[open] summary :global(svg:last-child) { transform: rotate(180deg); }
+	details :global(.group) { margin-top: 20px; }
+	.conflict { padding: 16px; border-radius: var(--radius); background: var(--blush); }
+	.bar { position: sticky; bottom: var(--nav-height); background: var(--bg); padding-block: 12px; }
+	.actions button { flex: 1; }
+	.tag-row button { flex-shrink: 0; }
 </style>

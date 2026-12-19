@@ -1,5 +1,6 @@
 <!-- App lock screen (roadmap Epic 6.3, spec §3.10, §8.3). Neutral wording, no health cues. -->
 <script lang="ts">
+	import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
 	import { onMount } from 'svelte';
 	import { core, errorText } from '#shared/api/core.ts';
 
@@ -57,6 +58,7 @@
 
 <main class="screen lock-screen">
 	<div class="lock-box">
+		<div class="mark"><LockKeyhole size={36}/></div>
 		<h1>Locked</h1>
 		<p class="muted">Enter your PIN to continue.</p>
 
@@ -91,6 +93,9 @@
 </main>
 
 <style>
+	.mark { display: grid; place-items: center; margin: 0 auto 10px; background: var(--surface); border-radius: 50%; width: 86px; height: 86px; }
+	.lock-box { text-align: center; }
+	form { margin-top: 14px; }
 	.lock-screen {
 		justify-content: center;
 	}
@@ -118,15 +123,5 @@
 	.error {
 		color: var(--danger);
 		margin: 0;
-	}
-	.sr-only {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		margin: -1px;
-		overflow: hidden;
-		clip: rect(0, 0, 0, 0);
-		border: 0;
 	}
 </style>

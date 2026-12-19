@@ -1,5 +1,6 @@
 <!-- Privacy, App Lock, Discreet Mode, Sessions, Diagnostics, Export & Account Deletion (Epics 6.3-6.5, G4). -->
 <script lang="ts">
+	import Sheet from '#shared/ui/Sheet.svelte';
 	import {
 		core,
 		errorText,
@@ -200,99 +201,42 @@
 			busy = false;
 		}
 	}
-
-	function onKeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') onClose();
-	}
 </script>
 
-<svelte:window onkeydown={onKeydown} />
-
 {#if open}
-	<div class="backdrop" role="presentation" onclick={onClose}>
-		<div
-			class="sheet"
-			role="dialog"
-			aria-modal="true"
-			aria-label="Privacy and data controls"
-			tabindex="-1"
-			onclick={(e) => e.stopPropagation()}
-			onkeydown={(e) => e.stopPropagation()}
-		>
-			<header class="sheet-head">
-				<h2>Privacy and data</h2>
-				<button type="button" class="link" onclick={onClose}>Done</button>
-			</header>
+	<Sheet title="Privacy and data" {onClose}>
+		{#if err}
+			<p class="error" role="alert">{err}</p>
+		{/if}
+		{#if notice}
+			<p class="notice" role="status">{notice}</p>
+		{/if}
 
-			{#if err}
-				<p class="error" role="alert">{err}</p>
-			{/if}
-			{#if notice}
-				<p class="notice" role="status">{notice}</p>
-			{/if}
+		<AppLockSection
+			{lock}
+			{discreet}
+			{busy}
+			onEnableLock={enableLock}
+			onDisableLock={disableLock}
+			onToggleSecureScreen={toggleSecureScreen}
+			onChooseIcon={chooseIcon}
+		/>
 
-			<AppLockSection
-				{lock}
-				{discreet}
-				{busy}
-				onEnableLock={enableLock}
-				onDisableLock={disableLock}
-				onToggleSecureScreen={toggleSecureScreen}
-				onChooseIcon={chooseIcon}
-			/>
-
-			<DataRightsSection
-				offline={trackingStore.offline}
-				{busy}
-				{sessions}
-				{sessionsLoading}
-				onRevokeSession={revokeSession}
-				onExportCrashLog={exportCrashLog}
-				onClearCrashLog={clearCrashLog}
-				onExportJson={exportJson}
-				onDeleteAccount={runDeleteAccount}
-			/>
-		</div>
-	</div>
+		<DataRightsSection
+			offline={trackingStore.offline}
+			{busy}
+			{sessions}
+			{sessionsLoading}
+			onRevokeSession={revokeSession}
+			onExportCrashLog={exportCrashLog}
+			onClearCrashLog={clearCrashLog}
+			onExportJson={exportJson}
+			onDeleteAccount={runDeleteAccount}
+		/>
+	</Sheet>
 {/if}
 
 <style>
-	.backdrop {
-		position: fixed;
-		inset: 0;
-		background: rgba(0, 0, 0, 0.45);
-		display: flex;
-		align-items: flex-end;
-		justify-content: center;
-		z-index: 40;
-	}
-	.sheet {
-		width: 100%;
-		max-width: 480px;
-		max-height: 90dvh;
-		overflow-y: auto;
-		background: var(--bg);
-		border-radius: 20px 20px 0 0;
-		padding: 20px 20px calc(24px + env(safe-area-inset-bottom, 0px));
-		display: flex;
-		flex-direction: column;
-		gap: 20px;
-	}
-	.sheet-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-	h2 {
-		margin: 0;
-		font-size: 1.35rem;
-	}
-	p {
-		margin: 0;
-	}
-	.error {
-		color: var(--danger);
-	}
 	.notice {
 		color: var(--accent);
 		font-weight: 500;

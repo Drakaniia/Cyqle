@@ -172,14 +172,14 @@
 	}
 	h3 {
 		margin: 0 0 6px;
-		font-size: 1rem;
+		font-size: 1.12rem;
 	}
 	.meta {
 		margin: 0;
 		font-size: 0.88rem;
 	}
 	.card {
-		background: var(--surface);
+		background: var(--ice);
 		border-radius: var(--radius);
 		padding: 16px;
 		display: flex;
