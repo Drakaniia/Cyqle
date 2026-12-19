@@ -26,6 +26,7 @@ export type { LifeStage, Me };
 
 export interface Launch {
 	signedIn: boolean;
+	guest: boolean;
 	lifeStage: LifeStage | null;
 	locked: boolean;
 }
@@ -65,10 +66,12 @@ export type CoreError =
 	| { kind: 'cancelled' }
 	| { kind: 'conflict'; message: DayLog | null }
 	| { kind: 'api'; message: string }
+	| { kind: 'unsupported'; message: string }
 	| { kind: 'internal'; message: string };
 
 export const core = {
 	launchState: () => invoke<Launch>('launch_state'),
+	enterGuestMode: () => invoke<void>('enter_guest_mode'),
 	requestCode: (email: string) => invoke<void>('request_code', { email }),
 	verifyCode: (email: string, code: string) => invoke<void>('verify_code', { email, code }),
 	signInWithGoogle: () => invoke<void>('sign_in_with_google'),
@@ -182,6 +185,8 @@ export function errorText(e: unknown): string | null {
 			return 'This day changed on another device.';
 		case 'api':
 			return apiText[e.message] ?? 'Something went wrong. Please try again.';
+		case 'unsupported':
+			return e.message;
 		case 'internal':
 			console.error(e.message);
 			return 'Something went wrong. Please try again.';

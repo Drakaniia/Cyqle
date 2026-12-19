@@ -1,0 +1,21 @@
+@keyframes arrive {
+	from { opacity: 0; transform: translateX(var(--travel, 26px)); }
+}
+@keyframes pop {
+	from { transform: scale(.72); }
+}
+@keyframes bloom {
+	from { transform: scale(.65) rotate(-32deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+	.arrive { animation: arrive 420ms var(--spring); }
+	.bloom { animation: bloom 640ms var(--spring) both; }
+}
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after, *::backdrop {
+		animation: none !important;
+		transition: none !important;
+		scroll-behavior: auto !important;
+	}
+	button:active { scale: none !important; transform: none !important; }
+}
