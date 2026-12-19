@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="dotGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F63B90"/>
+      <stop offset="100%" stop-color="#C81268"/>
+    </linearGradient>
+    <mask id="dotGap" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect width="1024" height="1024" fill="white"/>
+      <ellipse cx="620.00" cy="344.00" rx="138.00" ry="106.00" transform="rotate(44.0 620.00 344.00)" fill="black"/>
+    </mask>
+  </defs>
+  <path d="M 545.82 295.03 A 230.00 230.00 0 1 0 708.12 613.55" fill="none" stroke="#0D0B1B" stroke-width="108.00" stroke-linecap="round" mask="url(#dotGap)"/>
+  <ellipse cx="620.00" cy="344.00" rx="114.00" ry="82.00" transform="rotate(44.0 620.00 344.00)" fill="url(#dotGrad)"/>
+</svg>
