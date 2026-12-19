@@ -43,8 +43,9 @@ async fn rotation_drill_rewraps_user_dek_and_preserves_encrypted_logs() {
         .unwrap();
 
     // 2. Run background re-wrap sweep with v2 current and v1 previous.
-    let rotated = rewrap_stale_deks(&client, &keys_rot, 500).await.unwrap();
-    assert!(rotated >= 1);
+    // The shared DB also holds users wrapped by other test keys; those must be skipped, not abort.
+    let report = rewrap_stale_deks(&client, &keys_rot, 500).await.unwrap();
+    assert!(report.rotated >= 1);
 
     // 3. Retire v1 completely and verify the user's encrypted log still decrypts under v2 only.
     let range = logs::range(&mut client, &keys_v2, user_id, day, day)

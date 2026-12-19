@@ -96,8 +96,21 @@ mod worker_entry {
         // configured, re-wrap a batch of users per tick onto the current master key.
         if keys.has_previous() {
             match api::key_rotation::rewrap_stale_deks(&client, &keys, 100).await {
-                Ok(0) => {}
-                Ok(n) => console_log!("rewrapped {n} user DEKs to key_version={}", keys.version()),
+                Ok(r) => {
+                    if r.rotated > 0 {
+                        console_log!(
+                            "rewrapped {} user DEKs to key_version={}",
+                            r.rotated,
+                            keys.version()
+                        );
+                    }
+                    if r.skipped > 0 {
+                        console_error!(
+                            "DEK re-wrap skipped {} users no loaded key can unwrap",
+                            r.skipped
+                        );
+                    }
+                }
                 Err(e) => console_error!("DEK re-wrap sweep failed: {e:?}"),
             }
         }
