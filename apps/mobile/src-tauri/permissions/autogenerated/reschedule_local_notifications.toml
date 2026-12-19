@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reschedule-local-notifications"
+description = "Enables the reschedule_local_notifications command without any pre-configured scope."
+commands.allow = ["reschedule_local_notifications"]
+
+[[permission]]
+identifier = "deny-reschedule-local-notifications"
+description = "Denies the reschedule_local_notifications command without any pre-configured scope."
+commands.deny = ["reschedule_local_notifications"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-enter-guest-mode"
+description = "Enables the enter_guest_mode command without any pre-configured scope."
+commands.allow = ["enter_guest_mode"]
+
+[[permission]]
+identifier = "deny-enter-guest-mode"
+description = "Denies the enter_guest_mode command without any pre-configured scope."
+commands.deny = ["enter_guest_mode"]

@@ -12,7 +12,8 @@ use crate::cache;
 use crate::error::{Error, Result};
 use crate::native;
 use crate::session::Core;
-use api_types::{LifeStage, Me};
+use api_types::{LifeStage, LifeStageEntry, Me};
+use chrono::Local;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -24,6 +25,8 @@ const GOOGLE_SERVER_CLIENT_ID: &str =
 #[serde(rename_all = "camelCase")]
 pub struct Launch {
     pub signed_in: bool,
+    /// True when the user skipped sign-in and tracks locally on this device.
+    pub guest: bool,
     /// Set once onboarding is done.
     pub life_stage: Option<LifeStage>,
     /// True when app lock is enabled and the cache key is not yet unlocked.
@@ -36,21 +39,30 @@ pub async fn launch_state(app: AppHandle, core: State<'_, Core>) -> Result<Launc
     if native::lock_status(&app)?.locked {
         return Ok(Launch {
             signed_in: false,
+            guest: false,
             life_stage: None,
             locked: true,
         });
     }
     let mut state = core.lock().await;
     let signed_in = state.signed_in(&app)?;
+    let guest = !signed_in && state.cache(&app)?.get(cache::GUEST_MODE)?.is_some();
     let life_stage = state
         .cache(&app)?
         .get(cache::LIFE_STAGE)?
         .and_then(|s| serde_json::from_str(&s).ok());
     Ok(Launch {
         signed_in,
+        guest,
         life_stage,
         locked: false,
     })
+}
+
+/// Marks this device as local-only guest mode so the app can enter Home without an account.
+#[tauri::command]
+pub async fn enter_guest_mode(app: AppHandle, core: State<'_, Core>) -> Result<()> {
+    core.lock().await.cache(&app)?.set(cache::GUEST_MODE, "1")
 }
 
 #[tauri::command]
@@ -80,9 +92,11 @@ pub async fn sign_in_with_google(app: AppHandle, core: State<'_, Core>) -> Resul
 #[tauri::command]
 pub async fn get_me(app: AppHandle, core: State<'_, Core>) -> Result<Me> {
     let api = &core.api;
-    let (me, _) = core
-        .lock()
-        .await
+    let mut state = core.lock().await;
+    if !state.signed_in(&app)? {
+        return state.cache(&app)?.guest_me();
+    }
+    let (me, _) = state
         .authed(&app, api, |t| async move { api.me(&t).await })
         .await?;
     Ok(me)
@@ -95,17 +109,28 @@ pub async fn set_life_stage(app: AppHandle, core: State<'_, Core>, stage: LifeSt
     let value = serde_json::to_string(&stage).map_err(Error::internal)?;
     let api = &core.api;
     let mut state = core.lock().await;
-    if stage != LifeStage::Pregnancy {
-        let body = api_types::LifeStageCreate {
+    if state.signed_in(&app)? {
+        if stage != LifeStage::Pregnancy {
+            let body = api_types::LifeStageCreate {
+                mode: stage,
+                started_on: None,
+            };
+            let _ = state
+                .authed(&app, api, |t| {
+                    let body = &body;
+                    async move { api.create_life_stage(&t, body).await }
+                })
+                .await;
+        }
+    } else if stage != LifeStage::Pregnancy {
+        let entry = LifeStageEntry {
+            id: format!("guest-stage-{}", chrono::Utc::now().timestamp_millis()),
             mode: stage,
-            started_on: None,
+            started_on: Local::now().date_naive(),
+            ended_on: None,
+            version: 1,
         };
-        let _ = state
-            .authed(&app, api, |t| {
-                let body = &body;
-                async move { api.create_life_stage(&t, body).await }
-            })
-            .await;
+        state.cache(&app)?.upsert_life_stage(&entry)?;
     }
     state.cache(&app)?.set(cache::LIFE_STAGE, &value)
 }

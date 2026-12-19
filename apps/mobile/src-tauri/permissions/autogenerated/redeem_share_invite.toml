@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-redeem-share-invite"
+description = "Enables the redeem_share_invite command without any pre-configured scope."
+commands.allow = ["redeem_share_invite"]
+
+[[permission]]
+identifier = "deny-redeem-share-invite"
+description = "Denies the redeem_share_invite command without any pre-configured scope."
+commands.deny = ["redeem_share_invite"]

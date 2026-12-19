@@ -1,10 +1,14 @@
 //! Synced health data in the cache (Epic 3.5, spec §9): cycles and day logs as the API's JSON,
 //! plus the snapshot cursor. Every screen reads from here, so the app works offline.
 
-use super::Cache;
+use super::{Cache, ME};
 use crate::error::{Error, Result};
-use api_types::{BbtLog, Cycle, DayLog, LifeStageEntry, Pregnancy, Reminder, Snapshot, TestLog};
-use rusqlite::params;
+use api_types::{
+    BbtLog, Cycle, DayLog, LifeStageEntry, Me, MePatch, Pregnancy, Reminder, Snapshot, Temperature,
+    TestLog, TestType, Units,
+};
+use chrono::NaiveDate;
+use rusqlite::{OptionalExtension, params};
 
 /// `kv` key of the last applied snapshot `rev`.
 const SYNC_REV: &str = "sync_rev";
@@ -163,6 +167,135 @@ impl Cache {
     /// All cached reminder rules.
     pub fn reminders(&self) -> Result<Vec<Reminder>> {
         self.read_all("select json from reminders order by kind, id")
+    }
+
+    pub fn guest_me(&self) -> Result<Me> {
+        match self.get(ME)? {
+            Some(json) => serde_json::from_str(&json).map_err(Error::internal),
+            None => Ok(Me {
+                id: "guest".into(),
+                locale: "en".into(),
+                timezone: "UTC".into(),
+                units: Units {
+                    temperature: Temperature::C,
+                },
+                typical_cycle_length: None,
+                luteal_length: None,
+            }),
+        }
+    }
+
+    pub fn patch_guest_me(&self, patch: &MePatch) -> Result<()> {
+        let mut me = self.guest_me()?;
+        if let Some(locale) = &patch.locale {
+            me.locale = locale.clone();
+        }
+        if let Some(timezone) = &patch.timezone {
+            me.timezone = timezone.clone();
+        }
+        if let Some(units) = patch.units {
+            me.units = units;
+        }
+        if let Some(len) = patch.typical_cycle_length {
+            me.typical_cycle_length = Some(len);
+        }
+        if let Some(luteal) = patch.luteal_length {
+            me.luteal_length = luteal;
+        }
+        self.set(ME, &to_json(&me)?)
+    }
+
+    pub fn upsert_cycle(&self, c: &Cycle) -> Result<()> {
+        self.0.execute(
+            "insert or replace into cycles (id, start, json) values (?1, ?2, ?3)",
+            params![c.id, c.start.to_string(), to_json(c)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn cycle_by_id(&self, id: &str) -> Result<Option<Cycle>> {
+        self.read_one("select json from cycles where id = ?1", [id])
+    }
+
+    pub fn delete_cycle_local(&self, id: &str) -> Result<()> {
+        self.0.execute("delete from cycles where id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn upsert_day_log(&self, log: &DayLog) -> Result<()> {
+        self.0.execute(
+            "insert or replace into day_logs (date, json) values (?1, ?2)",
+            params![log.date.to_string(), to_json(log)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_day_log_local(&self, date: NaiveDate) -> Result<()> {
+        self.0
+            .execute("delete from day_logs where date = ?1", [date.to_string()])?;
+        Ok(())
+    }
+
+    pub fn upsert_bbt_log(&self, bbt: &BbtLog) -> Result<()> {
+        self.0.execute(
+            "insert or replace into bbt_logs (date, json) values (?1, ?2)",
+            params![bbt.date.to_string(), to_json(bbt)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_bbt_log_local(&self, date: NaiveDate) -> Result<()> {
+        self.0
+            .execute("delete from bbt_logs where date = ?1", [date.to_string()])?;
+        Ok(())
+    }
+
+    pub fn upsert_test_log(&self, test: &TestLog) -> Result<()> {
+        self.0.execute(
+            "insert or replace into test_logs (date, kind, json) values (?1, ?2, ?3)",
+            params![test.date.to_string(), test.kind.as_str(), to_json(test)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_test_log_local(&self, date: NaiveDate, kind: TestType) -> Result<()> {
+        self.0.execute(
+            "delete from test_logs where date = ?1 and kind = ?2",
+            params![date.to_string(), kind.as_str()],
+        )?;
+        Ok(())
+    }
+
+    pub fn upsert_life_stage(&self, entry: &LifeStageEntry) -> Result<()> {
+        self.0.execute(
+            "insert or replace into life_stages (id, started_on, json) values (?1, ?2, ?3)",
+            params![entry.id, entry.started_on.to_string(), to_json(entry)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn upsert_pregnancy(&self, p: &Pregnancy) -> Result<()> {
+        self.0.execute(
+            "insert or replace into pregnancies (id, lmp_date, json) values (?1, ?2, ?3)",
+            params![p.id, p.lmp_date.to_string(), to_json(p)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn pregnancy_by_id(&self, id: &str) -> Result<Option<Pregnancy>> {
+        self.read_one("select json from pregnancies where id = ?1", [id])
+    }
+
+    fn read_one<T: serde::de::DeserializeOwned, P: rusqlite::Params>(
+        &self,
+        sql: &str,
+        params: P,
+    ) -> Result<Option<T>> {
+        self.0
+            .query_row(sql, params, |r| r.get::<_, String>(0))
+            .optional()?
+            .map(|json| serde_json::from_str(&json).map_err(Error::internal))
+            .transpose()
     }
 
     fn read_all<T: serde::de::DeserializeOwned>(&self, sql: &str) -> Result<Vec<T>> {

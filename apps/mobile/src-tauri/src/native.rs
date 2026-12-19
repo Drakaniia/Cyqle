@@ -114,12 +114,14 @@ pub async fn google_id_token<R: Runtime>(
     #[cfg(not(target_os = "android"))]
     {
         let _ = (app, server_client_id);
-        Err(Error::internal("Google sign-in is Android-only for now"))
+        Err(Error::Unsupported(
+            "Google sign-in is only available on Android. Use email sign-in on desktop.".into(),
+        ))
     }
 }
 
 /// The launcher entry, one per `activity-alias` in the manifest (spec §3.10).
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AppIcon {
     Default,

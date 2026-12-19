@@ -18,6 +18,8 @@ pub const ME: &str = "me";
 pub const CATALOG: &str = "catalog";
 /// UTC epoch seconds of the most recent successful sync (Epic 7.1).
 pub const LAST_SYNCED_AT: &str = "last_synced_at";
+/// `"1"` when the user chose to skip sign-in and track locally on this device.
+pub const GUEST_MODE: &str = "guest_mode";
 
 impl Cache {
     /// Opens or creates the cache at `path`. A wrong key fails here, not on a later read.

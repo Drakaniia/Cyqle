@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-bbt"
+description = "Enables the save_bbt command without any pre-configured scope."
+commands.allow = ["save_bbt"]
+
+[[permission]]
+identifier = "deny-save-bbt"
+description = "Denies the save_bbt command without any pre-configured scope."
+commands.deny = ["save_bbt"]

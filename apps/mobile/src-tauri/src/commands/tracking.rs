@@ -214,6 +214,27 @@ pub async fn save_cycle_basics(
 ) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
+    if !state.signed_in(&app)? {
+        let cache = state.cache(&app)?;
+        if typical_length.is_some() {
+            cache.patch_guest_me(&MePatch {
+                typical_cycle_length: typical_length,
+                ..MePatch::default()
+            })?;
+        }
+        if let Some(start) = last_start {
+            cache.upsert_cycle(&Cycle {
+                id: guest_id("guest-cycle"),
+                start,
+                end: None,
+                excluded: false,
+                exclude_reason: None,
+                keep_outlier: false,
+                version: 1,
+            })?;
+        }
+        return Ok(());
+    }
     if typical_length.is_some() {
         let patch = MePatch {
             typical_cycle_length: typical_length,
@@ -247,6 +268,17 @@ pub async fn save_cycle_basics(
 pub async fn start_period(app: AppHandle, core: State<'_, Core>, start: NaiveDate) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
+    if !state.signed_in(&app)? {
+        return state.cache(&app)?.upsert_cycle(&Cycle {
+            id: guest_id("guest-cycle"),
+            start,
+            end: None,
+            excluded: false,
+            exclude_reason: None,
+            keep_outlier: false,
+            version: 1,
+        });
+    }
     let body = CycleCreate { start, end: None };
     state
         .authed(&app, api, |t| {
@@ -268,6 +300,15 @@ pub async fn end_period(
 ) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
+    if !state.signed_in(&app)? {
+        let cache = state.cache(&app)?;
+        if let Some(mut cycle) = cache.cycle_by_id(&id)? {
+            cycle.end = end;
+            cycle.version += 1;
+            cache.upsert_cycle(&cycle)?;
+        }
+        return Ok(());
+    }
     let body = CyclePatch {
         end: Some(end),
         ..CyclePatch::default()
@@ -291,6 +332,9 @@ pub async fn delete_period(
 ) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
+    if !state.signed_in(&app)? {
+        return state.cache(&app)?.delete_cycle_local(&id);
+    }
     state
         .authed(&app, api, |t| {
             let id = &id;
@@ -313,6 +357,18 @@ pub async fn save_day_log(
     let api = &core.api;
     let mut state = core.lock().await;
     let empty = log.flow.is_none() && log.data.is_empty();
+    if !state.signed_in(&app)? {
+        let cache = state.cache(&app)?;
+        if empty {
+            return cache.delete_day_log_local(date);
+        }
+        return cache.upsert_day_log(&DayLog {
+            date,
+            flow: log.flow,
+            data: log.data,
+            version: version.max(1),
+        });
+    }
     let result = if empty && version == 0 {
         Ok(())
     } else if empty {
@@ -349,6 +405,19 @@ pub async fn save_bbt(
 ) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
+    if !state.signed_in(&app)? {
+        let cache = state.cache(&app)?;
+        return match bbt {
+            Some(body) => cache.upsert_bbt_log(&BbtLog {
+                date,
+                celsius: body.celsius,
+                time: body.time,
+                disturbed: body.disturbed,
+                version: version.max(1),
+            }),
+            None => cache.delete_bbt_log_local(date),
+        };
+    }
     match bbt {
         Some(body) => {
             state
@@ -382,6 +451,18 @@ pub async fn save_test(
 ) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
+    if !state.signed_in(&app)? {
+        let cache = state.cache(&app)?;
+        return match result {
+            Some(res) => cache.upsert_test_log(&TestLog {
+                date,
+                kind,
+                result: res,
+                version: version.max(1),
+            }),
+            None => cache.delete_test_log_local(date, kind),
+        };
+    }
     match result {
         Some(res) => {
             let body = TestLogPut { kind, result: res };
@@ -417,6 +498,17 @@ pub async fn update_cycle_exclusion(
 ) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
+    if !state.signed_in(&app)? {
+        let cache = state.cache(&app)?;
+        if let Some(mut cycle) = cache.cycle_by_id(&id)? {
+            cycle.excluded = excluded;
+            cycle.exclude_reason = if excluded { exclude_reason } else { None };
+            cycle.keep_outlier = keep_outlier;
+            cycle.version += 1;
+            cache.upsert_cycle(&cycle)?;
+        }
+        return Ok(());
+    }
     let body = CyclePatch {
         excluded: Some(excluded),
         exclude_reason: Some(if excluded { exclude_reason } else { None }),
@@ -448,6 +540,9 @@ pub async fn save_fertility_settings(
         luteal_length,
         ..MePatch::default()
     };
+    if !state.signed_in(&app)? {
+        return state.cache(&app)?.patch_guest_me(&patch);
+    }
     state
         .authed(&app, api, |t| {
             let patch = &patch;
@@ -472,6 +567,20 @@ pub async fn switch_life_stage(
 ) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
+    if !state.signed_in(&app)? {
+        let cache = state.cache(&app)?;
+        cache.upsert_life_stage(&LifeStageEntry {
+            id: guest_id("guest-stage"),
+            mode,
+            started_on: started_on.unwrap_or_else(|| chrono::Local::now().date_naive()),
+            ended_on: None,
+            version: 1,
+        })?;
+        if let Ok(value) = serde_json::to_string(&mode) {
+            cache.set(cache::LIFE_STAGE, &value)?;
+        }
+        return Ok(());
+    }
     let body = LifeStageCreate { mode, started_on };
     state
         .authed(&app, api, |t| {
@@ -498,6 +607,32 @@ pub async fn start_pregnancy(
 ) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
+    if !state.signed_in(&app)? {
+        let cache = state.cache(&app)?;
+        let stage_id = guest_id("guest-stage");
+        let start_date = started_on.unwrap_or_else(|| chrono::Local::now().date_naive());
+        cache.upsert_life_stage(&LifeStageEntry {
+            id: stage_id.clone(),
+            mode: LifeStage::Pregnancy,
+            started_on: start_date,
+            ended_on: None,
+            version: 1,
+        })?;
+        cache.upsert_pregnancy(&Pregnancy {
+            id: guest_id("guest-preg"),
+            life_stage_id: Some(stage_id),
+            lmp_date,
+            due_date: due_override.unwrap_or_else(|| lmp_date + chrono::Days::new(280)),
+            due_override,
+            outcome: PregnancyOutcome::Ongoing,
+            ended_on: None,
+            version: 1,
+        })?;
+        if let Ok(value) = serde_json::to_string(&LifeStage::Pregnancy) {
+            cache.set(cache::LIFE_STAGE, &value)?;
+        }
+        return Ok(());
+    }
     let body = PregnancyCreate {
         lmp_date,
         due_override,
@@ -528,6 +663,45 @@ pub async fn update_pregnancy(
 ) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
+    if !state.signed_in(&app)? {
+        let cache = state.cache(&app)?;
+        if let Some(mut p) = cache.pregnancy_by_id(&id)? {
+            if let Some(lmp) = patch.lmp_date {
+                p.lmp_date = lmp;
+            }
+            if let Some(due_override) = patch.due_override {
+                p.due_override = due_override;
+            }
+            p.due_date = p.due_override.unwrap_or_else(|| p.lmp_date + chrono::Days::new(280));
+            if let Some(outcome) = patch.outcome {
+                p.outcome = outcome;
+            }
+            if let Some(ended_on) = patch.ended_on {
+                p.ended_on = Some(ended_on);
+            }
+            p.version += 1;
+            cache.upsert_pregnancy(&p)?;
+        }
+        if patch
+            .outcome
+            .is_some_and(|o| o != PregnancyOutcome::Ongoing)
+        {
+            let next_mode = patch.next_mode.unwrap_or(LifeStage::Period);
+            cache.upsert_life_stage(&LifeStageEntry {
+                id: guest_id("guest-stage"),
+                mode: next_mode,
+                started_on: patch
+                    .ended_on
+                    .unwrap_or_else(|| chrono::Local::now().date_naive()),
+                ended_on: None,
+                version: 1,
+            })?;
+            if let Ok(value) = serde_json::to_string(&next_mode) {
+                cache.set(cache::LIFE_STAGE, &value)?;
+            }
+        }
+        return Ok(());
+    }
     state
         .authed(&app, api, |t| {
             let id = &id;
@@ -545,6 +719,10 @@ pub async fn update_pregnancy(
             .and_then(|c| c.set(cache::LIFE_STAGE, &value));
     }
     sync::pull(&mut state, &app, api).await
+}
+
+fn guest_id(prefix: &str) -> String {
+    format!("{prefix}-{}", chrono::Utc::now().timestamp_millis())
 }
 
 fn build_engine_stages(life_stages: &[LifeStageEntry], pregnancies: &[Pregnancy]) -> Vec<Stage> {

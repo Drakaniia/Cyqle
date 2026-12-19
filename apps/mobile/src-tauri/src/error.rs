@@ -19,6 +19,12 @@ pub enum Error {
     Conflict(Option<Box<api_types::DayLog>>),
     /// The API refused the request: the RFC 7807 title, e.g. "Invalid Or Expired Code".
     Api(String),
+    /// A feature is not available on this platform (e.g. Google sign-in on desktop).
+    #[cfg_attr(
+        target_os = "android",
+        expect(dead_code, reason = "only non-Android targets return unsupported stubs")
+    )]
+    Unsupported(String),
     /// A bug or a broken device; the message is for logs, not for display.
     Internal(String),
 }

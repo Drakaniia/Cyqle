@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-export-doctor-pdf"
+description = "Enables the export_doctor_pdf command without any pre-configured scope."
+commands.allow = ["export_doctor_pdf"]
+
+[[permission]]
+identifier = "deny-export-doctor-pdf"
+description = "Denies the export_doctor_pdf command without any pre-configured scope."
+commands.deny = ["export_doctor_pdf"]

@@ -1,5 +1,6 @@
 const COMMANDS: &[&str] = &[
     "launch_state",
+    "enter_guest_mode",
     "request_code",
     "verify_code",
     "sign_in_with_google",

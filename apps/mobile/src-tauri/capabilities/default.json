@@ -8,6 +8,7 @@
   "permissions": [
     "core:default",
     "allow-launch-state",
+    "allow-enter-guest-mode",
     "allow-request-code",
     "allow-verify-code",
     "allow-sign-in-with-google",

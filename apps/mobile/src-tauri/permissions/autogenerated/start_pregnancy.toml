@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-start-pregnancy"
+description = "Enables the start_pregnancy command without any pre-configured scope."
+commands.allow = ["start_pregnancy"]
+
+[[permission]]
+identifier = "deny-start-pregnancy"
+description = "Denies the start_pregnancy command without any pre-configured scope."
+commands.deny = ["start_pregnancy"]

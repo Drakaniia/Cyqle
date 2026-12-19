@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-cycle-exclusion"
+description = "Enables the update_cycle_exclusion command without any pre-configured scope."
+commands.allow = ["update_cycle_exclusion"]
+
+[[permission]]
+identifier = "deny-update-cycle-exclusion"
+description = "Denies the update_cycle_exclusion command without any pre-configured scope."
+commands.deny = ["update_cycle_exclusion"]

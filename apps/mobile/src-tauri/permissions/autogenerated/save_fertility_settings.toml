@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-fertility-settings"
+description = "Enables the save_fertility_settings command without any pre-configured scope."
+commands.allow = ["save_fertility_settings"]
+
+[[permission]]
+identifier = "deny-save-fertility-settings"
+description = "Denies the save_fertility_settings command without any pre-configured scope."
+commands.deny = ["save_fertility_settings"]

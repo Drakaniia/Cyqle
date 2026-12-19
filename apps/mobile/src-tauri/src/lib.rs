@@ -31,6 +31,7 @@ pub fn run() {
                 .manage(core)
                 .invoke_handler(tauri::generate_handler![
                     commands::launch_state,
+                    commands::enter_guest_mode,
                     commands::request_code,
                     commands::verify_code,
                     commands::sign_in_with_google,
