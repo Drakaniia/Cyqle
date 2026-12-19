@@ -6,7 +6,10 @@
 use api_types::{BbtLog, Cycle, DayLog, LifeStage, Temperature};
 use chrono::NaiveDate;
 use cycle_engine::{BbtShift, Insights};
-use printpdf::{BuiltinFont, Color, Line, Mm, PdfDocument, Point, Rgb};
+use printpdf::{
+    BuiltinFont, Color, Line, LinePoint, Mm, Op, PdfDocument, PdfFontHandle, PdfPage,
+    PdfSaveOptions, Point, Pt, Rgb, TextItem,
+};
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -35,24 +38,16 @@ impl std::error::Error for PdfError {}
 
 /// Renders the clinician summary as a single-page or multi-page A4 PDF.
 pub fn render(report: &DoctorReport<'_>) -> Result<Vec<u8>, PdfError> {
-    let (doc, page1, layer1) = PdfDocument::new("Cycle Summary", Mm(210.0), Mm(297.0), "Summary");
-    let layer = doc.get_page(page1).get_layer(layer1);
-
-    let regular = doc
-        .add_builtin_font(BuiltinFont::Helvetica)
-        .map_err(|e| PdfError(e.to_string()))?;
-    let bold = doc
-        .add_builtin_font(BuiltinFont::HelveticaBold)
-        .map_err(|e| PdfError(e.to_string()))?;
+    let mut c = Canvas::default();
 
     let left = 18.0_f32;
     let right = 192.0_f32;
     let mut y = 278.0_f32;
 
     // Header
-    layer.use_text("Cycle and Health Summary", 18.0, Mm(left), Mm(y), &bold);
+    c.text("Cycle and Health Summary", 18.0, Mm(left), Mm(y), BOLD);
     y -= 6.5;
-    layer.use_text(
+    c.text(
         format!(
             "Generated {}   |   Mode: {}",
             report.generated_on,
@@ -61,22 +56,22 @@ pub fn render(report: &DoctorReport<'_>) -> Result<Vec<u8>, PdfError> {
         9.5,
         Mm(left),
         Mm(y),
-        &regular,
+        REGULAR,
     );
     y -= 4.5;
-    layer.use_text(
+    c.text(
         "For discussion with a healthcare clinician. Informational only; not a diagnosis or contraceptive.",
         8.5,
         Mm(left),
         Mm(y),
-        &regular,
+        REGULAR,
     );
     y -= 3.5;
-    draw_rule(&layer, left, right, y);
+    c.line((0.75, 0.75, 0.78), 0.6, &[(left, y), (right, y)]);
     y -= 8.0;
 
     // Section 1: Averages & Regularity
-    layer.use_text("Cycle Averages", 12.0, Mm(left), Mm(y), &bold);
+    c.text("Cycle Averages", 12.0, Mm(left), Mm(y), BOLD);
     y -= 6.0;
     let cycle_summary = match &report.insights.cycle_length {
         Some(s) => format!(
@@ -85,7 +80,7 @@ pub fn render(report: &DoctorReport<'_>) -> Result<Vec<u8>, PdfError> {
         ),
         None => "Average cycle length: Not enough completed cycles yet.".to_string(),
     };
-    layer.use_text(cycle_summary, 9.5, Mm(left), Mm(y), &regular);
+    c.text(cycle_summary, 9.5, Mm(left), Mm(y), REGULAR);
     y -= 5.0;
 
     let period_summary = match &report.insights.period_length {
@@ -95,44 +90,44 @@ pub fn render(report: &DoctorReport<'_>) -> Result<Vec<u8>, PdfError> {
         ),
         None => "Average period length: Not enough completed periods yet.".to_string(),
     };
-    layer.use_text(period_summary, 9.5, Mm(left), Mm(y), &regular);
+    c.text(period_summary, 9.5, Mm(left), Mm(y), REGULAR);
     y -= 5.0;
 
     let reg_summary = match report.insights.regularity {
         Some(r) => format!("Regularity score: {r}% of cycles within +/- 3 days of median"),
         None => "Regularity score: Requires at least 3 valid cycles.".to_string(),
     };
-    layer.use_text(reg_summary, 9.5, Mm(left), Mm(y), &regular);
+    c.text(reg_summary, 9.5, Mm(left), Mm(y), REGULAR);
     y -= 8.0;
 
     // Section 2: Cycle History (most recent 10)
-    layer.use_text("Recent Cycle History", 12.0, Mm(left), Mm(y), &bold);
+    c.text("Recent Cycle History", 12.0, Mm(left), Mm(y), BOLD);
     y -= 5.5;
-    layer.use_text(
+    c.text(
         "Start Date       End Date         Period    Status",
         9.0,
         Mm(left),
         Mm(y),
-        &bold,
+        BOLD,
     );
     y -= 4.5;
 
     let mut sorted_cycles: Vec<&Cycle> = report.cycles.iter().collect();
     sorted_cycles.sort_by_key(|a| std::cmp::Reverse(a.start));
     if sorted_cycles.is_empty() {
-        layer.use_text("No periods logged.", 9.0, Mm(left), Mm(y), &regular);
+        c.text("No periods logged.", 9.0, Mm(left), Mm(y), REGULAR);
         y -= 5.0;
     } else {
-        for c in sorted_cycles.into_iter().take(10) {
-            let end_str = c
+        for cy in sorted_cycles.into_iter().take(10) {
+            let end_str = cy
                 .end
                 .map_or_else(|| "Ongoing   ".to_string(), |d| d.to_string());
-            let dur = c
+            let dur = cy
                 .end
-                .map(|e| format!("{} d", (e - c.start).num_days() + 1))
+                .map(|e| format!("{} d", (e - cy.start).num_days() + 1))
                 .unwrap_or_else(|| "-".to_string());
-            let status = if c.excluded {
-                match c.exclude_reason {
+            let status = if cy.excluded {
+                match cy.exclude_reason {
                     Some(r) => format!("Excluded ({})", r.as_str()),
                     None => "Excluded".to_string(),
                 }
@@ -141,28 +136,28 @@ pub fn render(report: &DoctorReport<'_>) -> Result<Vec<u8>, PdfError> {
             };
             let line = format!(
                 "{}       {}       {:6}    {}",
-                c.start, end_str, dur, status
+                cy.start, end_str, dur, status
             );
-            layer.use_text(line, 9.0, Mm(left), Mm(y), &regular);
+            c.text(line, 9.0, Mm(left), Mm(y), REGULAR);
             y -= 4.4;
         }
     }
     y -= 4.5;
 
     // Section 3: Top Logged Symptoms
-    layer.use_text("Most Logged Symptoms", 12.0, Mm(left), Mm(y), &bold);
+    c.text("Most Logged Symptoms", 12.0, Mm(left), Mm(y), BOLD);
     y -= 5.5;
     let symptoms = top_symptoms(report.logs, 10);
     if symptoms.is_empty() {
-        layer.use_text("No symptoms logged.", 9.0, Mm(left), Mm(y), &regular);
+        c.text("No symptoms logged.", 9.0, Mm(left), Mm(y), REGULAR);
         y -= 5.0;
     } else {
         for pair in symptoms.chunks(2) {
             let left_col = format!("{}: {} days", humanize_key(&pair[0].0), pair[0].1);
-            layer.use_text(left_col, 9.0, Mm(left), Mm(y), &regular);
+            c.text(left_col, 9.0, Mm(left), Mm(y), REGULAR);
             if let Some((k, count)) = pair.get(1) {
                 let right_col = format!("{}: {} days", humanize_key(k), count);
-                layer.use_text(right_col, 9.0, Mm(left + 88.0), Mm(y), &regular);
+                c.text(right_col, 9.0, Mm(left + 88.0), Mm(y), REGULAR);
             }
             y -= 4.5;
         }
@@ -175,17 +170,17 @@ pub fn render(report: &DoctorReport<'_>) -> Result<Vec<u8>, PdfError> {
             Temperature::C => "C",
             Temperature::F => "F",
         };
-        layer.use_text(
+        c.text(
             format!("Basal Body Temperature (deg {unit_str})"),
             12.0,
             Mm(left),
             Mm(y),
-            &bold,
+            BOLD,
         );
         y -= 5.0;
         if let Some(shift) = report.bbt_shift {
             let cover = format_temp(shift.cover_line, report.temperature_unit);
-            layer.use_text(
+            c.text(
                 format!(
                     "Detected thermal shift: ovulation est. {}, cover line {}",
                     shift.ovulation, cover
@@ -193,13 +188,12 @@ pub fn render(report: &DoctorReport<'_>) -> Result<Vec<u8>, PdfError> {
                 8.5,
                 Mm(left),
                 Mm(y),
-                &regular,
+                REGULAR,
             );
             y -= 4.5;
         }
         draw_bbt_chart(
-            &layer,
-            &regular,
+            &mut c,
             report.bbt,
             report.bbt_shift,
             report.temperature_unit,
@@ -210,25 +204,66 @@ pub fn render(report: &DoctorReport<'_>) -> Result<Vec<u8>, PdfError> {
         );
     }
 
-    doc.save_to_bytes().map_err(|e| PdfError(e.to_string()))
+    let page = PdfPage::new(Mm(210.0), Mm(297.0), c.ops);
+    let mut warnings = Vec::new();
+    let bytes = PdfDocument::new("Cycle Summary")
+        .with_pages(vec![page])
+        .save(&PdfSaveOptions::default(), &mut warnings);
+    Ok(bytes)
 }
 
-fn draw_rule(layer: &printpdf::PdfLayerReference, x0: f32, x1: f32, y: f32) {
-    layer.set_outline_color(Color::Rgb(Rgb::new(0.75, 0.75, 0.78, None)));
-    layer.set_outline_thickness(0.6);
-    layer.add_line(Line {
-        points: vec![
-            (Point::new(Mm(x0), Mm(y)), false),
-            (Point::new(Mm(x1), Mm(y)), false),
-        ],
-        is_closed: false,
-    });
+const REGULAR: BuiltinFont = BuiltinFont::Helvetica;
+const BOLD: BuiltinFont = BuiltinFont::HelveticaBold;
+
+/// Collects page operations; coordinates are in mm from the bottom-left corner.
+#[derive(Default)]
+struct Canvas {
+    ops: Vec<Op>,
 }
 
-#[allow(clippy::too_many_arguments)]
+impl Canvas {
+    fn text(&mut self, text: impl Into<String>, size: f32, x: Mm, y: Mm, font: BuiltinFont) {
+        self.ops.extend([
+            Op::StartTextSection,
+            Op::SetFont {
+                font: PdfFontHandle::Builtin(font),
+                size: Pt(size),
+            },
+            Op::SetTextCursor {
+                pos: Point::new(x, y),
+            },
+            Op::ShowText {
+                items: vec![TextItem::Text(text.into())],
+            },
+            Op::EndTextSection,
+        ]);
+    }
+
+    fn line(&mut self, (r, g, b): (f32, f32, f32), thickness: f32, points: &[(f32, f32)]) {
+        self.ops.extend([
+            Op::SetOutlineColor {
+                col: Color::Rgb(Rgb::new(r, g, b, None)),
+            },
+            Op::SetOutlineThickness { pt: Pt(thickness) },
+            Op::DrawLine {
+                line: Line {
+                    points: points
+                        .iter()
+                        .map(|&(x, y)| LinePoint {
+                            p: Point::new(Mm(x), Mm(y)),
+                            bezier: false,
+                        })
+                        .collect(),
+                    is_closed: false,
+                },
+            },
+        ]);
+    }
+}
+
+#[allow(clippy::too_many_arguments, reason = "chart geometry is passed flat")]
 fn draw_bbt_chart(
-    layer: &printpdf::PdfLayerReference,
-    font: &printpdf::IndirectFontRef,
+    c: &mut Canvas,
     bbt: &[BbtLog],
     shift: Option<BbtShift>,
     unit: Temperature,
@@ -266,37 +301,38 @@ fn draw_bbt_chart(
     let plot_w = (width - 16.0).max(20.0);
 
     // Axes
-    layer.set_outline_color(Color::Rgb(Rgb::new(0.55, 0.55, 0.6, None)));
-    layer.set_outline_thickness(0.5);
-    layer.add_line(Line {
-        points: vec![
-            (Point::new(Mm(plot_x), Mm(y + height)), false),
-            (Point::new(Mm(plot_x), Mm(y)), false),
-            (Point::new(Mm(plot_x + plot_w), Mm(y)), false),
-        ],
-        is_closed: false,
-    });
+    c.line(
+        (0.55, 0.55, 0.6),
+        0.5,
+        &[(plot_x, y + height), (plot_x, y), (plot_x + plot_w, y)],
+    );
 
     // Y-axis labels
-    layer.use_text(
+    c.text(
         format!("{max_t:.1}"),
         7.5,
         Mm(x),
         Mm(y + height - 2.0),
-        font,
+        REGULAR,
     );
-    layer.use_text(format!("{min_t:.1}"), 7.5, Mm(x), Mm(y), font);
+    c.text(format!("{min_t:.1}"), 7.5, Mm(x), Mm(y), REGULAR);
 
     // Date span labels
     if let (Some(first), Some(last)) = (recent.first(), recent.last()) {
-        layer.use_text(first.date.to_string(), 7.5, Mm(plot_x), Mm(y - 4.0), font);
+        c.text(
+            first.date.to_string(),
+            7.5,
+            Mm(plot_x),
+            Mm(y - 4.0),
+            REGULAR,
+        );
         if last.date != first.date {
-            layer.use_text(
+            c.text(
                 last.date.to_string(),
                 7.5,
                 Mm(plot_x + plot_w - 18.0),
                 Mm(y - 4.0),
-                font,
+                REGULAR,
             );
         }
     }
@@ -309,20 +345,16 @@ fn draw_bbt_chart(
     // Cover line
     if let Some(s) = shift {
         let cy = map_y(to_unit(s.cover_line, unit));
-        layer.set_outline_color(Color::Rgb(Rgb::new(0.84, 0.25, 0.50, None)));
-        layer.set_outline_thickness(0.7);
-        layer.add_line(Line {
-            points: vec![
-                (Point::new(Mm(plot_x), Mm(cy)), false),
-                (Point::new(Mm(plot_x + plot_w), Mm(cy)), false),
-            ],
-            is_closed: false,
-        });
+        c.line(
+            (0.84, 0.25, 0.50),
+            0.7,
+            &[(plot_x, cy), (plot_x + plot_w, cy)],
+        );
     }
 
     // Temperature series
     let n = recent.len();
-    let points: Vec<(Point, bool)> = recent
+    let points: Vec<(f32, f32)> = recent
         .iter()
         .enumerate()
         .map(|(i, r)| {
@@ -332,17 +364,12 @@ fn draw_bbt_chart(
                 plot_x + (i as f32 / (n - 1) as f32) * plot_w
             };
             let py = map_y(to_unit(r.celsius, unit));
-            (Point::new(Mm(px), Mm(py)), false)
+            (px, py)
         })
         .collect();
 
     if points.len() >= 2 {
-        layer.set_outline_color(Color::Rgb(Rgb::new(0.15, 0.15, 0.20, None)));
-        layer.set_outline_thickness(0.9);
-        layer.add_line(Line {
-            points,
-            is_closed: false,
-        });
+        c.line((0.15, 0.15, 0.20), 0.9, &points);
     }
 }
 
