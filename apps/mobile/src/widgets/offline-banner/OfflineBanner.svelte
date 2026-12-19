@@ -65,12 +65,11 @@
 		gap: 10px;
 		padding: 10px 14px;
 		border-radius: 12px;
-		background: var(--surface);
-		border: 1.5px solid var(--danger);
+		background: var(--blush);
 		font-size: 0.9rem;
 	}
 	.banner.stale {
-		border-color: var(--muted);
+		background: var(--lilac);
 	}
 	.icon {
 		color: var(--danger);
@@ -95,8 +94,7 @@
 	.retry {
 		min-height: 44px;
 		padding: 6px 12px;
-		border-radius: 10px;
-		border: 1px solid var(--muted);
+		border-radius: 24px;
 		background: var(--bg);
 		color: var(--text);
 		font-weight: 600;

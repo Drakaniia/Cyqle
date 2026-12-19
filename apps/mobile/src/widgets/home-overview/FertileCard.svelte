@@ -61,8 +61,7 @@
 		gap: 8px;
 		padding: 16px 18px;
 		border-radius: var(--radius);
-		background: var(--surface);
-		border: 1.5px solid color-mix(in srgb, var(--accent) 28%, transparent);
+		background: var(--ice);
 	}
 	.head {
 		display: flex;
@@ -89,7 +88,8 @@
 	}
 	.window {
 		margin: 0;
-		font-size: 1.15rem;
+		font-size: 1.6rem;
+		letter-spacing: -.035em;
 		font-weight: 700;
 	}
 	.detail {

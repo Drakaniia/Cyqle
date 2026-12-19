@@ -95,7 +95,7 @@
 					width={bar.w}
 					height={bar.h}
 					rx="4"
-					fill={dimmed ? 'transparent' : 'var(--accent)'}
+					fill={dimmed ? 'transparent' : 'var(--violet)'}
 					stroke={dimmed ? 'var(--muted)' : 'none'}
 					stroke-width={dimmed ? '1.5' : '0'}
 					stroke-dasharray={bar.excluded ? '3 2' : 'none'}
@@ -116,13 +116,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
-		padding: 16px 18px;
-		border-radius: var(--radius);
-		background: var(--surface);
+		padding-top: 24px;
+		border-top: 1px solid var(--line);
 	}
 	h2 {
 		margin: 0;
-		font-size: 1.05rem;
+		font-size: 1.28rem;
+		margin-bottom: 6px;
 	}
 	.svg {
 		width: 100%;

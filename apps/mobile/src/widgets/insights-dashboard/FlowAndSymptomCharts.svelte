@@ -87,13 +87,13 @@
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
-		padding: 16px 18px;
-		border-radius: var(--radius);
-		background: var(--surface);
+		padding-top: 24px;
+		border-top: 1px solid var(--line);
 	}
 	h2 {
 		margin: 0;
-		font-size: 1.05rem;
+		font-size: 1.28rem;
+		margin-bottom: 6px;
 	}
 	p {
 		margin: 0;
@@ -117,13 +117,13 @@
 	.track {
 		height: 8px;
 		border-radius: 999px;
-		background: var(--bg);
+		background: var(--surface);
 		overflow: hidden;
 	}
 	.fill {
 		height: 100%;
 		border-radius: 999px;
-		background: var(--accent);
+		background: var(--rose);
 	}
 	.sym-list {
 		list-style: none;
@@ -136,7 +136,7 @@
 	.sym-row {
 		padding: 10px 12px;
 		border-radius: 12px;
-		background: var(--bg);
+		background: var(--surface);
 		display: flex;
 		flex-direction: column;
 		gap: 4px;

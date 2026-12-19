@@ -3,6 +3,10 @@
 	import { t } from '#shared/i18n/index.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
 	import type { Me } from '#entities/tracking/types.ts';
+	import FileDown from '@lucide/svelte/icons/file-down';
+	import Settings2 from '@lucide/svelte/icons/settings-2';
+	import StatRings from './StatRings.svelte';
+	import FlowMatrix from './FlowMatrix.svelte';
 	import BbtChart from './BbtChart.svelte';
 	import CycleLengthChart from './CycleLengthChart.svelte';
 	import FlowAndSymptomCharts from './FlowAndSymptomCharts.svelte';
@@ -77,17 +81,12 @@
 </script>
 
 <section class="insights">
-	<header class="top">
-		<h1>{t('insights.title', undefined, locale)}</h1>
-		<div class="top-actions">
-			<button type="button" class="settings-btn" onclick={() => void exportPdf()} disabled={pdfBusy}>
-				{pdfBusy ? 'Creating PDF…' : 'Doctor PDF'}
-			</button>
-			<button type="button" class="settings-btn" onclick={onOpenSettings}>
-				{t('fertility.settings', undefined, locale)}
-			</button>
-		</div>
+	<header>
+		<button class="icon-btn" aria-label="Doctor PDF" title="Doctor PDF" disabled={pdfBusy} onclick={exportPdf}><FileDown size={22}/></button>
+		<h1>{t('insights.statistics')}</h1>
+		<button class="icon-btn" aria-label={t('fertility.settings')} onclick={onOpenSettings}><Settings2 size={22}/></button>
 	</header>
+	{#if pdfBusy}<p class="muted" role="status">Creating PDF…</p>{/if}
 	{#if pdfErr}
 		<p class="error" role="alert">{pdfErr}</p>
 	{:else if pdfStatus}
@@ -113,12 +112,21 @@
 			</article>
 		{/if}
 
+		<StatRings stats={tracking.insights} />
+		<svg class="wave" viewBox="0 0 288 10" aria-hidden="true">
+			<path d="M0 5 q6 -7 12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 " fill="none" stroke="var(--line)" stroke-width="3"/>
+		</svg>
+		<FlowMatrix cycles={tracking.cycles} logs={tracking.logs} today={tracking.today} {locale} />
 		{#if cards.length > 0}
+			<details>
+				<summary>{t('insights.details')}</summary>
+				<p>{t('insights.explain')}</p>
 			<ul class="cards">
 				{#each cards as text (text)}
 					<li class="insight-card">{text}</li>
 				{/each}
 			</ul>
+			</details>
 		{:else}
 			<p class="muted">{t('insights.emptyCards', undefined, locale)}</p>
 		{/if}
@@ -148,59 +156,13 @@
 </section>
 
 <style>
-	.insights {
-		display: flex;
-		flex-direction: column;
-		gap: 16px;
-	}
-	.top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 12px;
-	}
-	.top-actions {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	.error {
-		color: var(--danger);
-		margin: 0;
-	}
-	.settings-btn {
-		min-height: 44px;
-		padding: 8px 14px;
-		border-radius: 12px;
-		border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
-		background: var(--surface);
-		color: var(--text);
-		font-weight: 600;
-		font-size: 0.88rem;
-	}
-	.clinician {
-		padding: 14px 16px;
-		border-radius: var(--radius);
-		background: var(--surface);
-		border: 1.5px solid var(--accent);
-	}
-	.clinician p {
-		margin: 0;
-		font-size: 0.92rem;
-	}
-	.cards {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.insight-card {
-		padding: 14px 16px;
-		border-radius: var(--radius);
-		background: var(--surface);
-		font-size: 0.95rem;
-		font-weight: 500;
-	}
+	.insights { display: flex; flex-direction: column; gap: 24px; }
+	header { display: grid; grid-template-columns: auto 1fr auto; align-items: center; margin-inline: -8px; }
+	h1 { text-align: center; font-size: clamp(1.42rem, 6.9vw, 1.86rem); }
+	.wave { width: 85%; margin: 6px auto; }
+	details, .clinician { padding: 6px 16px; border-radius: 18px; background: var(--surface); }
+	summary { padding-block: 11px; cursor: pointer; font-weight: 600; }
+	details p, .cards { color: var(--muted); font-size: .94rem; }
+	.cards { padding-inline-start: 20px; }
+	.clinician { padding: 16px; background: var(--blush); }
 </style>

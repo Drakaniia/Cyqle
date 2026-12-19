@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Bloom from '#shared/ui/Bloom.svelte';
 	import { t, type MessageKey } from '#shared/i18n/index.ts';
 	import { diffDays, formatShortDate } from '#shared/lib/dates.ts';
 	import type { Pregnancy } from '#entities/tracking/types.ts';
@@ -52,6 +53,7 @@
 		</span>
 	</div>
 
+	<div class="bloom"><Bloom size={82} color="#b6a9ff"/></div>
 	<p class="headline">{t('pregnancy.weekDay', { weeks, days }, locale)}</p>
 
 	<p class="due">
@@ -86,7 +88,8 @@
 		gap: 12px;
 		padding: 20px;
 		border-radius: var(--radius);
-		background: var(--surface);
+		margin-top: 12px;
+		background: var(--lilac);
 	}
 	.meta-row {
 		display: flex;
@@ -100,9 +103,10 @@
 		font-weight: 700;
 		color: var(--accent);
 	}
+	.bloom, .headline, .due { text-align: center; }
 	.headline {
 		margin: 0;
-		font-size: 1.5rem;
+		font-size: 2rem;
 		line-height: 1.2;
 		font-weight: 700;
 		letter-spacing: -0.015em;
@@ -114,7 +118,7 @@
 	}
 	.progress-track {
 		width: 100%;
-		height: 8px;
+		height: 14px;
 		border-radius: 999px;
 		background: color-mix(in srgb, var(--muted) 22%, transparent);
 		overflow: hidden;
@@ -122,8 +126,9 @@
 	.progress-fill {
 		height: 100%;
 		border-radius: 999px;
-		background: var(--accent);
-		transition: width 200ms var(--ease-out);
+		background: var(--rose);
+		animation: grow 620ms var(--spring);
+		transform-origin: left;
 	}
 	.note {
 		margin: 0;
@@ -146,6 +151,7 @@
 		font-size: 0.9rem;
 		cursor: pointer;
 	}
+	@keyframes grow { from { transform: scaleX(0); } }
 	@media (prefers-reduced-motion: reduce) {
 		.progress-fill {
 			transition: none;

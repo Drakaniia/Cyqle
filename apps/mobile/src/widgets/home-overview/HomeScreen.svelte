@@ -1,315 +1,137 @@
 <script lang="ts">
-	import { t, type MessageKey } from '#shared/i18n/index.ts';
-	import { diffDays, formatShortDate } from '#shared/lib/dates.ts';
+	import Bell from '@lucide/svelte/icons/bell';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Droplet from '@lucide/svelte/icons/droplet';
+	import CalendarDays from '@lucide/svelte/icons/calendar-days';
+	import { t } from '#shared/i18n/index.ts';
+	import { formatShortDate, parseIso } from '#shared/lib/dates.ts';
+	import Brand from '#shared/ui/Brand.svelte';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
-	import type { Me } from '#shared/api/core.ts';
+	import type { Me } from '#entities/tracking/types.ts';
+	import CycleDial from './CycleDial.svelte';
+	import WeekStrip from './WeekStrip.svelte';
 	import FertileCard from './FertileCard.svelte';
 	import PregnancyCard from './PregnancyCard.svelte';
 
-	let {
-		me,
-		onOpenLog,
-		onOpenMode,
-		onOpenReminders,
-		onOpenSharing,
-		onOpenPrivacy,
-		onOpenSettings,
-		onSignOut
-	}: {
+	let { me, onOpenLog, onOpenMode, onOpenReminders, onCalendar, onInsights }: {
 		me: Me | null;
 		onOpenLog: (date: string) => void;
 		onOpenMode: () => void;
 		onOpenReminders: () => void;
-		onOpenSharing: () => void;
-		onOpenPrivacy: () => void;
-		onOpenSettings: () => void;
-		onSignOut: () => void;
+		onCalendar: (date: string) => void;
+		onInsights: () => void;
 	} = $props();
 
 	let busy = $state(false);
-
 	const tracking = $derived(trackingStore.data);
-	const ongoing = $derived(tracking?.cycles.find((c) => !c.end) ?? null);
-	const locale = $derived(me?.locale ?? 'en');
+	const ongoing = $derived(tracking?.cycles.find(c => !c.end));
+	const locale = $derived(tracking?.me?.locale ?? me?.locale ?? 'en');
 	const mode = $derived(tracking?.current_mode ?? 'period');
-	const modeLabelKey = $derived(`mode.${mode}` as MessageKey);
-
-	const forecast = $derived(
-		tracking?.prediction && typeof tracking.prediction === 'object' && 'Cycle' in tracking.prediction
-			? tracking.prediction.Cycle
-			: null
-	);
-
-	const pregnant = $derived(
-		tracking?.prediction &&
-			typeof tracking.prediction === 'object' &&
-			'Pregnant' in tracking.prediction
-			? tracking.prediction.Pregnant
-			: null
-	);
-
-	const nextProj = $derived(forecast?.next[0] ?? null);
+	const prediction = $derived(tracking?.prediction);
+	const forecast = $derived(typeof prediction === 'object' && 'Cycle' in prediction ? prediction.Cycle : null);
+	const pregnant = $derived(typeof prediction === 'object' && 'Pregnant' in prediction ? prediction.Pregnant : null);
+	const next = $derived(forecast?.next[0]);
 
 	async function togglePeriod() {
-		if (!tracking || trackingStore.offline) return;
+		if (!tracking || trackingStore.offline || busy) return;
 		busy = true;
-		if (ongoing) {
-			await trackingStore.endPeriod(ongoing.id, ongoing.version, tracking.today);
-		} else {
-			await trackingStore.startPeriod(tracking.today);
-		}
+		if (ongoing) await trackingStore.endPeriod(ongoing.id, ongoing.version, tracking.today);
+		else await trackingStore.startPeriod(tracking.today);
 		busy = false;
 	}
 </script>
 
 <section class="home">
-	<header class="top">
-		<div>
-			<h1>{t('home.title', undefined, locale)}</h1>
-			{#if tracking?.synced}
-				<p class="muted">{t('home.lastSynced', undefined, locale)}</p>
-			{/if}
-		</div>
-		<div class="top-actions">
-			<button type="button" class="mode-trigger" onclick={onOpenMode}>
-				{t(modeLabelKey, undefined, locale)}
+	<header>
+		<h1><Brand/></h1>
+		{#if tracking}
+			<button class="month" onclick={() => onCalendar(tracking!.today)}>
+				{parseIso(tracking.today).toLocaleDateString(locale, {month: 'long'})}
+				<CalendarDays size={19}/>
 			</button>
-			<button type="button" class="signout" onclick={onOpenReminders}>
-				{t('reminders.button', undefined, locale)}
-			</button>
-			<button type="button" class="signout" onclick={onOpenSharing}>Sharing</button>
-			<button type="button" class="signout" onclick={onOpenPrivacy}>Privacy</button>
-			<button type="button" class="signout" onclick={onOpenSettings}>
-				{t('fertility.settings', undefined, locale)}
-			</button>
-			<button type="button" class="signout" onclick={onSignOut}>
-				{t('home.signOut', undefined, locale)}
-			</button>
-		</div>
+		{/if}
+		<button class="icon-btn" aria-label={t('reminders.button')} onclick={onOpenReminders}><Bell size={22}/></button>
 	</header>
 
+	{#if trackingStore.error}<p class="error" role="alert">{trackingStore.error}</p>{/if}
 	{#if !tracking}
 		<p class="muted" role="status">{t('home.loading', undefined, locale)}</p>
-	{:else if pregnant}
-		<PregnancyCard
-			dueDate={pregnant.due_date}
-			gestationalAgeDays={pregnant.gestational_age_days}
-			today={tracking.today}
-			pregnancy={tracking.active_pregnancy}
-			{locale}
-			onManage={onOpenMode}
-		/>
-
-		{#if trackingStore.error}
-			<p class="error" role="alert">{trackingStore.error}</p>
-		{/if}
-
-		<div class="actions">
-			<button type="button" class="btn primary" onclick={() => onOpenLog(tracking.today)}>
-				{t('home.logToday', undefined, locale)}
-			</button>
-		</div>
 	{:else}
-		{#if mode === 'ttc' && forecast}
-			<FertileCard {forecast} {locale} />
-		{/if}
+		{@const today = tracking.today}
+		<WeekStrip {today} {locale} {onCalendar}/>
+		<button class="mode" onclick={onOpenMode}>{t(`mode.${mode}`, undefined, locale)}<ChevronDown size={16}/></button>
 
-		<article class="card">
-			{#if forecast}
-				<div class="meta-row">
-					<span class="cycle-day">
-						{t('home.cycleDay', { day: forecast.cycle_day }, locale)}
-					</span>
-					{#if tracking.phase}
-						<span class="phase">{t(`home.phase.${tracking.phase}`, undefined, locale)}</span>
-					{/if}
-				</div>
-
-				{#if forecast.late_by !== null && forecast.late_by > 0}
-					<p class="headline late">
-						{t('home.nextPeriod.late', { days: forecast.late_by }, locale)}
-					</p>
-				{:else if nextProj}
-					{@const minDays = Math.max(0, diffDays(tracking.today, nextProj.range[0]))}
-					{@const maxDays = Math.max(minDays, diffDays(tracking.today, nextProj.range[1]))}
-					<p class="headline">
-						{#if minDays === maxDays}
-							{t('home.nextPeriod.exact', { days: minDays }, locale)}
-						{:else}
-							{t('home.nextPeriod.range', { min: minDays, max: maxDays }, locale)}
-						{/if}
-					</p>
-					<p class="muted">
-						{t(
-							'home.nextPeriod.window',
-							{
-								start: formatShortDate(nextProj.range[0], locale),
-								end: formatShortDate(nextProj.range[1], locale)
-							},
-							locale
-						)}
-						· {t(`home.confidence.${forecast.confidence}`, undefined, locale)}
-					</p>
-				{/if}
-			{:else}
-				<p class="headline">{t('home.nextPeriod.empty', undefined, locale)}</p>
+		{#if pregnant}
+			<PregnancyCard dueDate={pregnant.due_date} gestationalAgeDays={pregnant.gestational_age_days}
+				{today} pregnancy={tracking.active_pregnancy} {locale} onManage={onOpenMode} />
+		{:else if mode === 'pregnancy'}
+			<h2>Pregnancy tracking</h2>
+			<button class="btn primary" onclick={onOpenMode}>Add pregnancy details</button>
+		{:else}
+			<CycleDial {forecast} {today} {locale} showFertile={mode !== 'perimenopause'}
+				{onInsights} onCalendar={() => onCalendar(today)} />
+			{#if ongoing}
+				<p class="muted">{t('home.period.ongoing', { start: formatShortDate(ongoing.start, locale) }, locale)}</p>
 			{/if}
-
-			{#if mode === 'perimenopause'}
-				<p class="muted peri-note">{t('mode.perimenopauseNote', undefined, locale)}</p>
-			{/if}
-		</article>
-
-		{#if mode === 'period' && forecast}
-			<FertileCard {forecast} {locale} />
+			<button class="btn primary period" disabled={busy || trackingStore.offline} onclick={togglePeriod}>
+				<Droplet size={19} fill="var(--rose)" stroke="var(--rose)"/>
+				{ongoing ? t('home.period.end') : t('home.period.start')}
+			</button>
 		{/if}
-
-		{#if ongoing}
-			<p class="ongoing">
-				{t(
-					'home.period.ongoing',
-					{ start: formatShortDate(ongoing.start, locale) },
-					locale
-				)}
-			</p>
+		{#if mode === 'ttc'}
+			<button class="btn" onclick={() => onOpenLog(today)}><Plus size={18}/>{t('mode.ttcQuickLog')}</button>
 		{/if}
+		{#if mode === 'perimenopause'}<p class="muted">{t('mode.perimenopauseNote')}</p>{/if}
 
-		{#if trackingStore.error}
-			<p class="error" role="alert">{trackingStore.error}</p>
-		{/if}
-
-		<div class="actions">
-			{#if mode === 'ttc'}
-				<button type="button" class="btn primary" onclick={() => onOpenLog(tracking.today)}>
-					{t('mode.ttcQuickLog', undefined, locale)}
-				</button>
-				<button
-					type="button"
-					class="btn"
-					disabled={busy || trackingStore.offline}
-					onclick={togglePeriod}
-				>
-					{ongoing
-						? t('home.period.end', undefined, locale)
-						: t('home.period.start', undefined, locale)}
-				</button>
-			{:else}
-				<button
-					type="button"
-					class="btn primary"
-					disabled={busy || trackingStore.offline}
-					onclick={togglePeriod}
-				>
-					{ongoing
-						? t('home.period.end', undefined, locale)
-						: t('home.period.start', undefined, locale)}
-				</button>
-				<button type="button" class="btn" onclick={() => onOpenLog(tracking.today)}>
-					{t('home.logToday', undefined, locale)}
-				</button>
-			{/if}
+		<div class="section-title">
+			<h2>{t('nav.insights')}</h2>
+			<button class="link" onclick={onInsights}>{t('home.all')} <ArrowUpRight size={16}/></button>
 		</div>
+		{#if forecast && next}
+			<div class="summaries">
+				<button class="summary" onclick={() => onCalendar(next!.start)}>
+					<CalendarDays size={23}/>
+					<span>{t('home.next')}</span>
+					<strong>{formatShortDate(next.range[0],locale)}{#if next.range[0] !== next.range[1]} – {formatShortDate(next.range[1],locale)}{/if}</strong>
+					<small>{t(`home.confidence.${forecast.confidence}`, undefined, locale)}</small>
+				</button>
+				<button class="summary phase" onclick={onInsights}>
+					<svg width="28" height="24" viewBox="0 0 28 24" aria-hidden="true"><path d="M2 12Q8 -6 14 12T26 12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+					<span>{t('common.today')}</span>
+					<strong>{tracking.phase ? t(`home.phase.${tracking.phase}`, undefined, locale) : t('home.cycleDay',{day: forecast.cycle_day},locale)}</strong>
+					<small>{t('insights.statistics')}</small>
+				</button>
+			</div>
+			{#if mode === 'ttc' || mode === 'period'}<FertileCard {forecast} {locale}/>{/if}
+		{:else}
+			<button class="empty" onclick={() => onOpenLog(today)}>
+				<Plus />{mode === 'pregnancy' ? t('home.logToday') : t('home.symptoms')} <ArrowUpRight size={18}/>
+			</button>
+		{/if}
+		{#if tracking.synced}<small class="muted">{t('home.lastSynced')}</small>{/if}
 	{/if}
 </section>
 
 <style>
-	.home {
-		display: flex;
-		flex-direction: column;
-		gap: 18px;
-	}
-	.top {
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		gap: 12px;
-	}
-	.top-actions {
-		display: flex;
-		gap: 8px;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-	}
-	.mode-trigger {
-		min-height: 44px;
-		padding: 8px 14px;
-		border-radius: 12px;
-		border: 1.5px solid var(--accent);
-		background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-		color: var(--text);
-		font-weight: 700;
-		font-size: 0.88rem;
-		cursor: pointer;
-	}
-	.peri-note {
-		font-size: 0.88rem;
-		line-height: 1.4;
-	}
-	.signout {
-		min-height: 44px;
-		padding: 8px 14px;
-		border-radius: 12px;
-		border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent);
-		background: transparent;
-		color: var(--muted);
-		font-weight: 600;
-		font-size: 0.9rem;
-		transition: transform 120ms var(--ease-out);
-	}
-	.signout:active {
-		transform: scale(0.97);
-	}
-	.card {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		padding: 20px;
-		border-radius: var(--radius);
-		background: var(--surface);
-	}
-	.meta-row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px;
-		align-items: center;
-	}
-	.cycle-day {
-		font-weight: 700;
-		color: var(--accent);
-	}
-	.phase {
-		padding: 3px 10px;
-		border-radius: 999px;
-		background: var(--bg);
-		font-size: 0.85rem;
-		font-weight: 600;
-	}
-	.headline {
-		margin: 0;
-		font-size: 1.45rem;
-		line-height: 1.25;
-		font-weight: 700;
-		letter-spacing: -0.015em;
-	}
-	.headline.late {
-		color: var(--danger);
-	}
-	.ongoing {
-		margin: 0;
-		font-weight: 600;
-		color: var(--accent);
-	}
-	.actions {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	p {
-		margin: 0;
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.signout:active {
-			transform: none;
-		}
-	}
+	.home { display: flex; flex-direction: column; gap: 15px; }
+	header, .section-title, .month, .mode, .empty { display: flex; align-items: center; }
+	header { margin-inline-end: -9px; }
+	h1 { margin-inline-end: auto; display: flex; }
+	.month, .mode { min-height: 44px; gap: 8px; padding-inline: 10px; font-weight: 620; }
+	.mode { margin: 5px auto -11px; border-radius: 32px; padding-inline: 18px; background: var(--surface); font-size: .94rem; }
+	.period { align-self: center; min-height: 46px; margin-top: -7px; padding-inline: 24px; }
+	p, .home > small { text-align: center; }
+	.section-title { justify-content: space-between; margin-bottom: -8px; }
+	.section-title h2 { font-size: 1.65rem; }
+	.summaries { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+	.summary, .empty { border-radius: 22px; padding: 16px; background: var(--blush); text-align: start; }
+	.summary { display: flex; flex-direction: column; gap: 5px; }
+	.summary span { font-size: .9rem; margin-top: 10px; }
+	.summary strong { line-height: 1.13; font-size: 1.2rem; letter-spacing: -.02em; }
+	.summary small { margin-top: auto; }
+	.phase, .empty { background: var(--lilac); }
+	.empty { gap: 10px; font-weight: 550; }
+	.empty :global(svg:last-child) { margin-inline-start: auto; }
 </style>
