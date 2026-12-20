@@ -1,6 +1,6 @@
 # Period Tracker: Roadmap (v1)
 
-Source: `spec.md` v0.1 with the decisions locked on 2026-12-17 (§1.3). Updated: 2026-12-18.
+Source: `spec.md` v0.1 with the decisions locked on 2026-12-17 (§1.3). Updated: 2026-12-19.
 
 This roadmap gives order and dependencies only. It has no dates or durations. References like (§6.2) point to `spec.md`.
 
@@ -9,7 +9,7 @@ This roadmap gives order and dependencies only. It has no dates or durations. Re
 - Phases run in order. A phase starts when the exit criteria of the phases it depends on are met.
 - Cross-cutting tracks (legal, clinical, design, security, funding) run alongside the phases. Each track has a deadline phase.
 - Each epic lists its tasks as a checklist and ends with **Done when**: the acceptance criteria.
-- `[x]` is done, `[ ]` is open. **Gate Gn** is a decision that blocks later work (see "Decision gates").
+- `[x]` is done, `[ ]` is open, `[-]` moved out of v1 (to Phase 9). **Gate Gn** is a decision that blocks later work (see "Decision gates").
 
 ## Changes from the spec's milestone plan (§13)
 
@@ -24,6 +24,7 @@ This roadmap gives order and dependencies only. It has no dates or durations. Re
    - Distribution: no Play Store ($25) and no App Store ($99/yr). Android ships as a signed APK on GitHub Releases. Phase 8 (iOS) is deferred.
    - Reviews: the paid external security review and legal review become self-review with free tools. The paid reviews move to the post-v1 backlog.
 7. **Build and release in GitHub Actions, not locally** (decided 2026-12-18). The repo is public, so Actions minutes are free. Docker images, Android builds (APK, cross-compiles, OpenSSL/SQLCipher), releases and deploys all run in CI. Local work is editing, host tests, and installing CI-built APKs on the emulator or a phone with `adb`. Docker is not installed locally.
+8. **No domain, no Firebase in v1** (decided 2026-12-19). The API stays on `workers.dev`. WAF rules and Turnstile move to Phase 9. Reminders are local-only (the 7-day schedule, refreshed when the app opens); FCM push moves to Phase 9. The notifier keeps its log-only push fallback.
 
 ### Free-tier limits that bind the design (checked 2026-12-18)
 
@@ -43,12 +44,12 @@ This roadmap gives order and dependencies only. It has no dates or durations. Re
 |---|---|---|---|---|
 | 0 | Engine slice | Monorepo, CI and `cycle-engine` v1 (§6) | – | Done |
 | 1 | Spikes | Prove the hosting path and the Android plugins | 0 | Done |
-| 2 | Foundation | API skeleton, auth, field encryption, Android app shell | 1 (G1, G2) | In progress |
+| 2 | Foundation | API skeleton, auth, field encryption, Android app shell | 1 (G1, G2) | Done except physical-device and phone-network checks |
 | 3 | Core tracking | Periods, day logs, catalog, predictions, offline cache, Home and Calendar | 2 | In progress |
 | 4 | Fertility & health | BBT, LH tests, cycle exclusion, insights and charts | 3 | In progress |
 | 5 | Modes & reminders | Life stages, pregnancy, push and local notifications | 3 | In progress |
 | 6 | Sharing, export, privacy | Partner view, PDF export, app lock, discreet mode, data rights | 4, 5 | In progress |
-| 7 | Hardening & Android launch | Performance, accessibility, security, ops, APK on GitHub Releases | 6 | In progress (code/CI/docs complete; live release tag pending) |
+| 7 | Hardening & Android launch | Performance, accessibility, security, ops, APK on GitHub Releases | 6 | In progress (T1/T2 self-reviews await owner sign-off; `v1.0.0-beta.1` tag pending) |
 | 8 | iOS | Platform parity and App Store release | 7, and funding for the Apple developer account | Deferred (paid) |
 | 9 | Post-v1 backlog | Deferred features | 7 | – |
 
@@ -161,8 +162,8 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 **Done when:** round-trip tests pass, a wrong-AAD decrypt fails, and a DB dump shows no plaintext email or health fields.
 
 ### Epic 2.4: Auth (§8.2) → needs Gate G3
-- [ ] G3: choose the transactional email provider (§12.6). Free tier only. Deferred 2026-12-18: build OTP behind an email-sender trait with a log-only sender for staging, and pick the provider before real users. There is no domain yet, which rules out Resend for real users.
-- [x] `POST /auth/otp/request` and `/verify`: 6 digits, 10-minute expiry, 5 attempts, hashed at rest. Also a 60 s cooldown and 10 codes a day per email. Codes go to the Worker log until G3.
+- [x] G3: choose the transactional email provider (§12.6). Free tier only. Decided 2026-12-19: Brevo free (300 emails/day, HTTP API, single verified sender, no domain). `services/api/src/email.rs`: `EMAIL_MODE = "log"` on staging, `"brevo"` on production with the `BREVO_API_KEY` and `BREVO_SENDER` secrets. Without a domain (no SPF/DKIM), some codes may land in spam.
+- [x] `POST /auth/otp/request` and `/verify`: 6 digits, 10-minute expiry, 5 attempts, hashed at rest. Also a 60 s cooldown and 10 codes a day per email. Staging writes codes to the Worker log; production sends them through Brevo.
 - [x] `POST /auth/google`. Checks the ID token through Google `tokeninfo` against the web client of GCP project `Cyqle`, then links to the account with the same verified email. APKs are signed with one fixed key (`ANDROID_KEYSTORE_*` secrets) for the Android client's SHA-1.
 - [x] JWT access tokens (15 min) and rotating refresh tokens with reuse detection, hashed in the DB. HS256 signed with the `JWT_KEY` secret. Reusing an old refresh token revokes the session.
 - [x] `POST /auth/refresh` and `/logout`. Session list and per-device revoke (`GET /me/sessions`, `DELETE /me/sessions/{id}`).
@@ -170,11 +171,13 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 - [x] `GET/PATCH /me` (locale, timezone, units). Timezones are checked against Postgres `pg_timezone_names`.
 
 ### Epic 2.5: Edge Worker (§4)
-- [ ] Routing to the API, WAF rules and rate limiting. Done: per-IP rate limits as Worker bindings (`AUTH_LIMITER` 10/min on `/v1/auth/*`, `API_LIMITER` 300/min elsewhere), checked in the API Worker itself, so there is no separate edge Worker. Open: WAF rules need a Cloudflare zone, so they wait for a domain.
-- [ ] Turnstile verification on the OTP endpoints. Waits for 2.6: the widget is tied to the app's hostname, and the per-IP and per-email limits cover abuse until then.
+- [x] Routing to the API and rate limiting: per-IP rate limits as Worker bindings (`AUTH_LIMITER` 10/min on `/v1/auth/*`, `API_LIMITER` 300/min elsewhere), checked in the API Worker itself, so there is no separate edge Worker.
+- [-] WAF rules. They need a Cloudflare zone, and v1 has no domain (decision 8). Moved to Phase 9.
+- [-] Turnstile verification on the OTP endpoints. Moved to Phase 9 (decision 8). The per-IP limits and the per-email cooldown and daily cap (2.4) cover abuse, and the Brevo 300/day quota bounds email cost.
 
 ### Epic 2.6: Android app shell (§4.2, §8.3)
-- [ ] Custom Kotlin plugins from G2: Keystore secure storage, FCM token and push, `FLAG_SECURE` at runtime, icon and name via `activity-alias`. Done: `KeystorePlugin`, and `PrivacyPlugin` for `FLAG_SECURE` (kept across restarts) and the `LauncherDefault`/`LauncherDiscreet` aliases. Open: FCM, which needs a Firebase project. The discreet icon and the name "Planner" are placeholders for T4.
+- [x] Custom Kotlin plugins from G2: `KeystorePlugin`, and `PrivacyPlugin` for `FLAG_SECURE` (kept across restarts) and the `LauncherDefault`/`LauncherDiscreet` aliases. The discreet icon and the name "Planner" are placeholders for T4.
+- [-] FCM token and push. Moved to Phase 9 (decision 8): v1 has no Firebase project. `native::fcm_token` returns `None`, so no push token is collected.
 - [ ] Run the CI-built APK on a physical device. Store the SQLCipher cache key in Keystore and open the cache on launch (carried from 1.2 and 1.3). Done: the Keystore-wrapped cache key, which holds the refresh token. Open: the physical device.
 - [x] The Rust core owns all HTTP (`reqwest` on rustls), token refresh, and token storage. The access token stays in memory. The refresh token lives in the SQLCipher cache under the Keystore-wrapped key.
 - [x] Typed IPC commands. Strict Tauri capabilities and CSP: the webview gets no direct HTTP and no remote code. Each command has its own `allow-*` permission.
@@ -250,7 +253,7 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 ### Epic 4.5: Insights and charts (§3.9)
 - [x] Rule-based insight cards that cite their data ("Your last 6 cycles averaged 29 days").
 - [x] Cycle-length history chart, regularity score, flow trends, and symptom frequency by cycle phase (`InsightsScreen.svelte`, `CycleLengthChart.svelte`, `FlowAndSymptomCharts.svelte`).
-- [ ] Insight copy goes to the clinical review track (T2).
+- [x] Insight copy goes to the clinical review track (T2). Self-reviewed in `docs/review/clinical-t2.md`.
 
 **Exit criteria (Phase 4):** a BBT shift and an LH positive each move the ovulation estimate on device and on the server identically. Exclusion changes predictions. Insights render from real data.
 
@@ -286,7 +289,7 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 ### Epic 5.6: Notification consent
 - [x] Android 13+ `POST_NOTIFICATIONS` prompt behind an in-app consent screen (`RemindersSheet.svelte`, `NotificationsPlugin.kt`).
 
-**Exit criteria (Phase 5):** reminders arrive by push when online and by local notification when offline, with no duplicates. Pregnancy mode pauses predictions, and ending a pregnancy excludes the right cycle.
+**Exit criteria (Phase 5):** reminders arrive by local notification, with no duplicates (push moved to Phase 9 by decision 8; the dedupe rule stays for when it returns). Pregnancy mode pauses predictions, and ending a pregnancy excludes the right cycle.
 
 ---
 
@@ -352,6 +355,7 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 - [x] Privacy policy and a web account-deletion page hosted on GitHub Pages (`docs/pages/`, `.github/workflows/pages.yml`).
 - [x] Install instructions for sideloading, including the checksum to verify (`docs/install.md`).
 - [x] Pre-release (beta) → release tags (tags containing `-` publish as GitHub Pre-releases in `release.yml`).
+- [ ] Tag `v1.0.0-beta.1` after the owner signs off T1 and T2 (decided 2026-12-19: self-review, beta first).
 
 **Exit criteria (Phase 7):** all §11 targets are met. Tracks T1 and T2 are signed off. A signed APK is published on GitHub Releases.
 
@@ -392,7 +396,9 @@ Kept for when funding exists (decision 6). Nothing here starts under free-only.
 - Client-side E2EE (v2). It would disable server-side predictions and reminders (§8.1).
 - Magic-link sign-in, if v1 ships OTP only.
 - Certificate pinning, if it was deferred in 7.3.
-- Paid items deferred by decision 6, once funded: Play Store release ($25 once, with the Health apps declaration and Data safety form), iOS (Phase 8), external security review, legal review.
+- FCM server push (needs a free Firebase project), and the notifier's FCM path switched on (decision 8).
+- A domain: WAF rules, Turnstile on the OTP endpoints, and SPF/DKIM for sign-in email (decision 8).
+- Paid items deferred by decision 6, once funded: Play Store release ($25 once, with the Health apps declaration and Data safety form), iOS (Phase 8), external security review, legal review, and a clinician review of T2.
 
 ---
 
@@ -400,8 +406,8 @@ Kept for when funding exists (decision 6). Nothing here starts under free-only.
 
 | Track | Scope | Start | Must finish before |
 |---|---|---|---|
-| T1 Legal & privacy | Privacy policy from templates, disclaimers, the server-held-keys trade-off (§12.3), GDPR/CCPA rights, US state health-privacy laws (§8.4). Self-reviewed; paid legal review deferred (decision 6) | Phase 2 | Phase 7 launch |
-| T2 Clinical review | Engine thresholds (§12.5), clinician-prompt wording, insight copy, pregnancy week-by-week content | Phase 3 | Phase 7 launch |
+| T1 Legal & privacy | Privacy policy from templates, disclaimers, the server-held-keys trade-off (§12.3), GDPR/CCPA rights, US state health-privacy laws (§8.4). Self-reviewed in `docs/review/legal-t1.md`; paid legal review deferred (decision 6) | Phase 2 | Phase 7 launch |
+| T2 Clinical review | Engine thresholds (§12.5), clinician-prompt wording, insight copy, pregnancy week-by-week content. Self-reviewed in `docs/review/clinical-t2.md`; a clinician review stays in Phase 9 | Phase 3 | Phase 7 launch |
 | T3 Funding | Free-tier headroom from the G1 numbers: which limit is hit first and at how many users, and what the first paid step costs (§12.4) | After G1 | Phase 7 launch |
 | T4 Design | Screens from §10, design system, inclusive non-gendered copy, discreet-mode visuals | Phase 2 | Each phase's UI epics |
 | T5 Security | Threat model at Phase 2, review of each new trust boundary (auth, sharing, export), self-run MASVS review in Phase 7 | Phase 2 | Phase 7 launch |
@@ -412,11 +418,11 @@ Kept for when funding exists (decision 6). Nothing here starts under free-only.
 |---|---|---|---|
 | G1 | Hosting path on the free tier: `workers-rs` + Hyperdrive + Neon, or D1 as the fallback (§4.3, decision 6). Decided 2026-12-18: `workers-rs` + Neon `aws-ap-southeast-1` | Phase 1 | All API work beyond auth, notifier design |
 | G2 | Android plugin plan: which capabilities need custom Kotlin plugins (§12.2). Decided 2026-12-18: 4 custom plugins, built in 2.6 | Phase 1 | Phase 2 app shell, 5.3, 6.3, 6.4 |
-| G3 | Transactional email provider (§12.6) | Phase 2 | Epic 2.4 OTP |
+| G3 | Transactional email provider (§12.6). Decided 2026-12-19: Brevo free | Phase 2 | Epic 2.4 OTP |
 | G4 | Crash reporting: self-hosted or vendor (§11). Decided 2026-12-18: local sanitized crash log + manual share/export (zero third-party SDK) | Phase 2 | Phase 7 |
 | G5 | Partner accounts: full account or token view (§12.8). Decided 2026-12-18: full account in the mobile app | Start of Phase 6 | Epic 6.1 |
 | – | Life-stage history in the engine (Epic 0.3): decided, dated `Input.stages` | Before Phase 5 | Epic 5.1 |
-| – | Clinical sign-off on thresholds (T2) | Before Phase 7 | Launch |
+| – | Clinical sign-off on thresholds (T2). Self-review drafted 2026-12-19; owner sign-off pending | Before Phase 7 | Launch |
 
 ## Spec traceability
 
