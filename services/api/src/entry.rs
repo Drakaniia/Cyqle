@@ -3,8 +3,7 @@
 //! Secrets (`wrangler secret put <NAME> --env <env>`), each 32 bytes in standard base64:
 //! `MASTER_KEY` (wraps DEKs), `EMAIL_HMAC_KEY` (email and token lookup hashes), `JWT_KEY`.
 //! Vars: `GOOGLE_CLIENT_ID` (the web client the app requests ID tokens for);
-//! `KEY_VERSION` (of `MASTER_KEY`, default 1); `EMAIL_MODE = "log"` writes OTP codes to the
-//! Worker log instead of sending them (staging only, until gate G3 picks a provider).
+//! `KEY_VERSION` (of `MASTER_KEY`, default 1); `EMAIL_MODE` picks the OTP sender (`email.rs`).
 //! Rate limit bindings, per client IP: `AUTH_LIMITER` (sign-in routes), `API_LIMITER` (the rest).
 
 use crate::auth::jwt::{Claims, Jwt};
@@ -12,8 +11,8 @@ use crate::auth::{google, otp, session};
 use crate::crypto::ServerKeys;
 use crate::data_rights::{self, ExportObjectStore};
 use crate::error::{ApiError, ApiResult};
-use crate::me;
 use crate::telemetry::{format_request_log, route_label};
+use crate::{email, me};
 use api_types::{GoogleSignIn, MePatch, OtpRequest, OtpVerify, Problem, RefreshRequest};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -91,7 +90,7 @@ async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {
         (Method::Post, ["v1", "auth", "otp", "request"]) => {
             let body: OtpRequest = json_body(req).await?;
             let code = otp::request(&connect(env).await?, &keys(env)?, &body.email).await?;
-            send_code(env, &body.email, &code)?;
+            email::send_code(env, &body.email, &code).await?;
             Ok(Response::empty().map_err(internal)?.with_status(202))
         }
         (Method::Post, ["v1", "auth", "otp", "verify"]) => {
@@ -211,19 +210,6 @@ async fn health(env: &Env) -> ApiResult<Response> {
         .await
         .map_err(|_| ApiError::client(503, "Database Unavailable"))?;
     Response::ok("ok").map_err(internal)
-}
-
-/// Delivers an OTP code. Only the log sender exists until gate G3 picks an email provider.
-fn send_code(env: &Env, email: &str, code: &str) -> ApiResult<()> {
-    match env.var("EMAIL_MODE").map(|v| v.to_string()).as_deref() {
-        Ok("log") => {
-            // The domain only, so the log holds no full address.
-            let domain = email.rsplit_once('@').map_or("", |(_, d)| d);
-            console_log!("otp for *@{domain}: {code}");
-            Ok(())
-        }
-        _ => Err(ApiError::client(503, "Email Delivery Not Configured")),
-    }
 }
 
 /// 429 once this client IP is over its budget. A missing binding is a 500: never fail open.

@@ -9,6 +9,7 @@ pub mod cycles;
 pub mod data_rights;
 pub mod db;
 pub mod devices;
+pub mod email;
 pub mod error;
 pub mod fertility_tests;
 pub mod key_rotation;
