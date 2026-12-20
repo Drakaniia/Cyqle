@@ -201,7 +201,7 @@
 	"insights.periodAvg": "Periods averaged {mean} days across {count, plural, one {# logged period} other {# logged periods}}.",
 	"insights.regularity": "Regularity: {pct}% of recent cycles were within 3 days of your median.",
 	"insights.luteal": "Current luteal phase used for predictions: {days} days.",
-	"insights.clinician": "Your recent cycle lengths fall outside typical ranges. Consider sharing your history with a clinician.",
+	"insights.clinician": "Your recent cycle lengths fall outside typical ranges, or your last period started more than 90 days ago. Consider sharing your history with a clinician.",
 	"insights.emptyCards": "Log at least 2 periods to see cycle averages and regularity insights.",
 
 	"insights.bbtTitle": "Temperature curve",
@@ -277,7 +277,7 @@
 	"pregnancy.weekNote.first": "First trimester: organ development is underway. Log daily symptoms to share at checkups.",
 	"pregnancy.weekNote.second": "Second trimester: energy often shifts. Keep tracking sleep, mood, and any new symptoms.",
 	"pregnancy.weekNote.third": "Third trimester: preparing for delivery. Note comfort changes and upcoming appointments.",
-	"pregnancy.weekNote.fullTerm": "Full term window: keep your care plan and appointment reminders close at hand.",
+	"pregnancy.weekNote.fullTerm": "37 weeks or more: keep your care plan and appointment reminders close at hand.",
 
 	"reminders.title": "Reminders",
 	"reminders.button": "Reminders",

@@ -23,7 +23,8 @@
 	const clampedDays = $derived(Math.max(0, gestationalAgeDays));
 	const weeks = $derived(Math.floor(clampedDays / 7));
 	const days = $derived(clampedDays % 7);
-	const trimester = $derived(weeks < 13 ? 1 : weeks < 27 ? 2 : 3);
+	// ACOG: first trimester through 13w6d, second through 27w6d.
+	const trimester = $derived(weeks < 14 ? 1 : weeks < 28 ? 2 : 3);
 	const progressPct = $derived(Math.min(100, Math.round((clampedDays / 280) * 100)));
 	const daysUntilDue = $derived(diffDays(today, dueDate));
 
@@ -31,9 +32,9 @@
 	const weekNoteKey = $derived<MessageKey>(
 		weeks < 7
 			? 'pregnancy.weekNote.early'
-			: weeks < 13
+			: weeks < 14
 				? 'pregnancy.weekNote.first'
-				: weeks < 27
+				: weeks < 28
 					? 'pregnancy.weekNote.second'
 					: weeks < 37
 						? 'pregnancy.weekNote.third'
