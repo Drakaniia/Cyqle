@@ -28,7 +28,7 @@ jobs:
           tool: sqlx-cli
 
       - name: Run Postgres migrations (production)
-        run: sqlx migrate run --source infra/migrations
+        run: sqlx migrate run --ignore-missing --source infra/migrations
         env:
           DATABASE_URL: ${{ secrets.NEON_PRODUCTION_DATABASE_URL }}
 
