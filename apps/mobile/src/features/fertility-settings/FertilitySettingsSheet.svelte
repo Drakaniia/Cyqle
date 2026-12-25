@@ -1,51 +1,84 @@
 <script lang="ts">
-	import Sheet from '#shared/ui/Sheet.svelte';
+	import { untrack } from 'svelte';
 	import { t } from '#shared/i18n/index.ts';
-	import { trackingStore } from '#entities/tracking/model.svelte.ts';
 	import type { Me, Temperature } from '#entities/tracking/types.ts';
+	import SettingsForm from '#shared/ui/SettingsForm.svelte';
 
 	let {
 		open,
 		me,
+		signedIn,
 		locale = 'en',
 		onClose,
 		onSaved
 	}: {
 		open: boolean;
 		me: Me | null;
+		signedIn: boolean;
 		locale?: string;
 		onClose: () => void;
 		onSaved: () => void;
 	} = $props();
 
 	const lutealOptions = [10, 11, 12, 13, 14, 15, 16];
-
 	let unit = $state<Temperature>('c');
+	let typical = $state<number | string | null>('');
 	let luteal = $state<number | null>(null);
-	let busy = $state(false);
 
 	$effect(() => {
 		if (open) {
-			unit = me?.units.temperature ?? 'c';
-			luteal = me?.luteal_length ?? null;
+			untrack(() => {
+				unit = me?.units.temperature ?? 'c';
+				typical = me?.typical_cycle_length ?? '';
+				luteal = me?.luteal_length ?? null;
+			});
 		}
 	});
 
+	const trimmedTypical = $derived(String(typical ?? '').trim());
+	const parsedTypical = $derived(trimmedTypical === '' ? null : Number(trimmedTypical));
+	const typicalInvalid = $derived(
+		trimmedTypical !== '' &&
+			(!Number.isInteger(parsedTypical) || parsedTypical! < 18 || parsedTypical! > 60)
+	);
 
-	async function save() {
-		if (trackingStore.offline || busy) return;
-		busy = true;
-		const ok = await trackingStore.saveFertilitySettings(unit, luteal);
-		busy = false;
-		if (ok) {
-			onSaved();
-			onClose();
-		}
-	}
+	const patch = $derived({
+		units: { temperature: unit },
+		typical_cycle_length: typicalInvalid ? null : parsedTypical,
+		luteal_length: luteal
+	});
 </script>
 
 {#if open}
-	<Sheet title={t('settings.title', undefined, locale)} {onClose}>
+	<SettingsForm
+		title={t('settings.title', undefined, locale)}
+		submitLabel={t('settings.save', undefined, locale)}
+		{signedIn}
+		{patch}
+		disabled={typicalInvalid}
+		{onSaved}
+		{onClose}
+	>
+		<div class="group">
+			<label class="label" for="typical-cycle-input">
+				{t('settings.typical', undefined, locale)}
+			</label>
+			<p class="muted hint">{t('settings.typicalHint', undefined, locale)}</p>
+			<input
+				id="typical-cycle-input"
+				type="number"
+				inputmode="numeric"
+				min="18"
+				max="60"
+				placeholder={t('settings.automatic', undefined, locale)}
+				aria-invalid={typicalInvalid}
+				bind:value={typical}
+			/>
+			{#if typicalInvalid}
+				<p class="error" role="alert">{t('settings.typicalRange', undefined, locale)}</p>
+			{/if}
+		</div>
+
 		<div class="group">
 			<span class="label">{t('settings.tempUnit', undefined, locale)}</span>
 			<div class="seg" role="group" aria-label={t('settings.tempUnit', undefined, locale)}>
@@ -53,7 +86,6 @@
 					type="button"
 					class="seg-btn"
 					aria-pressed={unit === 'c'}
-					disabled={trackingStore.offline}
 					onclick={() => (unit = 'c')}
 				>
 					°C
@@ -62,7 +94,6 @@
 					type="button"
 					class="seg-btn"
 					aria-pressed={unit === 'f'}
-					disabled={trackingStore.offline}
 					onclick={() => (unit = 'f')}
 				>
 					°F
@@ -75,8 +106,6 @@
 			<p class="muted hint">{t('settings.lutealHint', undefined, locale)}</p>
 			<select
 				id="luteal-select"
-				class="select"
-				disabled={trackingStore.offline}
 				value={luteal === null ? '' : String(luteal)}
 				onchange={(e) => {
 					const v = e.currentTarget.value;
@@ -89,20 +118,7 @@
 				{/each}
 			</select>
 		</div>
-
-		{#if trackingStore.error}
-			<p class="error" role="alert">{trackingStore.error}</p>
-		{/if}
-
-		<button
-			type="button"
-			class="btn primary"
-			disabled={busy || trackingStore.offline}
-			onclick={save}
-		>
-			{busy ? t('settings.saving', undefined, locale) : t('settings.save', undefined, locale)}
-		</button>
-	</Sheet>
+	</SettingsForm>
 {/if}
 
 <style>
@@ -112,7 +128,7 @@
 		gap: 8px;
 	}
 	.label {
-		font-weight: 700;
+		font-weight: 650;
 		font-size: 0.96rem;
 	}
 	.hint {
@@ -125,26 +141,19 @@
 		gap: 8px;
 	}
 	.seg-btn {
-		min-height: 44px;
-		border-radius: 16px;
-		border: 1.5px solid transparent;
+		min-height: 48px;
+		border-radius: 15px;
+		border: 1.5px solid var(--line);
 		background: var(--surface);
 		color: var(--text);
 		font-weight: 600;
-		transition: border-color 120ms ease;
+		transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
+	}
+	.seg-btn:active {
+		transform: scale(0.98);
 	}
 	.seg-btn[aria-pressed='true'] {
 		border-color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 9%, var(--bg));
-	}
-	.select {
-		min-height: 54px;
-		padding: 0 14px;
-		border-radius: 16px;
-		border: 1px solid var(--line);
-		background: var(--surface);
-		color: var(--text);
-		font: inherit;
-		cursor: pointer;
+		background: color-mix(in srgb, var(--accent) 10%, var(--bg));
 	}
 </style>

@@ -1,67 +1,197 @@
 <script lang="ts">
+	import Bell from '@lucide/svelte/icons/bell';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Globe from '@lucide/svelte/icons/globe';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import LogOut from '@lucide/svelte/icons/log-out';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import Bell from '@lucide/svelte/icons/bell';
-	import ShieldCheck from '@lucide/svelte/icons/shield-check';
-	import UsersRound from '@lucide/svelte/icons/users-round';
-	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import Orbit from '@lucide/svelte/icons/orbit';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+	import UsersRound from '@lucide/svelte/icons/users-round';
+	import ProfileAvatar from '#entities/tracking/ProfileAvatar.svelte';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
+	import type { Me } from '#entities/tracking/types.ts';
 	import { t } from '#shared/i18n/index.ts';
-	import Bloom from '#shared/ui/Bloom.svelte';
+	import { formatLongDate } from '#shared/lib/dates.ts';
 
-	let { signedIn, onOpenMode, onOpenReminders, onOpenSettings, onOpenSharing, onOpenPrivacy, onSignIn, onSignOut }: {
+	let {
+		me,
+		signedIn,
+		onOpenEdit,
+		onOpenMode,
+		onOpenReminders,
+		onOpenSettings,
+		onOpenRegion,
+		onOpenSharing,
+		onOpenPrivacy,
+		onSignIn,
+		onSignOut
+	}: {
+		me: Me | null;
 		signedIn: boolean;
+		onOpenEdit: () => void;
 		onOpenMode: () => void;
 		onOpenReminders: () => void;
 		onOpenSettings: () => void;
+		onOpenRegion: () => void;
 		onOpenSharing: () => void;
 		onOpenPrivacy: () => void;
 		onSignIn: () => void;
 		onSignOut: () => void;
 	} = $props();
 
+	const effectiveMe = $derived(trackingStore.data?.me ?? me);
+	const profile = $derived(effectiveMe?.profile);
+	const locale = $derived(effectiveMe?.locale ?? 'en');
 	const mode = $derived(trackingStore.data?.current_mode ?? 'period');
-	const sections = $derived([
-		{ icon: Orbit, name: t('mode.title'), hint: t(`mode.${mode}`), open: onOpenMode, color: 'blush' },
-		{ icon: SlidersHorizontal, name: t('profile.settings'), hint: t('profile.units'), open: onOpenSettings, color: 'ice' },
-		{ icon: Bell, name: t('reminders.title'), hint: t('profile.schedules'), open: onOpenReminders, color: 'lilac' },
-		{ icon: UsersRound, name: t('profile.sharing'), hint: t('profile.invites'), open: onOpenSharing, color: 'blush' },
-		{ icon: ShieldCheck, name: t('profile.privacy'), hint: t('profile.controls'), open: onOpenPrivacy, color: 'ice' }
+	const unit = $derived(effectiveMe?.units.temperature ?? 'c');
+	const cycleHint = $derived(
+		effectiveMe?.typical_cycle_length
+			? `${new Intl.NumberFormat(locale).format(effectiveMe.typical_cycle_length)} days, °${unit.toUpperCase()}`
+			: `${t('settings.automatic', undefined, locale)}, °${unit.toUpperCase()}`
+	);
+	const regionHint = $derived(
+		`${locale}, ${(effectiveMe?.timezone ?? 'UTC').replaceAll('_', ' ')}`
+	);
+	const title = $derived(
+		profile?.display_name || (signedIn ? t('profile.account', undefined, locale) : t('profile.guest', undefined, locale))
+	);
+	const subtitle = $derived(
+		signedIn ? t('profile.signedIn', undefined, locale) : t('profile.local', undefined, locale)
+	);
+
+	const groups = $derived([
+		{
+			label: t('profile.tracking', undefined, locale),
+			items: [
+				{ icon: Orbit, name: t('mode.title', undefined, locale), hint: t(`mode.${mode}`, undefined, locale), open: onOpenMode, color: 'blush' },
+				{ icon: SlidersHorizontal, name: t('profile.settings', undefined, locale), hint: cycleHint, open: onOpenSettings, color: 'ice' },
+				{ icon: Bell, name: t('reminders.title', undefined, locale), hint: t('profile.schedules', undefined, locale), open: onOpenReminders, color: 'lilac' }
+			]
+		},
+		{
+			label: t('profile.preferences', undefined, locale),
+			items: [
+				{ icon: Globe, name: t('profile.region', undefined, locale), hint: regionHint, open: onOpenRegion, color: 'ice' },
+				{
+					icon: UsersRound,
+					name: t('profile.sharing', undefined, locale),
+					hint: signedIn ? t('profile.invites', undefined, locale) : t('profile.shareGuest', undefined, locale),
+					open: onOpenSharing,
+					color: 'blush'
+				},
+				{ icon: ShieldCheck, name: t('profile.privacy', undefined, locale), hint: t('profile.controls', undefined, locale), open: onOpenPrivacy, color: 'lilac' }
+			]
+		}
 	]);
 </script>
 
 <section class="profile">
-	<h1>{t('nav.profile')}</h1>
-	<div class="account">
-		<Bloom size={64} color="#b5a7ff"/>
-		<div><h2>{signedIn ? t('profile.account') : t('profile.guest')}</h2>
-			<p>{signedIn ? t('profile.signedIn') : t('profile.sync')}</p>
+	<h1>{t('nav.profile', undefined, locale)}</h1>
+
+	<button type="button" class="account" onclick={onOpenEdit} aria-label={t('profile.edit', undefined, locale)}>
+		<ProfileAvatar avatar={profile?.avatar} photo={profile?.photo} size={64} />
+		<div class="identity">
+			<h2>{title}</h2>
+			<p>{subtitle}</p>
+			{#if profile?.birth_date}
+				<small>{formatLongDate(profile.birth_date, locale)}</small>
+			{/if}
 		</div>
-	</div>
-	{#each sections as item (item.name)}
-		<button class="row" onclick={item.open}>
-			<span class="icon" style:background="var(--{item.color})"><item.icon size={22}/></span>
-			<span><strong>{item.name}</strong><small>{item.hint}</small></span>
-			<ChevronRight size={19}/>
-		</button>
+		<span class="edit-badge" aria-hidden="true"><Pencil size={18} /></span>
+	</button>
+
+	{#each groups as group (group.label)}
+		<div class="group">
+			<h2 class="group-title">{group.label}</h2>
+			<div class="rows">
+				{#each group.items as item (item.name)}
+					<button type="button" class="row" onclick={item.open}>
+						<span class="icon" style:background="var(--{item.color})"><item.icon size={20} aria-hidden="true" /></span>
+						<span class="copy"><strong>{item.name}</strong><small>{item.hint}</small></span>
+						<ChevronRight size={19} aria-hidden="true" />
+					</button>
+				{/each}
+			</div>
+		</div>
 	{/each}
+
 	{#if signedIn}
-		<button class="link" onclick={onSignOut}><LogOut size={18}/>{t('home.signOut')}</button>
+		<button type="button" class="link action" onclick={onSignOut}><LogOut size={18} aria-hidden="true" />{t('home.signOut', undefined, locale)}</button>
 	{:else}
-		<button class="btn primary" onclick={onSignIn}><LogIn size={18}/>{t('common.signIn')}</button>
+		<button type="button" class="btn primary action" onclick={onSignIn}><LogIn size={18} aria-hidden="true" />{t('common.signIn', undefined, locale)}</button>
 	{/if}
 </section>
 
 <style>
-	.profile { display: grid; }
-	h1 { margin: 6px 0 22px; }
-	.account { display: flex; align-items: center; gap: 14px; background: var(--lilac); border-radius: 26px; padding: 20px; margin-bottom: 12px; }
-	.account p, small { font-size: .9rem; color: var(--muted); display: block; }
-	.row { display: grid; align-items: center; grid-template-columns: auto 1fr auto; text-align: start; gap: 14px; padding-block: 16px; border-bottom: 1px solid var(--line); }
-	.icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
+	.profile { display: grid; gap: 20px; }
+	h1 { margin-top: 6px; }
+	.account {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 14px;
+		width: 100%;
+		text-align: start;
+		background: var(--lilac);
+		border-radius: 26px;
+		padding: 18px;
+		transition: transform 120ms var(--ease-out), background-color 140ms var(--ease-out);
+	}
+	.account:active { transform: scale(.985); }
+	.identity { min-width: 0; }
+	.identity h2 { font-size: 1.28rem; overflow-wrap: anywhere; }
+	.identity p, .identity small, .copy small {
+		display: block;
+		font-size: .88rem;
+		color: var(--muted);
+	}
+	.edit-badge {
+		width: 40px;
+		height: 40px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+		background: var(--bg);
+		color: var(--text);
+	}
+	.group { display: grid; gap: 8px; }
+	.group-title {
+		font-size: .92rem;
+		font-weight: 650;
+		color: var(--muted);
+		padding-inline: 4px;
+	}
+	.rows {
+		display: grid;
+		border-radius: 22px;
+		background: var(--surface);
+		overflow: hidden;
+	}
+	.row {
+		display: grid;
+		align-items: center;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		text-align: start;
+		gap: 14px;
+		min-height: 68px;
+		padding: 12px 14px;
+		border-bottom: 1px solid var(--line);
+		transition: background-color 120ms var(--ease-out);
+	}
+	.row:last-child { border-bottom: 0; }
+	.row:active { background: color-mix(in srgb, var(--line) 65%, var(--surface)); }
+	.copy { min-width: 0; }
+	.copy small { overflow-wrap: anywhere; }
+	.icon {
+		width: 42px;
+		height: 42px;
+		display: grid;
+		place-items: center;
+		border-radius: 50%;
+	}
 	:global([dir=rtl]) .row > :global(svg) { transform: scaleX(-1); }
-	strong { font-weight: 630; font-size: 1.08rem; }
-	.btn, .link { margin-top: 24px; }
+	strong { font-weight: 630; font-size: 1rem; display: block; }
+	.action { margin-top: 4px; }
 </style>

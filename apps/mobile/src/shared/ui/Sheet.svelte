@@ -3,19 +3,36 @@
 	import type { Snippet } from 'svelte';
 
 	let { title, onClose, children }: { title: string; onClose: () => void; children: Snippet } = $props();
+	let backdropPress = false;
 
 	function present(node: HTMLDialogElement) {
 		node.showModal();
 		return { destroy: () => node.close() };
 	}
+
+	function handlePointerDown(event: PointerEvent) {
+		backdropPress = event.target === event.currentTarget;
+	}
+
+	function handleClick(event: MouseEvent) {
+		const shouldClose = backdropPress && event.target === event.currentTarget;
+		backdropPress = false;
+		if (shouldClose) onClose();
+	}
 </script>
 
-<dialog use:present aria-label={title} oncancel={onClose}
-	onpointerdown={event => { if (event.target === event.currentTarget) onClose(); }}>
+<dialog
+	use:present
+	aria-label={title}
+	oncancel={onClose}
+	onpointerdown={handlePointerDown}
+	onpointercancel={() => (backdropPress = false)}
+	onclick={handleClick}
+>
 	<div class="body">
 		<header>
 			<h2>{title}</h2>
-			<button class="icon-btn" aria-label="Close" onclick={onClose}><X size={20}/></button>
+			<button type="button" class="icon-btn" aria-label="Close" onclick={onClose}><X size={20}/></button>
 		</header>
 		{@render children()}
 	</div>

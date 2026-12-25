@@ -18,8 +18,11 @@
 		fromOnboarding?: boolean;
 	} = $props();
 
-	let step = $state<'email' | 'code'>('email');
+	let step = $state<'email' | 'code' | 'password'>('email');
+	let authMode = $state<'sign-in' | 'sign-up'>('sign-in');
 	let email = $state('');
+	let password = $state('');
+	let name = $state('');
 	let code = $state('');
 	let busy = $state(false);
 	let error = $state<string | null>(null);
@@ -36,7 +39,7 @@
 	});
 
 	export function canGoBack() {
-		return step === 'code' || !!onBack;
+		return step !== 'email' || !!onBack;
 	}
 
 	export function back() {
@@ -82,6 +85,17 @@
 	const verify = () =>
 		run(async () => {
 			await core.verifyCode(email.trim(), code.trim());
+			await onSignedIn();
+		});
+
+	const submitPassword = () =>
+		run(async () => {
+			const addr = email.trim();
+			if (authMode === 'sign-up') {
+				await core.signUpWithPassword(addr, password, name.trim() || addr.split('@')[0]);
+			} else {
+				await core.signInWithPassword(addr, password);
+			}
 			await onSignedIn();
 		});
 
@@ -134,6 +148,19 @@
 				<Mail size={19}/> Email me a code
 			</button>
 		</form>
+		<button
+			class="btn wide"
+			type="button"
+			disabled={busy}
+			onclick={() => {
+				error = null;
+				notice = null;
+				previous = false;
+				step = 'password';
+			}}
+		>
+			Use email &amp; password
+		</button>
 		<button class="btn wide" type="button" disabled={busy} onclick={google}>
 			Continue with Google
 		</button>
@@ -147,6 +174,74 @@
 				<ArrowLeft size={17}/> {backLabel}
 			</button>
 		{/if}
+	{:else if step === 'password'}
+		<h1>{authMode === 'sign-up' ? 'Create your account' : 'Sign in with password'}</h1>
+		<p class="muted">
+			{authMode === 'sign-up'
+				? 'Create a Cyqle account to keep your cycle data safe across devices.'
+				: 'Enter your email and password to sign in.'}
+		</p>
+		<form
+			onsubmit={(e) => {
+				e.preventDefault();
+				submitPassword();
+			}}
+		>
+			{#if authMode === 'sign-up'}
+				<label class="field">
+					Name
+					<input
+						placeholder="Your name"
+						type="text"
+						autocomplete="name"
+						bind:value={name}
+					/>
+				</label>
+			{/if}
+			<label class="field">
+				Email
+				<input
+					placeholder="you@example.com"
+					type="email"
+					autocomplete="email"
+					autocapitalize="none"
+					autocorrect="off"
+					required
+					bind:value={email}
+				/>
+			</label>
+			<label class="field">
+				Password
+				<input
+					type="password"
+					autocomplete={authMode === 'sign-up' ? 'new-password' : 'current-password'}
+					minlength="8"
+					required
+					bind:value={password}
+				/>
+			</label>
+			<button
+				class="btn primary wide"
+				type="submit"
+				disabled={busy || !email.trim() || password.length < 8}
+			>
+				{authMode === 'sign-up' ? 'Create account' : 'Sign in'}
+			</button>
+		</form>
+		<button
+			class="link"
+			type="button"
+			disabled={busy}
+			onclick={() => {
+				error = null;
+				authMode = authMode === 'sign-in' ? 'sign-up' : 'sign-in';
+			}}
+		>
+			{authMode === 'sign-in' ? 'Need an account? Sign up' : 'Already have an account? Sign in'}
+		</button>
+		<button class="link" type="button" disabled={busy} onclick={back}>
+			<ArrowLeft size={17}/> Use email code instead
+		</button>
 	{:else}
 		<h1>Check your email</h1>
 		<p class="muted">We sent a 6-digit code to <strong>{email.trim()}</strong>. It expires in 10 minutes. Don't see it? Check your spam or junk folder.</p>

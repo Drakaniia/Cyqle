@@ -4,6 +4,7 @@
 	import { core, errorText, isCoreError, type LockStatus, type Me } from '#shared/api/core.ts';
 	import { applyDocumentLocale } from '#shared/i18n/index.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
+	import type { Profile } from '#entities/tracking/types.ts';
 	import Onboarding, { type OnboardingResult } from '#widgets/onboarding/Onboarding.svelte';
 	import SignIn from '#features/sign-in/SignIn.svelte';
 	import TrackingTabs from './TrackingTabs.svelte';
@@ -23,6 +24,7 @@
 	let signedIn = $state(false);
 	let guest = $state(false);
 	let pendingOnboarding = $state<OnboardingResult | null>(null);
+	let pendingGuestProfile = $state<Profile | null>(null);
 	let error = $state<string | null>(null);
 
 	useBack(() => {
@@ -37,6 +39,7 @@
 		signedIn = false;
 		guest = false;
 		pendingOnboarding = null;
+		pendingGuestProfile = null;
 		me = null;
 		trackingStore.reset();
 		view = 'signin';
@@ -97,9 +100,22 @@
 		}
 	}
 
+	function hasGuestDetails(profile?: Profile): boolean {
+		return Boolean(
+			profile &&
+				(profile.display_name ||
+					profile.birth_date ||
+					profile.photo ||
+					profile.avatar !== 'lavender')
+		);
+	}
+
 	async function handleSignedIn() {
+		const guestProfile = guest ? trackingStore.data?.me?.profile : undefined;
+		if (hasGuestDetails(guestProfile)) {
+			pendingGuestProfile = guestProfile!;
+		}
 		signedIn = true;
-		guest = false;
 		if (pendingOnboarding) {
 			const pending = pendingOnboarding;
 			pendingOnboarding = null;
@@ -223,10 +239,12 @@
 			bind:this={tracking}
 			{me}
 			{signedIn}
+			{pendingGuestProfile}
 			{error}
 			onSignIn={() => (view = 'signin')}
 			onSignOut={signOut}
 			onSaved={() => void loadMe()}
+			onTransferDone={() => (pendingGuestProfile = null)}
 			onLockChanged={(next) => (lockStatus = next)}
 			onAccountDeleted={() => {
 				lockStatus = null;

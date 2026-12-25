@@ -3,8 +3,10 @@
 
 pub mod data_rights;
 pub mod export;
+pub mod google_photo;
 pub mod privacy;
 pub mod reminders;
+pub mod settings;
 pub mod sharing;
 pub mod tracking;
 
@@ -82,10 +84,40 @@ pub async fn verify_code(
 }
 
 #[tauri::command]
+pub async fn sign_in_with_password(
+    app: AppHandle,
+    core: State<'_, Core>,
+    email: String,
+    password: String,
+) -> Result<()> {
+    let pair = core.api.sign_in_password(&email, &password).await?;
+    core.lock().await.store(&app, pair)
+}
+
+#[tauri::command]
+pub async fn sign_up_with_password(
+    app: AppHandle,
+    core: State<'_, Core>,
+    email: String,
+    password: String,
+    name: String,
+) -> Result<()> {
+    let pair = core.api.sign_up_password(&email, &password, &name).await?;
+    core.lock().await.store(&app, pair)
+}
+
+#[tauri::command]
 pub async fn sign_in_with_google(app: AppHandle, core: State<'_, Core>) -> Result<()> {
     let id_token = native::google_id_token(&app, GOOGLE_SERVER_CLIENT_ID).await?;
+    let picture = google_photo::picture_url(&id_token);
     let pair = core.api.google(&id_token).await?;
-    core.lock().await.store(&app, pair)
+    let mut state = core.lock().await;
+    state.store(&app, pair)?;
+    let cache = state.cache(&app)?;
+    match picture {
+        Some(url) => cache.set(cache::GOOGLE_PICTURE, &url),
+        None => cache.remove(cache::GOOGLE_PICTURE),
+    }
 }
 
 /// The account settings. Also proves the session survives restarts and refreshes.
@@ -139,10 +171,10 @@ pub async fn set_life_stage(app: AppHandle, core: State<'_, Core>, stage: LifeSt
 #[tauri::command]
 pub async fn sign_out(app: AppHandle, core: State<'_, Core>) -> Result<()> {
     let mut state = core.lock().await;
-    if let Ok(token) = state.access_token(&app, &core.api).await
-        && let Err(e) = core.api.logout(&token).await
+    if let Ok(Some(session_token)) = state.cache(&app).and_then(|c| c.get(cache::REFRESH_TOKEN))
+        && let Err(e) = core.api.logout(&session_token).await
     {
-        // Offline or already revoked: the refresh token is deleted below regardless.
+        // Offline or already revoked: the stored token is deleted below regardless.
         log::warn!("logout request failed: {e:?}");
     }
     state.wipe(&app)

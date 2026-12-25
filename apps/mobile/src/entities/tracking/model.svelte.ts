@@ -5,7 +5,7 @@ import type {
 	ExcludeReason,
 	LifeStage,
 	PregnancyPatch,
-	Temperature,
+	SettingsPatch,
 	TestResult,
 	TestType,
 	Tracking
@@ -92,11 +92,12 @@ class TrackingStore {
 		);
 	}
 
-	async saveFertilitySettings(
-		temperature: Temperature | null,
-		lutealLength?: number | null
-	): Promise<boolean> {
-		return this.runWrite(() => core.saveFertilitySettings(temperature, lutealLength));
+	async saveSettings(patch: SettingsPatch): Promise<boolean> {
+		const saved = await this.runWrite(() => core.saveSettings(patch));
+		if (saved && ('timezone' in patch || 'typical_cycle_length' in patch || 'luteal_length' in patch)) {
+			void core.rescheduleLocalNotifications().catch(() => {});
+		}
+		return saved;
 	}
 
 	async switchLifeStage(mode: LifeStage, startedOn?: string | null): Promise<boolean> {

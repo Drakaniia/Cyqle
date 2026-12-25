@@ -155,7 +155,19 @@ export interface SymptomPhaseCount {
 	total: number;
 }
 
+export type Avatar = 'lavender' | 'rose' | 'mint' | 'sky';
+
+export interface Profile {
+	display_name: string | null;
+	birth_date: string | null;
+	avatar: Avatar;
+	photo: string | null;
+}
+
+export type SettingsPatch = Partial<Omit<Me, 'id'>>;
+
 export interface Me {
+	profile?: Profile;
 	id: string;
 	locale: string;
 	timezone: string;

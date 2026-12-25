@@ -88,7 +88,7 @@
 					'insights.bbtShift',
 					{
 						date: formatShortDate(shift.ovulation, locale),
-						cover: formatTemp(shift.cover_line, unit)
+						cover: formatTemp(shift.cover_line, unit, locale)
 					},
 					locale
 				)}

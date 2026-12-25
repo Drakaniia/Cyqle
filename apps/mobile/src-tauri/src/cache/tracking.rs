@@ -174,6 +174,7 @@ impl Cache {
             Some(json) => serde_json::from_str(&json).map_err(Error::internal),
             None => Ok(Me {
                 id: "guest".into(),
+                profile: Default::default(),
                 locale: "en".into(),
                 timezone: "UTC".into(),
                 units: Units {
@@ -187,17 +188,29 @@ impl Cache {
 
     pub fn patch_guest_me(&self, patch: &MePatch) -> Result<()> {
         let mut me = self.guest_me()?;
+        if me.id != "guest" {
+            return Err(Error::SignedOut);
+        }
+        patch
+            .validate(crate::commands::settings::today(Some(&me)))
+            .map_err(|title| Error::Api(title.into()))?;
+        if let Some(profile) = &patch.profile {
+            me.profile = profile.clone();
+        }
         if let Some(locale) = &patch.locale {
             me.locale = locale.clone();
         }
         if let Some(timezone) = &patch.timezone {
+            if timezone.parse::<chrono_tz::Tz>().is_err() {
+                return Err(Error::Api("Invalid Timezone".into()));
+            }
             me.timezone = timezone.clone();
         }
         if let Some(units) = patch.units {
             me.units = units;
         }
         if let Some(len) = patch.typical_cycle_length {
-            me.typical_cycle_length = Some(len);
+            me.typical_cycle_length = len;
         }
         if let Some(luteal) = patch.luteal_length {
             me.luteal_length = luteal;

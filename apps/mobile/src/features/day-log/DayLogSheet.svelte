@@ -45,6 +45,7 @@
 	const existingPreg = $derived(
 		tracking?.tests.find((item) => item.date === date && item.type === 'pregnancy') ?? null
 	);
+	const hasAnyData = $derived(Boolean(existing || existingBbt || existingLh || existingPreg));
 
 	let flow = $state<Flow | null>(null);
 	let mucus = $state<Mucus | null>(null);
@@ -123,25 +124,40 @@
 		};
 	}
 
+	const dayLogChanged = $derived(
+		flow !== (existing?.flow ?? null) ||
+			mucus !== (existing?.mucus ?? null) ||
+			note.trim() !== (existing?.note ?? '') ||
+			symptoms.length !== (existing?.symptoms?.length ?? 0) ||
+			symptoms.some((s) => !(existing?.symptoms ?? []).includes(s)) ||
+			tags.length !== (existing?.tags?.length ?? 0) ||
+			tags.some((item) => !(existing?.tags ?? []).includes(item))
+	);
+
+	function currentKey(): string {
+		return `${date}:${existing?.version ?? 0}:${existingBbt?.version ?? 0}:${existingLh?.version ?? 0}:${existingPreg?.version ?? 0}:${unit}`;
+	}
+
 	async function saveFertilityWrites(): Promise<boolean> {
-		const parsedTemp = tempDraft === '' ? null : Number(tempDraft);
+		const trimmedTemp = tempDraft.trim();
+		const parsedTemp = trimmedTemp === '' ? null : Number(trimmedTemp);
+		const validTemp = parsedTemp !== null && Number.isFinite(parsedTemp);
 		const bbtChanged =
-			(parsedTemp !== null && !Number.isNaN(parsedTemp)) !== Boolean(existingBbt) ||
+			validTemp !== Boolean(existingBbt) ||
 			(existingBbt !== null &&
-				parsedTemp !== null &&
+				validTemp &&
 				(Math.abs(toCelsius(parsedTemp, unit) - existingBbt.celsius) > 0.005 ||
 					(timeDraft.trim() || null) !== (existingBbt.time ?? null) ||
 					disturbed !== existingBbt.disturbed));
 
 		if (bbtChanged) {
-			const payload =
-				parsedTemp !== null && !Number.isNaN(parsedTemp)
-					? {
-							celsius: Number(toCelsius(parsedTemp, unit).toFixed(2)),
-							...(timeDraft.trim() ? { time: timeDraft.trim().slice(0, 5) } : {}),
-							disturbed
-						}
-					: null;
+			const payload = validTemp
+				? {
+						celsius: Number(toCelsius(parsedTemp, unit).toFixed(2)),
+						...(timeDraft.trim() ? { time: timeDraft.trim().slice(0, 5) } : {}),
+						disturbed
+					}
+				: null;
 			const ok = await trackingStore.saveBbt(date, existingBbt?.version ?? 0, payload);
 			if (!ok) return false;
 		}
@@ -164,13 +180,16 @@
 	}
 
 	async function submit(overrideVersion?: number) {
-		if (trackingStore.offline) return;
+		if (trackingStore.offline || busy) return;
+		if (tagDraft.trim()) addTag();
 		busy = true;
 		savedFlash = false;
 		const version = overrideVersion ?? existing?.version ?? 0;
 		try {
-			const dayOk = await trackingStore.saveDayLog(date, version, buildPut());
-			if (!dayOk) return;
+			if (dayLogChanged || overrideVersion !== undefined) {
+				const dayOk = await trackingStore.saveDayLog(date, version, buildPut());
+				if (!dayOk) return;
+			}
 			const fertOk = await saveFertilityWrites();
 			if (fertOk) {
 				conflictServer = undefined;
@@ -191,17 +210,38 @@
 			return;
 		}
 		confirmClear = false;
-		if (trackingStore.offline || !existing) return;
+		if (trackingStore.offline || !hasAnyData || busy) return;
 		busy = true;
+		savedFlash = false;
 		try {
-			const ok = await trackingStore.saveDayLog(date, existing.version, {});
-			if (ok) {
+			if (existing) {
+				const ok = await trackingStore.saveDayLog(date, existing.version, {});
+				if (!ok) return;
 				flow = mucus = null;
 				symptoms = [];
 				tags = [];
 				note = '';
-				savedFlash = true;
+				tagDraft = '';
 			}
+			if (existingBbt) {
+				const ok = await trackingStore.saveBbt(date, existingBbt.version, null);
+				if (!ok) return;
+				tempDraft = '';
+				timeDraft = '';
+				disturbed = false;
+			}
+			if (existingLh) {
+				const ok = await trackingStore.saveTest(date, 'lh', existingLh.version, null);
+				if (!ok) return;
+				lhResult = null;
+			}
+			if (existingPreg) {
+				const ok = await trackingStore.saveTest(date, 'pregnancy', existingPreg.version, null);
+				if (!ok) return;
+				pregResult = null;
+			}
+			conflictServer = undefined;
+			savedFlash = true;
 		} catch (e) {
 			if (isCoreError(e) && e.kind === 'conflict') {
 				conflictServer = e.message;
@@ -214,6 +254,7 @@
 	function keepTheirs() {
 		const s = conflictServer;
 		conflictServer = undefined;
+		loadedKey = currentKey();
 		flow = s?.flow ?? null;
 		mucus = s?.mucus ?? null;
 		symptoms = [...(s?.symptoms ?? [])];
@@ -222,7 +263,7 @@
 	}
 </script>
 
-<section class="log" aria-label={t('log.title')}>
+<section class="log" aria-label={t('log.title', undefined, locale)}>
 	<header class="log-head">
 		<button
 			type="button"
@@ -297,7 +338,7 @@
 	<SymptomPicker catalog={tracking?.catalog?.items ?? []} bind:symptoms {locale} disabled={trackingStore.offline || busy}/>
 	{#if currentMode === 'period'}
 		<details>
-			<summary><Thermometer size={19}/>{t('log.fertility')}<ChevronDown size={18}/></summary>
+			<summary><Thermometer size={19}/>{t('log.fertility', undefined, locale)}<ChevronDown size={18}/></summary>
 			{@render fertilityFields()}
 		</details>
 	{/if}
@@ -306,16 +347,16 @@
 		<h2>{t('log.tags', undefined, locale)}</h2>
 		<div class="tag-row">
 			<input
-				type="text" aria-label={t('log.tags')}
+				type="text" aria-label={t('log.tags', undefined, locale)}
 				placeholder={t('log.tags.placeholder', undefined, locale)}
-				disabled={trackingStore.offline}
+				disabled={trackingStore.offline || busy}
 				bind:value={tagDraft}
 				onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), addTag())}
 			/>
 			<button
 				type="button"
 				class="btn"
-				disabled={trackingStore.offline || !tagDraft.trim()}
+				disabled={trackingStore.offline || busy || !tagDraft.trim()}
 				onclick={addTag}
 			>
 				{t('log.tags.add', undefined, locale)}
@@ -327,7 +368,8 @@
 					<button
 						type="button"
 						class="chip"
-						disabled={trackingStore.offline}
+						aria-label={`Remove ${tag}`}
+						disabled={trackingStore.offline || busy}
 						onclick={() => removeTag(tag)}
 					>
 						{tag} ×
@@ -342,7 +384,7 @@
 		<textarea
 			rows="3"
 			placeholder={t('log.note.placeholder', undefined, locale)}
-			disabled={trackingStore.offline}
+			disabled={trackingStore.offline || busy}
 			bind:value={note}
 		></textarea>
 	</label>
@@ -353,14 +395,14 @@
 	<div class="bar">
 		{#if trackingStore.error}<p class="error" role="alert">{trackingStore.error}</p>{/if}
 		<div class="actions">
-			{#if existing && !confirmClear}
-				<button class="btn danger" disabled={busy || trackingStore.offline} onclick={clearDay}>{t('log.clear', undefined, locale)}</button>
+			{#if hasAnyData && !confirmClear}
+				<button type="button" class="btn danger" disabled={busy || trackingStore.offline} onclick={clearDay}>{t('log.clear', undefined, locale)}</button>
 			{/if}
 			{#if confirmClear}
-				<button class="btn" onclick={() => confirmClear = false}>{t('common.cancel')}</button>
-				<button class="btn danger" disabled={busy || trackingStore.offline} onclick={clearDay}>{t('log.confirmClear')}</button>
+				<button type="button" class="btn" disabled={busy} onclick={() => confirmClear = false}>{t('common.cancel', undefined, locale)}</button>
+				<button type="button" class="btn danger" disabled={busy || trackingStore.offline} onclick={clearDay}>{t('log.confirmClear', undefined, locale)}</button>
 			{:else}
-				<button class="btn primary" disabled={busy || trackingStore.offline || conflictServer !== undefined} onclick={() => submit()} aria-live="polite">
+				<button type="button" class="btn primary" disabled={busy || trackingStore.offline || conflictServer !== undefined} onclick={() => submit()} aria-live="polite">
 					{#if savedFlash}<Check size={20}/>{t('log.saved', undefined, locale)}
 					{:else}{busy ? t('log.saving', undefined, locale) : t('log.save', undefined, locale)}{/if}
 				</button>
@@ -386,7 +428,15 @@
 	details[open] summary :global(svg:last-child) { transform: rotate(180deg); }
 	details :global(.group) { margin-top: 20px; }
 	.conflict { padding: 16px; border-radius: var(--radius); background: var(--blush); }
-	.bar { position: sticky; bottom: var(--nav-height); background: var(--bg); padding-block: 12px; }
+	.bar {
+		position: sticky;
+		bottom: calc(-1 * (var(--nav-height) + 18px));
+		z-index: 2;
+		margin: 0 calc(-1 * var(--gutter)) calc(-1 * (var(--nav-height) + 18px));
+		padding: 12px var(--gutter) calc(var(--nav-height) + 8px);
+		background: var(--bg);
+		border-top: 1px solid var(--line);
+	}
 	.actions button { flex: 1; }
 	.tag-row button { flex-shrink: 0; }
 </style>

@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { t } from '#shared/i18n/index.ts';
 	import type { Insights } from '#entities/tracking/types.ts';
-	let { stats }: { stats: Insights } = $props();
+	let { stats, locale = 'en' }: { stats: Insights; locale?: string } = $props();
+
+	const numberFmt = $derived(new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }));
 
 	const metrics = $derived([
 		{ label: t('insights.length'), days: stats.cycle_length?.mean, color: 'var(--violet)' },
@@ -23,7 +25,7 @@
 							style:animation-delay="{index * 65}ms" stroke-dasharray="{Math.min(item.days,35)} 35"/>
 					{/if}
 				</svg>
-				<span><b>{item.days === undefined ? '–' : Number(item.days.toFixed(1))}</b>days</span>
+				<span><b>{item.days === undefined ? '–' : numberFmt.format(Number(item.days.toFixed(1)))}</b>days</span>
 			</div>
 			{item.label}
 		</div>

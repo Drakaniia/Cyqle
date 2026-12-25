@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use tauri::{AppHandle, State};
 
 const DEVICE_ID_KEY: &str = "device_id";
-const DISCREET_NOTIF_KEY: &str = "discreet_notifications";
+use crate::cache::DISCREET_NOTIF_KEY;
 const FALLBACK_DAYS: u64 = 7;
 
 #[derive(Serialize)]
@@ -55,9 +55,16 @@ pub async fn save_reminders(
     discreet_notifications: bool,
 ) -> Result<()> {
     let api = &core.api;
-    let push_token = native::fcm_token(&app).await;
     let mut state = core.lock().await;
-
+    if !state.signed_in(&app)? {
+        let cache = state.cache(&app)?;
+        if cache.get(cache::GUEST_MODE)?.is_none() {
+            return Err(crate::error::Error::SignedOut);
+        }
+        cache.save_guest_reminders(items, discreet_notifications)?;
+        return reschedule_from_cache(&app, cache, discreet_notifications);
+    }
+    let push_token = native::fcm_token(&app).await;
     let body = RemindersPut { items };
     state
         .authed(&app, api, |t| {
@@ -101,9 +108,12 @@ pub async fn request_notification_permission(
     if !granted {
         return Ok(false);
     }
-    let push_token = native::fcm_token(&app).await;
     let api = &core.api;
     let mut state = core.lock().await;
+    if !state.signed_in(&app)? {
+        return Ok(true);
+    }
+    let push_token = native::fcm_token(&app).await;
     let (existing_device_id, discreet) = {
         let cache = state.cache(&app)?;
         (
@@ -160,7 +170,7 @@ fn reschedule_from_cache(
     let me: Option<api_types::Me> = cache
         .get(cache::ME)?
         .and_then(|json| serde_json::from_str(&json).ok());
-    let today = Local::now().date_naive();
+    let today = super::settings::today(me.as_ref());
 
     let preg_by_stage: HashMap<&str, &api_types::Pregnancy> = pregnancies
         .iter()
@@ -225,7 +235,10 @@ fn reschedule_from_cache(
             .map(i64::from),
     };
     let prediction = cycle_engine::predict(&input, today);
-    let events = compute_7_day_schedule(&reminders, &prediction, today, device_discreet);
+    let events = match super::settings::zone(me.as_ref()) {
+        Some(tz) => compute_7_day_schedule(&reminders, &prediction, today, device_discreet, tz),
+        None => compute_7_day_schedule(&reminders, &prediction, today, device_discreet, Local),
+    };
     native::sync_local_notifications(app, &events)
 }
 
@@ -236,6 +249,7 @@ pub fn compute_7_day_schedule(
     prediction: &Prediction,
     today: NaiveDate,
     device_discreet: bool,
+    zone: impl TimeZone,
 ) -> Vec<LocalNotificationEvent> {
     let mut out = Vec::new();
     let Some(horizon) = today.checked_add_days(Days::new(FALLBACK_DAYS)) else {
@@ -263,7 +277,7 @@ pub fn compute_7_day_schedule(
                 continue;
             }
             let naive_dt = day.and_time(time);
-            let Some(trigger_at_ms) = Local
+            let Some(trigger_at_ms) = zone
                 .from_local_datetime(&naive_dt)
                 .earliest()
                 .map(|dt| dt.timestamp_millis())

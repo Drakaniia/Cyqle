@@ -16,7 +16,7 @@ import type {
 	ShareInviteResponse,
 	ShareScope,
 	SharesList,
-	Temperature,
+	SettingsPatch,
 	TestResult,
 	TestType,
 	Tracking
@@ -59,6 +59,11 @@ export interface AccountDeleteResponse {
 
 export type AppIcon = 'default' | 'discreet';
 
+export interface GooglePhoto {
+	mime: string;
+	data: string;
+}
+
 /** Mirrors `error::Error` in the core. */
 export type CoreError =
 	| { kind: 'offline' }
@@ -74,6 +79,10 @@ export const core = {
 	enterGuestMode: () => invoke<void>('enter_guest_mode'),
 	requestCode: (email: string) => invoke<void>('request_code', { email }),
 	verifyCode: (email: string, code: string) => invoke<void>('verify_code', { email, code }),
+	signInWithPassword: (email: string, password: string) =>
+		invoke<void>('sign_in_with_password', { email, password }),
+	signUpWithPassword: (email: string, password: string, name: string) =>
+		invoke<void>('sign_up_with_password', { email, password, name }),
 	signInWithGoogle: () => invoke<void>('sign_in_with_google'),
 	getMe: () => invoke<Me>('get_me'),
 	setLifeStage: (stage: LifeStage) => invoke<void>('set_life_stage', { stage }),
@@ -109,11 +118,9 @@ export const core = {
 			excludeReason,
 			keepOutlier
 		}),
-	saveFertilitySettings: (temperature: Temperature | null, lutealLength?: number | null) =>
-		invoke<void>('save_fertility_settings', {
-			temperature,
-			...(lutealLength !== undefined ? { lutealLength } : {})
-		}),
+	saveSettings: (patch: SettingsPatch) => invoke<void>('save_settings', { patch }),
+	googlePhotoAvailable: () => invoke<boolean>('google_photo_available'),
+	googlePhoto: () => invoke<GooglePhoto | null>('google_photo'),
 	switchLifeStage: (mode: LifeStage, startedOn?: string | null) =>
 		invoke<void>('switch_life_stage', { mode, startedOn: startedOn ?? null }),
 	startPregnancy: (lmpDate: string, dueOverride?: string | null, startedOn?: string | null) =>
@@ -212,6 +219,15 @@ const apiText: Record<string, string> = {
 	'Invalid Temperature': 'Enter a temperature between 34.0 °C and 42.0 °C (93.2 °F to 107.6 °F).',
 	'Invalid Time': 'Use 24-hour HH:MM format for the reading time.',
 	'Invalid Test Result': 'That test result isn’t valid for the selected test type.',
+	'Profile Changed': 'Your profile changed on another device. Close and reopen it to see the latest details.',
+	'Profile Not Saved': 'The server could not save your profile. Try again later.',
+	'Google Photo Unavailable': 'Couldn’t load your Google photo. Try again or choose one from your device.',
+	'Precondition Failed': 'Settings changed on another device. Close and reopen settings to try again.',
+	'Invalid Timezone': 'Choose a valid time zone.',
+	'Invalid Birth Date': 'Choose a birth date between 1900 and today.',
+	'Invalid Display Name': 'Use up to 60 characters for your name.',
+	'Invalid Profile Photo': 'Choose a different photo.',
+	'Invalid Cycle Length': 'Cycle length must be between 18 and 60 days.',
 	'Invalid Luteal Length': 'Luteal phase length must be between 10 and 16 days.',
 	'Active Pregnancy Must Be Ended First': 'End your current pregnancy before switching to another mode.',
 	'Pregnancy Already Active': 'Pregnancy mode is already active.',

@@ -29,6 +29,10 @@ export function formatShortDate(iso: string, locale = 'en'): string {
 	return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(parseIso(iso));
 }
 
+export function formatLongDate(iso: string, locale = 'en'): string {
+	return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(parseIso(iso));
+}
+
 export function formatMonthYear(year: number, monthIndex: number, locale = 'en'): string {
 	return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(
 		new Date(year, monthIndex, 1)

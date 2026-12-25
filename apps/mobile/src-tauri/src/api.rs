@@ -5,12 +5,14 @@ mod sharing;
 mod tracking;
 
 use crate::error::{Error, Result};
-use api_types::{Me, OtpRequest, OtpVerify, Platform, Problem, RefreshRequest, TokenPair};
+use api_types::{Me, Platform, Problem, TokenPair};
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use reqwest::{RequestBuilder, Response, StatusCode};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde::de::DeserializeOwned;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Build with `CYQLE_API_URL` set to point at another environment.
 const BASE_URL: &str = match option_env!("CYQLE_API_URL") {
@@ -18,12 +20,37 @@ const BASE_URL: &str = match option_env!("CYQLE_API_URL") {
     None => "https://cyqle-api-staging.ovpcasss.workers.dev",
 };
 
+/// Build with `CYQLE_NEON_AUTH_URL` set to the branch's Neon Auth base URL.
+const NEON_AUTH_URL: &str = match option_env!("CYQLE_NEON_AUTH_URL") {
+    Some(url) => url,
+    None => "https://ep-wandering-tooth-bist22mn.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth",
+};
+
+/// Origin sent to Neon Auth (must be in Neon Auth's trusted domains list).
+const NEON_AUTH_ORIGIN: &str = match option_env!("CYQLE_NEON_AUTH_ORIGIN") {
+    Some(origin) => origin,
+    None => "http://localhost:3000",
+};
+
+const DEFAULT_JWT_TTL_SECS: i64 = 15 * 60;
+
+#[derive(Deserialize)]
+struct NeonTokenResponse {
+    token: String,
+}
+
+#[derive(Deserialize)]
+struct NeonAuthResponse {
+    #[serde(default)]
+    token: Option<String>,
+}
+
 #[cfg(target_os = "ios")]
 pub const PLATFORM: Platform = Platform::Ios;
 #[cfg(not(target_os = "ios"))]
 pub const PLATFORM: Platform = Platform::Android;
 
-pub struct Api(reqwest::Client);
+pub struct Api(reqwest::Client, reqwest::Client);
 
 impl Api {
     pub fn new() -> Result<Self> {
@@ -39,56 +66,133 @@ impl Api {
             .map_err(Error::internal)?
             .with_root_certificates(roots)
             .with_no_client_auth();
-        let client = reqwest::Client::builder()
-            .tls_backend_preconfigured(tls)
+        let http = reqwest::Client::builder()
+            .tls_backend_preconfigured(tls.clone())
             .https_only(true)
             .timeout(Duration::from_secs(20))
             .build()?;
-        Ok(Self(client))
+        let image_http = reqwest::Client::builder()
+            .tls_backend_preconfigured(tls)
+            .https_only(true)
+            .timeout(Duration::from_secs(20))
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() >= 5
+                    || !crate::commands::google_photo::trusted(attempt.url())
+                {
+                    attempt.stop()
+                } else {
+                    attempt.follow()
+                }
+            }))
+            .build()?;
+        Ok(Self(http, image_http))
     }
 
     pub async fn request_code(&self, email: &str) -> Result<()> {
-        let body = OtpRequest {
-            email: email.into(),
-        };
-        let resp = self.post("/v1/auth/otp/request", &body, None).await?;
-        ok(resp).await
+        let body = serde_json::json!({ "email": email, "type": "sign-in" });
+        let resp = self
+            .neon_post("/email-otp/send-verification-otp", &body, None)
+            .await?;
+        neon_ok(resp).await
     }
 
     pub async fn verify_code(&self, email: &str, code: &str) -> Result<TokenPair> {
-        let body = OtpVerify {
-            email: email.into(),
-            code: code.into(),
-            platform: PLATFORM,
-        };
-        read(self.post("/v1/auth/otp/verify", &body, None).await?).await
+        let body = serde_json::json!({ "email": email, "otp": code });
+        let resp = self.neon_post("/sign-in/email-otp", &body, None).await?;
+        self.finish_neon_sign_in(resp).await
+    }
+
+    pub async fn sign_in_password(&self, email: &str, password: &str) -> Result<TokenPair> {
+        let body = serde_json::json!({ "email": email, "password": password });
+        let resp = self.neon_post("/sign-in/email", &body, None).await?;
+        self.finish_neon_sign_in(resp).await
+    }
+
+    pub async fn sign_up_password(
+        &self,
+        email: &str,
+        password: &str,
+        name: &str,
+    ) -> Result<TokenPair> {
+        let body = serde_json::json!({ "email": email, "password": password, "name": name });
+        let resp = self.neon_post("/sign-up/email", &body, None).await?;
+        self.finish_neon_sign_in(resp).await
+    }
+
+    /// Downloads a trusted Google profile picture (at most 2 MB, JPEG, PNG or WebP).
+    pub async fn image(&self, url: &str) -> Result<(String, Vec<u8>)> {
+        const MAX_BYTES: usize = 2_000_000;
+        let unavailable = || Error::Api("Google Photo Unavailable".into());
+        let url = reqwest::Url::parse(url).map_err(Error::internal)?;
+        if !crate::commands::google_photo::trusted(&url) {
+            return Err(unavailable());
+        }
+        let resp = self.1.get(url).send().await?;
+        let mime = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(|v| v.split(';').next().unwrap_or_default().trim().to_owned())
+            .unwrap_or_default();
+        if !resp.status().is_success()
+            || !crate::commands::google_photo::trusted(resp.url())
+            || !matches!(mime.as_str(), "image/jpeg" | "image/png" | "image/webp")
+            || resp.content_length().is_some_and(|n| n > MAX_BYTES as u64)
+        {
+            return Err(unavailable());
+        }
+        let bytes = resp.bytes().await?;
+        if bytes.len() > MAX_BYTES {
+            return Err(unavailable());
+        }
+        Ok((mime, bytes.to_vec()))
     }
 
     pub async fn google(&self, id_token: &str) -> Result<TokenPair> {
-        let body = api_types::GoogleSignIn {
-            id_token: id_token.into(),
-            platform: PLATFORM,
-        };
-        read(self.post("/v1/auth/google", &body, None).await?).await
+        let body = serde_json::json!({
+            "provider": "google",
+            "idToken": { "token": id_token }
+        });
+        let resp = self.neon_post("/sign-in/social", &body, None).await?;
+        self.finish_neon_sign_in(resp).await
     }
 
-    /// A 401 means the refresh token is dead: the session is over.
-    pub async fn refresh(&self, refresh_token: &str) -> Result<TokenPair> {
-        let body = RefreshRequest {
-            refresh_token: refresh_token.into(),
-        };
-        let resp = self.post("/v1/auth/refresh", &body, None).await?;
+    /// Exchanges a stored Neon Auth session token or cookie for a short-lived EdDSA JWT via `/token`.
+    /// A 401 means the session ended server-side.
+    pub async fn refresh(&self, session_token: &str) -> Result<TokenPair> {
+        let mut req = self.0.get(neon_url("/token")).header("origin", NEON_AUTH_ORIGIN);
+        req = apply_neon_auth(req, session_token);
+        let resp = req.send().await?;
         if resp.status() == StatusCode::UNAUTHORIZED {
             return Err(Error::SignedOut);
         }
-        read(resp).await
+        let body: NeonTokenResponse = neon_read(resp).await?;
+        let expires_in = jwt_ttl_secs(&body.token).unwrap_or(DEFAULT_JWT_TTL_SECS);
+        Ok(TokenPair {
+            access_token: body.token,
+            expires_in,
+            refresh_token: session_token.to_string(),
+        })
     }
 
-    pub async fn logout(&self, access_token: &str) -> Result<()> {
-        ok(self
-            .post("/v1/auth/logout", &(), Some(access_token))
-            .await?)
-        .await
+    pub async fn logout(&self, session_token: &str) -> Result<()> {
+        let resp = self
+            .neon_post("/sign-out", &serde_json::json!({}), Some(session_token))
+            .await?;
+        neon_ok(resp).await
+    }
+
+    async fn finish_neon_sign_in(&self, resp: Response) -> Result<TokenPair> {
+        if !resp.status().is_success() {
+            return Err(neon_problem(resp).await);
+        }
+        let header_token = extract_session_token(&resp);
+        let body: NeonAuthResponse = resp.json().await.unwrap_or(NeonAuthResponse { token: None });
+        let session_token = body
+            .token
+            .or(header_token)
+            .ok_or_else(|| Error::internal("Neon Auth did not return a session token"))?;
+        self.refresh(&session_token).await
     }
 
     /// The account settings and their version (the `ETag`, for `PATCH /v1/me`).
@@ -123,10 +227,106 @@ impl Api {
         }
         Ok(req.send().await?)
     }
+
+    async fn neon_post<B: Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+        session: Option<&str>,
+    ) -> Result<Response> {
+        let mut req = self
+            .0
+            .post(neon_url(path))
+            .header("origin", NEON_AUTH_ORIGIN)
+            .json(body);
+        if let Some(token) = session {
+            req = apply_neon_auth(req, token);
+        }
+        Ok(req.send().await?)
+    }
+}
+
+fn apply_neon_auth(req: RequestBuilder, session: &str) -> RequestBuilder {
+    if session.contains('=') {
+        req.header("cookie", session)
+    } else {
+        req.bearer_auth(session)
+    }
 }
 
 fn url(path: &str) -> String {
     format!("{BASE_URL}{path}")
+}
+
+fn neon_url(path: &str) -> String {
+    format!("{}{path}", NEON_AUTH_URL.trim_end_matches('/'))
+}
+
+fn extract_session_token(resp: &Response) -> Option<String> {
+    if let Some(tok) = resp
+        .headers()
+        .get("set-auth-token")
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| !s.is_empty())
+    {
+        return Some(tok.to_string());
+    }
+    for value in resp.headers().get_all("set-cookie") {
+        let Ok(cookie) = value.to_str() else {
+            continue;
+        };
+        if let Some(rest) = cookie.split(';').next()
+            && let Some((name, val)) = rest.split_once('=')
+            && name.contains("session_token")
+            && !val.is_empty()
+        {
+            return Some(rest.to_string());
+        }
+    }
+    None
+}
+
+fn jwt_ttl_secs(token: &str) -> Option<i64> {
+    let payload_b64 = token.split('.').nth(1)?;
+    let bytes = B64.decode(payload_b64).ok()?;
+    let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let exp = value.get("exp")?.as_i64()?;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_secs() as i64;
+    Some((exp - now).max(60))
+}
+
+async fn neon_read<T: DeserializeOwned>(resp: Response) -> Result<T> {
+    if resp.status().is_success() {
+        Ok(resp.json().await?)
+    } else {
+        Err(neon_problem(resp).await)
+    }
+}
+
+async fn neon_ok(resp: Response) -> Result<()> {
+    if resp.status().is_success() {
+        Ok(())
+    } else {
+        Err(neon_problem(resp).await)
+    }
+}
+
+async fn neon_problem(resp: Response) -> Error {
+    let status = resp.status();
+    match resp.json::<serde_json::Value>().await {
+        Ok(v) => {
+            let msg = v
+                .get("message")
+                .or_else(|| v.get("error"))
+                .and_then(|m| m.as_str())
+                .unwrap_or("Authentication failed");
+            Error::Api(msg.to_string())
+        }
+        Err(_) => Error::internal(format!("Auth HTTP {status}")),
+    }
 }
 
 /// The version from an `ETag: "<n>"` header.

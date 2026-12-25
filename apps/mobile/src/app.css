@@ -75,7 +75,8 @@ button {
 	padding: 0;
 	transition: background-color 150ms, color 150ms;
 }
-button:disabled { opacity: .5; cursor: default; }
+select, label:has(input:is([type=checkbox],[type=radio])) { cursor: pointer; }
+button:disabled, select:disabled, input:disabled { opacity: .5; cursor: not-allowed; }
 input, textarea, select {
 	accent-color: var(--accent);
 	font-size: max(1rem, 16px);

@@ -72,7 +72,7 @@ async function tracking(browser, url, options) {
 	await tab('Calendar').tap();
 	await current('Calendar');
 	await settle();
-	assert.equal(await page.locator('.months button').count(), 62, 'December and January both have 31 days');
+	assert.ok((await page.locator('.months button').count()) >= 365, 'continuous scroll calendar loads at least 13 months initially');
 	const buttons = await page.locator('nav button').evaluateAll((items) =>
 		items.map((item) => [item.offsetWidth, item.offsetHeight]));
 	assert.equal(buttons.length, 5);
@@ -105,6 +105,14 @@ async function tracking(browser, url, options) {
 	await page.locator('dialog').waitFor();
 	await back();
 	await page.locator('dialog').waitFor({ state: 'detached' });
+	const secondRowBox = await page.locator('.profile .row').nth(1).boundingBox();
+	assert.ok(secondRowBox);
+	await page.locator('.profile .row').first().tap();
+	await page.locator('dialog').waitFor();
+	await page.touchscreen.tap(secondRowBox.x + secondRowBox.width / 2, secondRowBox.y + secondRowBox.height / 2);
+	await page.locator('dialog').waitFor({ state: 'detached' });
+	await settle();
+	assert.equal(await page.locator('dialog').count(), 0);
 	await current('Profile');
 	for (const name of ['Insights', 'Log', 'Calendar', 'Cycle']) {
 		await back();

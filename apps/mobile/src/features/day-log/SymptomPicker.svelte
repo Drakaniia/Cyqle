@@ -26,7 +26,7 @@
 			<div class="chips">
 				{#each group.items as item (item.key)}
 					{@const selected = symptoms.includes(item.key)}
-					<button class="chip" aria-pressed={selected} {disabled} onclick={() => toggle(item.key)}>
+					<button type="button" class="chip" aria-pressed={selected} {disabled} onclick={() => toggle(item.key)}>
 						{#if selected}<Check size={15}/>{/if}
 						{symptomLabel(item.key, locale)}
 					</button>

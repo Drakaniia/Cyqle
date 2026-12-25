@@ -16,9 +16,13 @@ export function toCelsius(value: number, unit: Temperature): number {
 	return unit === 'f' ? fToC(value) : value;
 }
 
-export function formatTemp(celsius: number, unit: Temperature): string {
+export function formatTemp(celsius: number, unit: Temperature, locale = 'en'): string {
 	const v = displayTemp(celsius, unit);
-	return `${v.toFixed(2)} °${unit.toUpperCase()}`;
+	const formatted = new Intl.NumberFormat(locale, {
+		minimumFractionDigits: 2,
+		maximumFractionDigits: 2
+	}).format(v);
+	return `${formatted} °${unit.toUpperCase()}`;
 }
 
 export function tempBounds(unit: Temperature): { min: number; max: number; step: number; placeholder: string } {

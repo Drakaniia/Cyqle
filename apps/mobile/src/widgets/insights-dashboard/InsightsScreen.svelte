@@ -52,6 +52,10 @@
 
 	const insights = $derived(tracking?.insights ?? null);
 
+	const decimalFmt = $derived(
+		new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+	);
+
 	const cards = $derived.by(() => {
 		const out: string[] = [];
 		if (insights?.cycle_length) {
@@ -59,7 +63,7 @@
 			out.push(
 				t(
 					'insights.cycleAvg',
-					{ count: s.count, mean: s.mean.toFixed(1), min: s.min, max: s.max },
+					{ count: s.count, mean: decimalFmt.format(s.mean), min: s.min, max: s.max },
 					locale
 				)
 			);
@@ -67,7 +71,7 @@
 		if (insights?.period_length) {
 			const p = insights.period_length;
 			out.push(
-				t('insights.periodAvg', { count: p.count, mean: p.mean.toFixed(1) }, locale)
+				t('insights.periodAvg', { count: p.count, mean: decimalFmt.format(p.mean) }, locale)
 			);
 		}
 		if (insights && insights.regularity !== null) {
@@ -112,7 +116,7 @@
 			</article>
 		{/if}
 
-		<StatRings stats={tracking.insights} />
+		<StatRings stats={tracking.insights} {locale} />
 		<svg class="wave" viewBox="0 0 288 10" aria-hidden="true">
 			<path d="M0 5 q6 -7 12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 " fill="none" stroke="var(--line)" stroke-width="3"/>
 		</svg>

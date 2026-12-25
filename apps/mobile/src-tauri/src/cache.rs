@@ -20,6 +20,9 @@ pub const CATALOG: &str = "catalog";
 pub const LAST_SYNCED_AT: &str = "last_synced_at";
 /// `"1"` when the user chose to skip sign-in and track locally on this device.
 pub const GUEST_MODE: &str = "guest_mode";
+/// Google profile picture URL from the last Google sign-in, fetched only on request.
+pub const GOOGLE_PICTURE: &str = "google_picture";
+pub const DISCREET_NOTIF_KEY: &str = "discreet_notifications";
 
 impl Cache {
     /// Opens or creates the cache at `path`. A wrong key fails here, not on a later read.
@@ -47,6 +50,34 @@ impl Cache {
              on conflict (key) do update set value = excluded.value",
             params![key, value],
         )?;
+        Ok(())
+    }
+
+    pub fn save_guest_reminders(
+        &self,
+        items: Vec<api_types::ReminderPutItem>,
+        discreet: bool,
+    ) -> Result<()> {
+        let tx = self.0.unchecked_transaction()?;
+        tx.execute("delete from reminders", [])?;
+        for item in items {
+            let rule = api_types::Reminder {
+                id: format!("guest-{}", item.kind.as_str()),
+                kind: item.kind,
+                schedule: item.schedule,
+                enabled: item.enabled,
+                discreet_text: item.discreet_text,
+                label: item.label,
+                version: 1,
+            };
+            let json = serde_json::to_string(&rule).map_err(crate::error::Error::internal)?;
+            tx.execute(
+                "insert into reminders (id, kind, json) values (?1, ?2, ?3)",
+                params![rule.id, rule.kind.as_str(), json],
+            )?;
+        }
+        self.set(DISCREET_NOTIF_KEY, &discreet.to_string())?;
+        tx.commit()?;
         Ok(())
     }
 

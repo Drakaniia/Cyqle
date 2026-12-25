@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-google-photo"
+description = "Enables the google_photo command without any pre-configured scope."
+commands.allow = ["google_photo"]
+
+[[permission]]
+identifier = "deny-google-photo"
+description = "Denies the google_photo command without any pre-configured scope."
+commands.deny = ["google_photo"]

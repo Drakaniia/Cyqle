@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount, tick } from 'svelte';
 	import { t } from '#shared/i18n/index.ts';
 	import {
 		formatIso,
@@ -6,11 +7,14 @@
 		parseIso,
 		weekdayShortLabels
 	} from '#shared/lib/dates.ts';
+	import Sheet from '#shared/ui/Sheet.svelte';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
-	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import MonthGrid from './MonthGrid.svelte';
 	import type { Cycle } from '#entities/tracking/types.ts';
+
+	const INITIAL_PAST = 6;
+	const INITIAL_FUTURE = 6;
+	const LOAD_BATCH = 6;
 
 	let {
 		locale = 'en',
@@ -27,26 +31,110 @@
 	const tracking = $derived(trackingStore.data);
 	const todayIso = $derived(tracking?.today ?? formatIso(new Date()));
 
-	let year = $state(new Date().getFullYear());
-	let month = $state(new Date().getMonth());
-	let calendar = $state<HTMLElement>();
-	let travel = $state(0);
+	const monthIndex = (iso: string) => {
+		const d = parseIso(iso);
+		return d.getFullYear() * 12 + d.getMonth();
+	};
+
+	let startIdx = $state(0);
+	let endIdx = $state(0);
+	let root = $state<HTMLElement>();
+	let topSentinel = $state<HTMLElement>();
+	let bottomSentinel = $state<HTMLElement>();
 	let selected = $state<string | null>(null);
 	let busy = $state(false);
 	let confirmDeleteId = $state<string | null>(null);
+	let initialized = false;
+	let loadingEdge = false;
+
+	const months = $derived(
+		Array.from({ length: Math.max(0, endIdx - startIdx + 1) }, (_, i) => startIdx + i)
+	);
+
+	function scrollContainer(): HTMLElement | null {
+		return root?.closest<HTMLElement>('.panel') ?? null;
+	}
+
+	async function scrollToMonth(idx: number, behavior: 'auto' | 'smooth' | 'instant' = 'auto') {
+		await tick();
+		const el = root?.querySelector<HTMLElement>(`[data-month="${idx}"]`);
+		el?.scrollIntoView({ block: 'start', behavior });
+	}
+
+	function ensureRange(center: number) {
+		if (!initialized || center < startIdx || center > endIdx) {
+			startIdx = center - INITIAL_PAST;
+			endIdx = center + INITIAL_FUTURE;
+			initialized = true;
+			return true;
+		}
+		return false;
+	}
 
 	$effect(() => {
-		if (!active) confirmDeleteId = null;
+		if (!active) {
+			selected = null;
+			confirmDeleteId = null;
+		}
 	});
 
 	$effect(() => {
-		const initial = parseIso(target?.date ?? todayIso);
-		year = initial.getFullYear();
-		month = initial.getMonth();
+		const anchorIso = target?.date ?? todayIso;
+		const center = monthIndex(anchorIso);
+		ensureRange(center);
 		selected = target && target.date !== todayIso ? target.date : null;
 		confirmDeleteId = null;
-		travel = 0;
+		if (active) void scrollToMonth(center, 'auto');
 	});
+
+	onMount(() => {
+		const container = scrollContainer();
+		const observer = new IntersectionObserver(
+			async (entries) => {
+				if (loadingEdge || !entries.some((e) => e.isIntersecting)) return;
+				loadingEdge = true;
+				try {
+					const hitTop = entries.some((e) => e.target === topSentinel && e.isIntersecting);
+					const hitBottom = entries.some((e) => e.target === bottomSentinel && e.isIntersecting);
+					if (hitTop && container) {
+						const prevHeight = container.scrollHeight;
+						const prevTop = container.scrollTop;
+						startIdx -= LOAD_BATCH;
+						await tick();
+						container.scrollTop = prevTop + (container.scrollHeight - prevHeight);
+					} else if (hitBottom) {
+						endIdx += LOAD_BATCH;
+						await tick();
+					}
+				} finally {
+					loadingEdge = false;
+				}
+			},
+			{ root: container, rootMargin: '400px 0px' }
+		);
+		if (topSentinel) observer.observe(topSentinel);
+		if (bottomSentinel) observer.observe(bottomSentinel);
+		return () => observer.disconnect();
+	});
+
+	export function hasDetail(): boolean {
+		return selected !== null;
+	}
+
+	export function closeDetail(): boolean {
+		if (selected === null) return false;
+		selected = null;
+		confirmDeleteId = null;
+		return true;
+	}
+
+	function jumpToToday() {
+		const idx = monthIndex(todayIso);
+		ensureRange(idx);
+		selected = null;
+		confirmDeleteId = null;
+		void scrollToMonth(idx, 'smooth');
+	}
 
 	const weekdays = $derived(weekdayShortLabels(locale));
 	const forecast = $derived(
@@ -54,7 +142,6 @@
 			? tracking.prediction.Cycle
 			: null
 	);
-
 
 	function findCycle(iso: string): Cycle | null {
 		for (const c of tracking?.cycles ?? []) {
@@ -77,15 +164,6 @@
 	function isOvulation(iso: string): boolean {
 		if (!forecast) return false;
 		return tracking?.current_mode !== 'perimenopause' && forecast.next.some((p) => p.precise && p.ovulation === iso);
-	}
-
-	function stepMonth(delta: number) {
-		const d = new Date(year, month + delta, 1);
-		travel = Math.sign(delta) * (document.documentElement.dir === 'rtl' ? -26 : 26);
-		year = d.getFullYear();
-		month = d.getMonth();
-		selected = confirmDeleteId = null;
-		calendar?.scrollIntoView({ block: 'start' });
 	}
 
 	const selectedIso = $derived(selected ?? todayIso);
@@ -118,85 +196,105 @@
 	}
 </script>
 
-<section class="calendar" bind:this={calendar}>
+<section class="calendar" bind:this={root}>
 	<header>
-		<button class="icon-btn" aria-label={t('calendar.prevMonth')} onclick={() => stepMonth(-1)}><ChevronLeft/></button>
 		<h1>{t('calendar.title')}</h1>
-		<button class="icon-btn" aria-label={t('calendar.nextMonth')} onclick={() => stepMonth(1)}><ChevronRight/></button>
+		<button type="button" class="link today-btn" onclick={jumpToToday}>{t('common.today')}</button>
 	</header>
 	<div class="legend">
 		<span class="period">{t('calendar.legend.period')}</span>
 		<span class="predicted">{t('calendar.legend.predicted')}</span>
 		{#if tracking?.current_mode !== 'perimenopause'}<span class="fertile">{t('calendar.legend.fertile')}</span>{/if}
+		{#if tracking?.current_mode !== 'perimenopause'}<span class="glyph">◇ {t('calendar.legend.ovulation')}</span>{/if}
+		<span class="glyph">• {t('calendar.legend.logged')}</span>
 	</div>
 	<div class="weekdays" aria-hidden="true">
 		{#each weekdays as wd, i (i)}<span>{wd}</span>{/each}
 	</div>
-	{#key year * 12 + month}
-		<div class="months" class:arrive={travel !== 0} style:--travel={`${travel}px`}>
-			{#each [0,1] as offset (offset)}
-				<MonthGrid {year} month={month + offset} {locale} today={todayIso} selected={selectedIso}
-					{tracking} onSelect={date => { selected = selected === date ? null : date; confirmDeleteId = null; }} />
-			{/each}
-		</div>
-	{/key}
-	<div class="legend">
-		{#if tracking?.current_mode !== 'perimenopause'}◇ {t('calendar.legend.ovulation')}{/if}
-		• {t('calendar.legend.logged')}
-		<button class="link" onclick={() => stepMonth((parseIso(todayIso).getFullYear() - year) * 12 + parseIso(todayIso).getMonth() - month)}>{t('common.today')}</button>
+	<div class="sentinel" bind:this={topSentinel} aria-hidden="true"></div>
+	<div class="months">
+		{#each months as idx (idx)}
+			<div class="month-slot" data-month={idx}>
+				<MonthGrid
+					year={Math.floor(idx / 12)}
+					month={idx % 12}
+					{locale}
+					today={todayIso}
+					selected={selected ?? ''}
+					{tracking}
+					onSelect={(date) => {
+						selected = selected === date ? null : date;
+						confirmDeleteId = null;
+					}}
+				/>
+			</div>
+		{/each}
 	</div>
-	{#if selected}
-		<article class="detail" aria-live="polite">
-			<div class="detail-head">
-				<strong>{formatShortDate(selectedIso, locale)}</strong>
-				{#if selectedCycle}{t('calendar.day.period')}
-				{:else if isPredicted(selectedIso)}{t('calendar.day.predicted')}
-				{:else if isOvulation(selectedIso)}{t('calendar.day.ovulation')}
-				{:else if isFertile(selectedIso)}{t('calendar.day.fertile')}{/if}
-				<button class="link" onclick={() => selected = null}>{t('common.done')}</button>
-			</div>
-			{#if isFertile(selectedIso)}<p class="muted">{t('fertility.disclaimer')}</p>{/if}
-			{#if trackingStore.error}<p class="error" role="alert">{trackingStore.error}</p>{/if}
-			<div class="actions">
-				{#if selectedIso <= todayIso}
-					<button class="btn primary" onclick={() => onOpenLog(selectedIso)}>{t('calendar.day.openLog', {date: formatShortDate(selectedIso, locale)}, locale)}</button>
-					{#if canEndOngoingHere}
-						<button class="btn" disabled={busy || trackingStore.offline} onclick={endHere}>{t('calendar.day.endPeriod')}</button>
-					{:else if !selectedCycle}
-						<button class="btn" disabled={busy || trackingStore.offline} onclick={startHere}>{t('calendar.day.startPeriod')}</button>
-					{/if}
-					{#if selectedCycle}
-						{@const cycle = selectedCycle}
-						<button class="btn danger" disabled={busy || trackingStore.offline}
-							onclick={() => confirmDeleteId === cycle.id ? removeCycle(cycle) : confirmDeleteId = cycle.id}>
-							{confirmDeleteId === cycle.id ? t('calendar.day.confirmDelete', { start: formatShortDate(cycle.start, locale) }, locale) : t('calendar.day.deletePeriod')}
-						</button>
-					{/if}
-				{:else}
-					<p class="muted">{t('calendar.future')}</p>
-				{/if}
-			</div>
-		</article>
-	{/if}
+	<div class="sentinel" bind:this={bottomSentinel} aria-hidden="true"></div>
 </section>
 
+{#if selected}
+	<Sheet title={formatShortDate(selectedIso, locale)} onClose={closeDetail}>
+		<div class="detail-meta">
+			{#if selectedCycle}{t('calendar.day.period')}
+			{:else if isPredicted(selectedIso)}{t('calendar.day.predicted')}
+			{:else if isOvulation(selectedIso)}{t('calendar.day.ovulation')}
+			{:else if isFertile(selectedIso)}{t('calendar.day.fertile')}{/if}
+		</div>
+		{#if isFertile(selectedIso)}<p class="muted">{t('fertility.disclaimer')}</p>{/if}
+		{#if trackingStore.error}<p class="error" role="alert">{trackingStore.error}</p>{/if}
+		<div class="actions">
+			{#if selectedIso <= todayIso}
+				<button type="button" class="btn primary" onclick={() => onOpenLog(selectedIso)}>
+					{t('calendar.day.openLog', { date: formatShortDate(selectedIso, locale) }, locale)}
+				</button>
+				{#if canEndOngoingHere}
+					<button type="button" class="btn" disabled={busy || trackingStore.offline} onclick={endHere}>
+						{t('calendar.day.endPeriod')}
+					</button>
+				{:else if !selectedCycle}
+					<button type="button" class="btn" disabled={busy || trackingStore.offline} onclick={startHere}>
+						{t('calendar.day.startPeriod')}
+					</button>
+				{/if}
+				{#if selectedCycle}
+					{@const cycle = selectedCycle}
+					<button
+						type="button"
+						class="btn danger"
+						disabled={busy || trackingStore.offline}
+						onclick={() => (confirmDeleteId === cycle.id ? removeCycle(cycle) : (confirmDeleteId = cycle.id))}
+					>
+						{confirmDeleteId === cycle.id
+							? t('calendar.day.confirmDelete', { start: formatShortDate(cycle.start, locale) }, locale)
+							: t('calendar.day.deletePeriod')}
+					</button>
+				{/if}
+			{:else}
+				<p class="muted">{t('calendar.future')}</p>
+			{/if}
+		</div>
+	</Sheet>
+{/if}
+
 <style>
-	.calendar, .months { display: grid; gap: 16px; }
+	.calendar, .months { display: grid; gap: 14px; }
 	.calendar { overflow: clip; overflow-clip-margin: 5px; }
-	.months { gap: 25px; }
-	header, .legend, .detail-head, .actions { display: flex; align-items: center; gap: 10px; }
+	.months { gap: 26px; }
+	.month-slot { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 52px); }
+	.sentinel { height: 1px; }
+	header, .legend, .actions { display: flex; align-items: center; gap: 10px; }
 	header { justify-content: space-between; }
-	:global([dir=rtl]) header :global(svg) { transform: scaleX(-1); }
 	h1 { font-size: 1.82rem; }
-	.legend { justify-content: center; flex-wrap: wrap; color: var(--muted); font-size: .8rem; gap: 12px; }
-	.legend span::before { display: inline-block; content: ''; height: 10px; width: 10px; border-radius: 50%; margin-inline-end: 5px; }
+	.today-btn { min-height: 44px; padding-inline: 8px; }
+	.legend { justify-content: flex-start; flex-wrap: wrap; color: var(--muted); font-size: .8rem; gap: 8px 12px; }
+	.legend span:not(.glyph)::before { display: inline-block; content: ''; height: 10px; width: 10px; border-radius: 50%; margin-inline-end: 5px; }
 	.period::before { background: var(--rose); }
 	.predicted::before { background: var(--blush); border: 1px dashed var(--accent); }
 	.fertile::before { background: var(--sky); }
-	.weekdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-weight: 610; font-size: .8rem; padding-block: 10px; background: var(--bg); position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; }
-	.detail { position: sticky; bottom: var(--nav-height); background: var(--bg); padding: 8px 0 14px; border-top: 1px solid var(--line); z-index: 3; }
-	.detail-head .link { margin-inline-start: auto; }
-	p { font-size: .87rem; margin-bottom: 8px; }
-	.actions { flex-wrap: wrap; gap: 6px; }
+	.weekdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-weight: 610; font-size: .8rem; padding-block: 10px; background: var(--bg); position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; border-bottom: 1px solid var(--line); }
+	.detail-meta { font-weight: 600; color: var(--muted); font-size: .95rem; }
+	p { font-size: .87rem; }
+	.actions { flex-wrap: wrap; gap: 8px; }
 	.btn { min-height: 44px; flex: 1 auto; padding: 9px 12px; font-size: .91rem; }
 </style>

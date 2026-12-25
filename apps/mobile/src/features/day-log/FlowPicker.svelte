@@ -16,7 +16,7 @@
 	<h2>{t('log.flow', undefined, locale)}</h2>
 	<div class="levels">
 		{#each levels as level, i (level)}
-			<button aria-pressed={flow === level} {disabled} onclick={() => flow = level}>
+			<button type="button" aria-pressed={flow === level} {disabled} onclick={() => flow = level}>
 				<span>
 					{#if level}
 						<Droplet size={15 + i * 3} fill={colors[i]} strokeWidth={1.5}/>

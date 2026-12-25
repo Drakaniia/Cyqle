@@ -85,11 +85,20 @@ async fn push_guest_data<R: Runtime>(
         )
     };
 
-    if has_me {
+    // Personal details only travel via the explicit post-sign-in choice.
+    if has_me
+        && (me.locale != "en"
+            || me.timezone != "UTC"
+            || me.typical_cycle_length.is_some()
+            || me.luteal_length.is_some()
+            || me.units.temperature != api_types::Temperature::C)
+    {
         let patch = MePatch {
-            units: Some(me.units),
-            typical_cycle_length: me.typical_cycle_length,
-            luteal_length: Some(me.luteal_length),
+            locale: (me.locale != "en").then_some(me.locale),
+            timezone: (me.timezone != "UTC").then_some(me.timezone),
+            units: (me.units.temperature != api_types::Temperature::C).then_some(me.units),
+            typical_cycle_length: me.typical_cycle_length.map(Some),
+            luteal_length: me.luteal_length.map(Some),
             ..MePatch::default()
         };
         state

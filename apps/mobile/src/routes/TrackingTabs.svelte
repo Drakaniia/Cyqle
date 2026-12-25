@@ -1,7 +1,10 @@
 <script lang="ts">
 	import type { LockStatus, Me } from '#shared/api/core.ts';
+	import { t } from '#shared/i18n/index.ts';
 	import { formatIso } from '#shared/lib/dates.ts';
+	import Sheet from '#shared/ui/Sheet.svelte';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
+	import type { Profile } from '#entities/tracking/types.ts';
 	import OfflineBanner from '#widgets/offline-banner/OfflineBanner.svelte';
 	import BottomNav from '#widgets/bottom-nav/BottomNav.svelte';
 	import type { Tab } from '#widgets/bottom-nav/tabs.ts';
@@ -15,38 +18,93 @@
 	import RemindersSheet from '#features/reminders/RemindersSheet.svelte';
 	import SharingSheet from '#features/partner-sharing/SharingSheet.svelte';
 	import PrivacySheet from '#features/privacy/PrivacySheet.svelte';
+	import EditProfileSheet from '#features/profile-settings/EditProfileSheet.svelte';
+	import RegionSheet from '#features/profile-settings/RegionSheet.svelte';
+	import TransferProfileSheet from '#features/profile-settings/TransferProfileSheet.svelte';
 	import TabPager from './TabPager.svelte';
 
-	let { me, signedIn, error, onSignIn, onSignOut, onSaved, onLockChanged, onAccountDeleted }: {
+	let {
+		me,
+		signedIn,
+		pendingGuestProfile = null,
+		error,
+		onSignIn,
+		onSignOut,
+		onSaved,
+		onTransferDone,
+		onLockChanged,
+		onAccountDeleted
+	}: {
 		me: Me | null;
 		signedIn: boolean;
+		pendingGuestProfile?: Profile | null;
 		error: string | null;
 		onSignIn: () => void;
 		onSignOut: () => void;
 		onSaved: () => void;
+		onTransferDone: () => void;
 		onLockChanged: (next: LockStatus) => void;
 		onAccountDeleted: () => void;
 	} = $props();
 
-	type Sheet = 'mode' | 'settings' | 'reminders' | 'sharing' | 'privacy';
-	let sheet = $state<Sheet | null>(null);
+	type ActiveSheet = 'edit' | 'mode' | 'settings' | 'region' | 'reminders' | 'sharing' | 'privacy';
+	let sheet = $state<ActiveSheet | null>(null);
 	let sharing = $state<SharingSheet>();
+	let calendar = $state<CalendarScreen>();
 	let log = $state<DayLogSheet>();
 	let pager: TabPager;
 	let visits = $state<Tab[]>(['home']);
 	const active = $derived(visits[visits.length - 1]);
-	const locale = $derived(me?.locale ?? 'en');
+	const effectiveMe = $derived(trackingStore.data?.me ?? me);
+	const locale = $derived(effectiveMe?.locale ?? 'en');
 	const today = $derived(trackingStore.data?.today ?? formatIso(new Date()));
+	const showTransfer = $derived(
+		Boolean(
+			pendingGuestProfile &&
+				signedIn &&
+				!trackingStore.syncing &&
+				effectiveMe &&
+				effectiveMe.id !== 'guest' &&
+				!sameProfile(pendingGuestProfile, effectiveMe.profile)
+		)
+	);
 	let calendarTarget = $state<{ date: string } | null>(null);
 	let logDate = $state<string | null>(null);
 
+	$effect(() => {
+		if (
+			pendingGuestProfile &&
+			signedIn &&
+			!trackingStore.syncing &&
+			effectiveMe &&
+			effectiveMe.id !== 'guest' &&
+			sameProfile(pendingGuestProfile, effectiveMe.profile)
+		) {
+			onTransferDone();
+		}
+	});
+
+	function sameProfile(a?: Profile, b?: Profile): boolean {
+		return (
+			(a?.display_name ?? null) === (b?.display_name ?? null) &&
+			(a?.birth_date ?? null) === (b?.birth_date ?? null) &&
+			(a?.avatar ?? 'lavender') === (b?.avatar ?? 'lavender') &&
+			(a?.photo ?? null) === (b?.photo ?? null)
+		);
+	}
+
 	export function canGoBack() {
-		return sheet !== null || visits.length > 1;
+		return showTransfer || sheet !== null || Boolean(calendar?.hasDetail()) || visits.length > 1;
 	}
 
 	export function back() {
+		if (showTransfer) {
+			onTransferDone();
+			return;
+		}
 		if (sheet === 'sharing' && sharing?.backToList()) return;
 		if (sheet) closeSheet();
+		else if (calendar?.closeDetail()) return;
 		else if (visits.length > 1) visits.pop();
 	}
 
@@ -62,7 +120,7 @@
 				if (log) log.changeDate(date);
 				else logDate = date;
 			}
-			pager.scrollToTop(next);
+			if (next !== 'calendar') pager.scrollToTop(next);
 		}
 		visits.push(next);
 	}
@@ -87,7 +145,7 @@
 
 		{#if tab === 'home'}
 			<HomeScreen
-				{me}
+				me={effectiveMe}
 				onOpenLog={openLog}
 				onCalendar={(date) => navigate('calendar', date)}
 				onInsights={() => navigate('insights')}
@@ -96,9 +154,12 @@
 			/>
 		{:else if tab === 'profile'}
 			<ProfileScreen
+				me={effectiveMe}
 				{signedIn}
+				onOpenEdit={() => (sheet = 'edit')}
 				onOpenMode={() => (sheet = 'mode')}
 				onOpenReminders={() => (sheet = 'reminders')}
+				onOpenRegion={() => (sheet = 'region')}
 				onOpenSharing={() => (sheet = 'sharing')}
 				onOpenPrivacy={() => (sheet = 'privacy')}
 				onOpenSettings={() => (sheet = 'settings')}
@@ -106,9 +167,9 @@
 				{onSignOut}
 			/>
 		{:else if tab === 'calendar'}
-			<CalendarScreen target={calendarTarget} active={active === tab} {locale} onOpenLog={openLog} />
+			<CalendarScreen bind:this={calendar} target={calendarTarget} active={active === tab} {locale} onOpenLog={openLog} />
 		{:else if tab === 'insights'}
-			<InsightsScreen {me} onOpenSettings={() => (sheet = 'settings')} />
+			<InsightsScreen me={effectiveMe} onOpenSettings={() => (sheet = 'settings')} />
 		{:else}
 			<DayLogSheet
 				bind:this={log}
@@ -121,9 +182,28 @@
 	{/snippet}
 </TabPager>
 
+{#if sheet === 'edit'}
+	<EditProfileSheet
+		profile={effectiveMe?.profile}
+		{today}
+		{signedIn}
+		{onSaved}
+		onClose={closeSheet}
+	/>
+{/if}
+{#if sheet === 'region'}
+	<RegionSheet
+		me={effectiveMe}
+		{today}
+		{signedIn}
+		{onSaved}
+		onClose={closeSheet}
+	/>
+{/if}
 <FertilitySettingsSheet
 	open={sheet === 'settings'}
-	me={trackingStore.data?.me ?? me}
+	me={effectiveMe}
+	{signedIn}
 	{locale}
 	onClose={closeSheet}
 	{onSaved}
@@ -139,6 +219,31 @@
 	onClose={closeSheet}
 />
 <RemindersSheet open={sheet === 'reminders'} {today} {locale} onClose={closeSheet} />
-<SharingSheet bind:this={sharing} open={sheet === 'sharing'} {locale} onClose={closeSheet} />
+{#if signedIn}
+	<SharingSheet bind:this={sharing} open={sheet === 'sharing'} {locale} onClose={closeSheet} />
+{:else if sheet === 'sharing'}
+	<Sheet title={t('profile.sharing', undefined, locale)} onClose={closeSheet}>
+		<p class="muted">{t('profile.sharingHint', undefined, locale)}</p>
+		<button
+			type="button"
+			class="btn primary"
+			onclick={() => {
+				closeSheet();
+				onSignIn();
+			}}
+		>
+			{t('common.signIn', undefined, locale)}
+		</button>
+	</Sheet>
+{/if}
 <PrivacySheet open={sheet === 'privacy'} onClose={closeSheet} {onLockChanged} {onAccountDeleted} />
+{#if showTransfer && pendingGuestProfile}
+	<TransferProfileSheet
+		guest={pendingGuestProfile}
+		account={effectiveMe?.profile}
+		{locale}
+		{onSaved}
+		onClose={onTransferDone}
+	/>
+{/if}
 <BottomNav {active} onSelect={navigate} />

@@ -8,7 +8,7 @@ use crate::sync;
 use api_types::{
     BbtLog, BbtLogPut, Cycle, CycleCreate, CyclePatch, DayLog, DayLogPut, ExcludeReason, LifeStage,
     LifeStageCreate, LifeStageEntry, Me, MePatch, Pregnancy, PregnancyCreate, PregnancyOutcome,
-    PregnancyPatch, SymptomCatalog, Temperature, TestLog, TestLogPut, TestResult, TestType, Units,
+    PregnancyPatch, SymptomCatalog, TestLog, TestLogPut, TestResult, TestType,
 };
 use chrono::NaiveDate;
 use cycle_engine::{BbtReading, BbtShift, Input, Insights, Mode, Period, Phase, Prediction, Stage};
@@ -30,7 +30,7 @@ pub struct SymptomPhaseCount {
 /// Everything the Home, Calendar, Daily log and Insights screens show, from the cache.
 #[derive(Serialize)]
 pub struct Tracking {
-    /// The device's local date. Predictions are computed for it.
+    /// The local date in the selected time zone. Predictions are computed for it.
     today: NaiveDate,
     /// Oldest first.
     cycles: Vec<Cycle>,
@@ -89,9 +89,7 @@ pub async fn get_tracking(app: AppHandle, core: State<'_, Core>) -> Result<Track
     let last_synced_at: Option<i64> = cache
         .get(cache::LAST_SYNCED_AT)?
         .and_then(|s| s.parse().ok());
-    // shortcut: the device's date, while the server uses `users.timezone`. They differ only for
-    // a user away from their home timezone; use `me.timezone` once a tz database ships.
-    let today = chrono::Local::now().date_naive();
+    let today = super::settings::today(me.as_ref());
     let stages = build_engine_stages(&life_stages, &pregnancies);
     let current_mode = life_stages
         .iter()
@@ -218,7 +216,7 @@ pub async fn save_cycle_basics(
         let cache = state.cache(&app)?;
         if typical_length.is_some() {
             cache.patch_guest_me(&MePatch {
-                typical_cycle_length: typical_length,
+                typical_cycle_length: Some(typical_length),
                 ..MePatch::default()
             })?;
         }
@@ -237,7 +235,7 @@ pub async fn save_cycle_basics(
     }
     if typical_length.is_some() {
         let patch = MePatch {
-            typical_cycle_length: typical_length,
+            typical_cycle_length: Some(typical_length),
             ..MePatch::default()
         };
         state
@@ -525,38 +523,6 @@ pub async fn update_cycle_exclusion(
     sync::pull(&mut state, &app, api).await
 }
 
-/// Updates temperature unit (°C/°F) and/or manual luteal-length override (10 to 16, or null).
-#[tauri::command]
-pub async fn save_fertility_settings(
-    app: AppHandle,
-    core: State<'_, Core>,
-    temperature: Option<Temperature>,
-    luteal_length: Option<Option<i32>>,
-) -> Result<()> {
-    let api = &core.api;
-    let mut state = core.lock().await;
-    let patch = MePatch {
-        units: temperature.map(|temperature| Units { temperature }),
-        luteal_length,
-        ..MePatch::default()
-    };
-    if !state.signed_in(&app)? {
-        return state.cache(&app)?.patch_guest_me(&patch);
-    }
-    state
-        .authed(&app, api, |t| {
-            let patch = &patch;
-            async move {
-                let Some((_, version)) = api.me(&t).await? else {
-                    return Ok(None);
-                };
-                api.patch_me(&t, version, patch).await
-            }
-        })
-        .await?;
-    sync::pull(&mut state, &app, api).await
-}
-
 /// Switches the user's life stage (Period, TTC, Perimenopause) via `POST /v1/life-stages`.
 #[tauri::command]
 pub async fn switch_life_stage(
@@ -572,7 +538,7 @@ pub async fn switch_life_stage(
         cache.upsert_life_stage(&LifeStageEntry {
             id: guest_id("guest-stage"),
             mode,
-            started_on: started_on.unwrap_or_else(|| chrono::Local::now().date_naive()),
+            started_on: started_on.unwrap_or(super::settings::today(Some(&cache.guest_me()?))),
             ended_on: None,
             version: 1,
         })?;
@@ -610,7 +576,7 @@ pub async fn start_pregnancy(
     if !state.signed_in(&app)? {
         let cache = state.cache(&app)?;
         let stage_id = guest_id("guest-stage");
-        let start_date = started_on.unwrap_or_else(|| chrono::Local::now().date_naive());
+        let start_date = started_on.unwrap_or(super::settings::today(Some(&cache.guest_me()?)));
         cache.upsert_life_stage(&LifeStageEntry {
             id: stage_id.clone(),
             mode: LifeStage::Pregnancy,
@@ -672,7 +638,9 @@ pub async fn update_pregnancy(
             if let Some(due_override) = patch.due_override {
                 p.due_override = due_override;
             }
-            p.due_date = p.due_override.unwrap_or_else(|| p.lmp_date + chrono::Days::new(280));
+            p.due_date = p
+                .due_override
+                .unwrap_or_else(|| p.lmp_date + chrono::Days::new(280));
             if let Some(outcome) = patch.outcome {
                 p.outcome = outcome;
             }
@@ -692,7 +660,7 @@ pub async fn update_pregnancy(
                 mode: next_mode,
                 started_on: patch
                     .ended_on
-                    .unwrap_or_else(|| chrono::Local::now().date_naive()),
+                    .unwrap_or(super::settings::today(Some(&cache.guest_me()?))),
                 ended_on: None,
                 version: 1,
             })?;
