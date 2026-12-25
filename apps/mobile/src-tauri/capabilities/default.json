@@ -45,6 +45,7 @@
     "allow-update-share-scopes",
     "allow-revoke-share",
     "allow-get-partner-summary",
+    "allow-set-partner-control",
     "allow-share-action",
     "allow-take-partner-invite",
     "allow-partner-reminder",

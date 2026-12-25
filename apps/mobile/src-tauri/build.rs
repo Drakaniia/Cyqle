@@ -37,6 +37,7 @@ const COMMANDS: &[&str] = &[
     "update_share_scopes",
     "revoke_share",
     "get_partner_summary",
+    "set_partner_control",
     "share_action",
     "take_partner_invite",
     "partner_reminder",
