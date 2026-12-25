@@ -21,11 +21,13 @@
 	let {
 		open,
 		locale = 'en',
-		onClose
+		onClose,
+		onOpenFullControl
 	}: {
 		open: boolean;
 		locale?: string;
 		onClose: () => void;
+		onOpenFullControl?: (ownerId: string, name: string | null) => void;
 	} = $props();
 
 	const scopeLabels = $derived<{ id: ShareScope; title: string; hint: string }[]>([
@@ -53,6 +55,11 @@
 			id: 'fertile_window',
 			title: t('partner.scope.fertile_window.title', undefined, locale),
 			hint: t('partner.scope.fertile_window.hint', undefined, locale)
+		},
+		{
+			id: 'full_control',
+			title: t('partner.scope.full_control.title', undefined, locale),
+			hint: t('partner.scope.full_control.hint', undefined, locale)
 		}
 	]);
 
@@ -241,6 +248,12 @@
 				{locale}
 				{selfMe}
 				onEditSelf={selfMe ? () => (editingSelf = true) : undefined}
+				onOpenFullControl={onOpenFullControl
+					? (ownerId, name) => {
+							onClose();
+							onOpenFullControl(ownerId, name);
+						}
+					: undefined}
 				onBack={backToList}
 				onRevoked={() => {
 					viewingPartner = null;

@@ -270,7 +270,13 @@ export interface Tracking {
 	last_synced_at?: number | null;
 }
 
-export type ShareScope = 'period_dates' | 'predictions' | 'fertile_window' | 'edit_periods' | 'pregnancy';
+export type ShareScope =
+	| 'period_dates'
+	| 'predictions'
+	| 'fertile_window'
+	| 'edit_periods'
+	| 'pregnancy'
+	| 'full_control';
 
 export interface CheckIn {
 	grant_id: string;

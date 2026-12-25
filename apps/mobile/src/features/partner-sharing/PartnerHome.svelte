@@ -14,7 +14,8 @@
 		onExit,
 		onSignOut,
 		onAccepted,
-		onExpired
+		onExpired,
+		onOpenFullControl
 	}: {
 		invite: string;
 		initial: ShareGrant[];
@@ -22,6 +23,7 @@
 		onSignOut: () => void;
 		onAccepted: () => void;
 		onExpired: () => void;
+		onOpenFullControl?: (ownerId: string, name: string | null) => void;
 	} = $props();
 
 	let input = $state('');
@@ -135,6 +137,7 @@
 				{locale}
 				{selfMe}
 				onEditSelf={selfMe ? () => (editingSelf = true) : undefined}
+				{onOpenFullControl}
 				onRevoked={() => {
 					active = undefined;
 					void refresh();

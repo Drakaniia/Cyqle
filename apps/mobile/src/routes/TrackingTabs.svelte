@@ -17,6 +17,7 @@
 	import LifeStageSheet from '#features/life-stage/LifeStageSheet.svelte';
 	import RemindersSheet from '#features/reminders/RemindersSheet.svelte';
 	import SharingSheet from '#features/partner-sharing/SharingSheet.svelte';
+	import PartnerBanner from '#features/partner-sharing/PartnerBanner.svelte';
 	import PrivacySheet from '#features/privacy/PrivacySheet.svelte';
 	import EditProfileSheet from '#features/profile-settings/EditProfileSheet.svelte';
 	import RegionSheet from '#features/profile-settings/RegionSheet.svelte';
@@ -33,7 +34,10 @@
 		onSaved,
 		onTransferDone,
 		onLockChanged,
-		onAccountDeleted
+		onAccountDeleted,
+		partnerControlName = null,
+		onOpenFullControl,
+		onExitPartnerControl
 	}: {
 		me: Me | null;
 		signedIn: boolean;
@@ -45,6 +49,9 @@
 		onTransferDone: () => void;
 		onLockChanged: (next: LockStatus) => void;
 		onAccountDeleted: () => void;
+		partnerControlName?: string | null;
+		onOpenFullControl?: (ownerId: string, name: string | null) => void;
+		onExitPartnerControl?: () => void;
 	} = $props();
 
 	type ActiveSheet = 'edit' | 'mode' | 'settings' | 'region' | 'reminders' | 'sharing' | 'privacy';
@@ -132,6 +139,9 @@
 
 <TabPager bind:this={pager} {active} onSelect={navigate}>
 	{#snippet children(tab)}
+		{#if onExitPartnerControl}
+			<PartnerBanner name={partnerControlName} {locale} onExit={onExitPartnerControl} />
+		{/if}
 		<OfflineBanner
 			offline={trackingStore.offline}
 			syncing={trackingStore.syncing}
@@ -219,9 +229,15 @@
 	onClose={closeSheet}
 />
 <RemindersSheet {signedIn} open={sheet === 'reminders'} {today} {locale} onClose={closeSheet} />
-{#if signedIn}
-	<SharingSheet bind:this={sharing} open={sheet === 'sharing'} {locale} onClose={closeSheet} />
-{:else if sheet === 'sharing'}
+{#if signedIn && !onExitPartnerControl}
+	<SharingSheet
+		bind:this={sharing}
+		open={sheet === 'sharing'}
+		{locale}
+		onClose={closeSheet}
+		{onOpenFullControl}
+	/>
+{:else if sheet === 'sharing' && !onExitPartnerControl}
 	<Sheet title={t('profile.sharing', undefined, locale)} onClose={closeSheet}>
 		<p class="muted">{t('profile.sharingHint', undefined, locale)}</p>
 		<button

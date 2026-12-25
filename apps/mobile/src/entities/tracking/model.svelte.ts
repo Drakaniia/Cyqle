@@ -17,6 +17,7 @@ class TrackingStore {
 	offline = $state(false);
 	syncing = $state(false);
 	error = $state<string | null>(null);
+	partnerMode = $state(false);
 	private onSignedOut: (() => void) | null = null;
 
 	setSignedOutHandler(fn: () => void) {
@@ -39,7 +40,7 @@ class TrackingStore {
 			await core.sync();
 			this.offline = false;
 			this.data = await core.getTracking();
-			void core.rescheduleLocalNotifications().catch(() => {});
+			if (!this.partnerMode) void core.rescheduleLocalNotifications().catch(() => {});
 		} catch (e) {
 			if (isCoreError(e) && e.kind === 'offline') {
 				this.offline = true;
@@ -104,7 +105,11 @@ class TrackingStore {
 				throw e;
 			}
 		});
-		if (saved && ('timezone' in patch || 'typical_cycle_length' in patch || 'luteal_length' in patch)) {
+		if (
+			saved &&
+			!this.partnerMode &&
+			('timezone' in patch || 'typical_cycle_length' in patch || 'luteal_length' in patch)
+		) {
 			void core.rescheduleLocalNotifications().catch(() => {});
 		}
 		return saved;
@@ -150,6 +155,7 @@ class TrackingStore {
 		this.offline = false;
 		this.syncing = false;
 		this.error = null;
+		this.partnerMode = false;
 	}
 
 	private async runWrite(fn: () => Promise<void>): Promise<boolean> {

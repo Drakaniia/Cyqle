@@ -16,6 +16,7 @@
 		locale = 'en',
 		selfMe,
 		onEditSelf,
+		onOpenFullControl,
 		onBack,
 		onRevoked,
 		onExpired
@@ -25,6 +26,7 @@
 		locale?: string;
 		selfMe?: Me | null;
 		onEditSelf?: () => void;
+		onOpenFullControl?: (ownerId: string, name: string | null) => void;
 		onBack?: () => void;
 		onRevoked: () => void;
 		onExpired?: () => void;
@@ -109,6 +111,8 @@
 		<p class="muted" role="status">{t('partner.loading', undefined, locale)}</p>
 	{:else if summary}
 		{@const canEdit = summary.scopes.includes('edit_periods')}
+		{@const canFullControl = summary.scopes.includes('full_control')}
+		{@const ownerName = summary.owner?.display_name?.trim() || null}
 		{#if selfMe || summary.owner}
 			<CoupleCard
 				me={selfMe?.profile}
@@ -117,6 +121,19 @@
 				disabled={busy}
 				{onEditSelf}
 			/>
+		{/if}
+
+		{#if canFullControl && onOpenFullControl}
+			<button
+				type="button"
+				class="btn primary full-control-btn"
+				disabled={busy}
+				onclick={() => onOpenFullControl(ownerId, ownerName)}
+			>
+				{ownerName
+					? t('partner.openFullControl', { name: ownerName }, locale)
+					: t('partner.openFullControlGeneric', undefined, locale)}
+			</button>
 		{/if}
 
 		<p class="muted access">
