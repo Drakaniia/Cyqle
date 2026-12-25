@@ -1,24 +1,22 @@
 //! `GET/PATCH /v1/me`: account settings (locale, timezone, units, typical cycle length). The row version is the ETag.
 
+use crate::crypto::ServerKeys;
 use crate::db::as_user;
 use crate::error::{ApiError, ApiResult};
-use api_types::{Me, MePatch, Units};
+use api_types::{Me, MePatch, Profile, Units};
 use tokio_postgres::Client;
 use tokio_postgres::types::Type;
 use uuid::Uuid;
 
-/// Bounds of `users.typical_cycle_length` and `users.luteal_length`, as in the migrations.
-const MIN_CYCLE: i32 = 18;
-const MAX_CYCLE: i32 = 60;
-const MIN_LUTEAL: i32 = 10;
-const MAX_LUTEAL: i32 = 16;
+const PROFILE_COLUMN: &str = "users.profile_enc";
 
 /// The user's settings and their version.
-pub async fn get(client: &mut Client, user: Uuid) -> ApiResult<(Me, i32)> {
+pub async fn get(client: &mut Client, keys: &ServerKeys, user: Uuid) -> ApiResult<(Me, i32)> {
     let tx = as_user(client, user).await?;
     let rows = tx
         .query_typed(
-            "select locale, timezone, units::text, version, typical_cycle_length, luteal_length \
+            "select locale, timezone, units::text, version, typical_cycle_length, luteal_length, \
+             profile_enc, dek_wrapped, key_version \
              from users where id = $1 and deleted_at is null",
             &[(&user, Type::UUID)],
         )
@@ -29,8 +27,18 @@ pub async fn get(client: &mut Client, user: Uuid) -> ApiResult<(Me, i32)> {
         .ok_or_else(|| ApiError::client(404, "Account Not Found"))?;
     let units: Units = serde_json::from_str(row.get(2))
         .map_err(|e| ApiError::Internal(format!("users.units: {e}")))?;
+    let profile = match row.get::<_, Option<&[u8]>>(6) {
+        Some(ciphertext) => {
+            let dek = keys.unwrap_dek(user, row.get(7), row.get(8))?;
+            let bytes = dek.decrypt(user, PROFILE_COLUMN, ciphertext)?;
+            serde_json::from_slice(&bytes)
+                .map_err(|_| ApiError::Internal("Invalid stored profile".into()))?
+        }
+        None => Profile::default(),
+    };
     Ok((
         Me {
+            profile,
             id: user.to_string(),
             locale: row.get(0),
             timezone: row.get(1),
@@ -45,32 +53,24 @@ pub async fn get(client: &mut Client, user: Uuid) -> ApiResult<(Me, i32)> {
 /// Applies `patch` if the row is still at `if_match`. 412 when it moved on. Returns the new state.
 pub async fn patch(
     client: &mut Client,
+    keys: &ServerKeys,
     user: Uuid,
     if_match: i32,
     patch: &MePatch,
 ) -> ApiResult<(Me, i32)> {
-    if let Some(locale) = &patch.locale {
-        let ok = (2..=35).contains(&locale.len())
-            && locale
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-');
-        if !ok {
-            return Err(ApiError::client(400, "Invalid Locale"));
+    let tx = as_user(client, user).await?;
+    let (dek, today) = crate::write::read_context(&tx, keys, user).await?;
+    patch
+        .validate(today)
+        .map_err(|title| ApiError::client(400, title))?;
+    let profile_enc = match &patch.profile {
+        Some(profile) if *profile != Profile::default() => {
+            let bytes =
+                serde_json::to_vec(profile).map_err(|e| ApiError::Internal(e.to_string()))?;
+            Some(dek.encrypt(user, PROFILE_COLUMN, &bytes)?)
         }
-    }
-    if patch
-        .typical_cycle_length
-        .is_some_and(|l| !(MIN_CYCLE..=MAX_CYCLE).contains(&l))
-    {
-        return Err(ApiError::client(400, "Invalid Cycle Length"));
-    }
-    if patch
-        .luteal_length
-        .flatten()
-        .is_some_and(|l| !(MIN_LUTEAL..=MAX_LUTEAL).contains(&l))
-    {
-        return Err(ApiError::client(400, "Invalid Luteal Length"));
-    }
+        _ => None,
+    };
     let set_luteal = patch.luteal_length.is_some();
     let luteal_val = patch.luteal_length.flatten();
     let units = patch
@@ -79,7 +79,6 @@ pub async fn patch(
         .transpose()
         .map_err(|e| ApiError::Internal(format!("units: {e}")))?;
 
-    let tx = as_user(client, user).await?;
     if let Some(tz) = &patch.timezone {
         let known = tx
             .query_typed(
@@ -95,8 +94,9 @@ pub async fn patch(
         .execute_typed(
             "update users set locale = coalesce($3, locale), timezone = coalesce($4, timezone), \
                units = coalesce($5::text::jsonb, units), \
-               typical_cycle_length = coalesce($6, typical_cycle_length), \
+               typical_cycle_length = case when $9 then $6 else typical_cycle_length end, \
                luteal_length = case when $7 then $8 else luteal_length end, \
+               profile_enc = case when $10 then $11 else profile_enc end, \
                version = version + 1 \
              where id = $1 and version = $2 and deleted_at is null",
             &[
@@ -105,9 +105,12 @@ pub async fn patch(
                 (&patch.locale, Type::TEXT),
                 (&patch.timezone, Type::TEXT),
                 (&units, Type::TEXT),
-                (&patch.typical_cycle_length, Type::INT4),
+                (&patch.typical_cycle_length.flatten(), Type::INT4),
                 (&set_luteal, Type::BOOL),
                 (&luteal_val, Type::INT4),
+                (&patch.typical_cycle_length.is_some(), Type::BOOL),
+                (&patch.profile.is_some(), Type::BOOL),
+                (&profile_enc, Type::BYTEA),
             ],
         )
         .await?;
@@ -115,5 +118,5 @@ pub async fn patch(
         return Err(ApiError::client(412, "Precondition Failed"));
     }
     tx.commit().await?;
-    get(client, user).await
+    get(client, keys, user).await
 }

@@ -7,8 +7,8 @@ mod phase6;
 mod tracking;
 
 use crate::{
-    GoogleSignIn, LifeStage, Me, MePatch, OtpRequest, OtpVerify, Platform, Problem, RefreshRequest,
-    SessionInfo, Temperature, TokenPair, Units,
+    Avatar, GoogleSignIn, LifeStage, Me, MePatch, OtpRequest, OtpVerify, Platform, Problem,
+    Profile, RefreshRequest, SessionInfo, Temperature, TokenPair, Units,
 };
 
 #[derive(OpenApi)]
@@ -43,6 +43,8 @@ use crate::{
         Units,
         Me,
         MePatch,
+        Profile,
+        Avatar,
         LifeStage,
     )),
     modifiers(&SecurityAddon)

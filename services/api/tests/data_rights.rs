@@ -65,6 +65,35 @@ async fn export_soft_delete_and_30_day_purge_work_end_to_end() {
     .await
     .unwrap();
 
+    let (_, version) = me::get(&mut client, &keys, user).await.unwrap();
+    let profile = api_types::Profile {
+        display_name: Some("Sample name".into()),
+        birth_date: Some("2000-02-29".parse().unwrap()),
+        avatar: api_types::Avatar::Mint,
+        photo: None,
+    };
+    let patch = api_types::MePatch {
+        profile: Some(profile.clone()),
+        ..Default::default()
+    };
+    let (saved, version) = me::patch(&mut client, &keys, user, version, &patch)
+        .await
+        .unwrap();
+    assert_eq!(saved.profile, profile);
+    let row = client
+        .query_one("select profile_enc from users where id = $1", &[&user])
+        .await
+        .unwrap();
+    let stored: Vec<u8> = row.get(0);
+    assert!(!String::from_utf8_lossy(&stored).contains("Sample name"));
+    let region = api_types::MePatch {
+        locale: Some("en-PH".into()),
+        ..Default::default()
+    };
+    let (_, version) = me::patch(&mut client, &keys, user, version, &region)
+        .await
+        .unwrap();
+
     // Encrypted R2-style store round-trips ciphertext and decrypts back to JSON.
     let store = MemoryStore(Mutex::new(HashMap::new()));
     let resp = data_rights::create_stored_export(&mut client, &keys, user, 1_700_000_100, &store)
@@ -87,13 +116,25 @@ async fn export_soft_delete_and_30_day_purge_work_end_to_end() {
     assert_eq!(bundle.cycles.len(), 1);
     assert_eq!(bundle.me.id, user.to_string());
 
+    assert_eq!(bundle.me.profile, profile);
+    assert_eq!(bundle.me.locale, "en-PH");
+    let reset = api_types::MePatch {
+        profile: Some(Default::default()),
+        ..Default::default()
+    };
+    let (reset, _) = me::patch(&mut client, &keys, user, version, &reset)
+        .await
+        .unwrap();
+    assert_eq!(reset.profile, api_types::Profile::default());
+    assert_eq!(reset.locale, "en-PH");
+
     // Delete account: soft-locks immediately and revokes refresh token.
     let del = data_rights::delete_account(&mut client, user)
         .await
         .unwrap();
     assert_eq!(del.purge_after - del.deleted_at, 30 * 24 * 3600);
 
-    let err = me::get(&mut client, user).await.unwrap_err();
+    let err = me::get(&mut client, &keys, user).await.unwrap_err();
     assert_eq!(status(err), 404);
 
     let err = session::refresh(&client, &keys, &jwt, &pair.refresh_token, 1_700_000_200)

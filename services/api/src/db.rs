@@ -72,3 +72,38 @@ pub async fn create_user(client: &Client, keys: &ServerKeys, email: &str) -> Res
         .await?;
     Ok(id)
 }
+
+/// Inserts a user linked to a Neon Auth subject id. Email is optional because some tokens omit it.
+pub async fn create_user_with_neon_auth(
+    client: &Client,
+    keys: &ServerKeys,
+    neon_auth_user_id: &str,
+    email: Option<&str>,
+) -> Result<Uuid, DbError> {
+    let id = random_uuid()?;
+    let (dek, dek_wrapped) = keys.new_dek(id)?;
+    let (email_hash, email_enc) = match email.map(normalize_email).filter(|e| !e.is_empty()) {
+        Some(normalized) => (
+            Some(keys.email_hash(&normalized)),
+            Some(dek.encrypt(id, "email_enc", normalized.as_bytes())?),
+        ),
+        None => (None, None),
+    };
+    let row = client
+        .query_typed(
+            "insert into users (id, neon_auth_user_id, email_hash, email_enc, dek_wrapped, key_version) \
+             values ($1, $2, $3, $4, $5, $6) \
+             on conflict (neon_auth_user_id) do update set neon_auth_user_id = excluded.neon_auth_user_id \
+             returning id",
+            &[
+                (&id, Type::UUID),
+                (&neon_auth_user_id, Type::TEXT),
+                (&email_hash, Type::BYTEA),
+                (&email_enc, Type::BYTEA),
+                (&dek_wrapped, Type::BYTEA),
+                (&keys.version(), Type::INT4),
+            ],
+        )
+        .await?;
+    Ok(row[0].get(0))
+}

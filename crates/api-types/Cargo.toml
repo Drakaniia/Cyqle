@@ -9,6 +9,7 @@ description = "Request and response types shared by the API and the app (spec §
 openapi = ["dep:utoipa", "dep:serde_json", "cycle-engine/openapi"]
 
 [dependencies]
+base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
 cycle-engine = { path = "../cycle-engine", features = ["serde"] }

@@ -7,6 +7,7 @@ mod fertility;
 mod modes;
 #[cfg(feature = "openapi")]
 pub mod openapi;
+mod profile;
 mod reminders;
 mod sharing;
 mod tracking;
@@ -14,6 +15,7 @@ mod tracking;
 pub use data_rights::*;
 pub use fertility::*;
 pub use modes::*;
+pub use profile::*;
 pub use reminders::*;
 pub use sharing::*;
 pub use tracking::*;
@@ -130,6 +132,8 @@ pub struct Units {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Me {
+    #[serde(default)]
+    pub profile: Profile,
     pub id: String,
     pub locale: String,
     /// IANA zone name, e.g. `Asia/Manila`.
@@ -147,14 +151,23 @@ pub struct Me {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct MePatch {
+    /// Replaces personal details together. Send an empty object to reset the profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<Profile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub locale: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub units: Option<Units>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub typical_cycle_length: Option<i32>,
+    /// Send null to return to automatic cycle length.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "tracking::double_option"
+    )]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<i32>))]
+    pub typical_cycle_length: Option<Option<i32>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

@@ -2682,6 +2682,15 @@
           }
         }
       },
+      "Avatar": {
+        "type": "string",
+        "enum": [
+          "lavender",
+          "rose",
+          "mint",
+          "sky"
+        ]
+      },
       "BbtLog": {
         "type": "object",
         "description": "A logged basal body temperature. `version` is the ETag.",
@@ -3306,6 +3315,9 @@
             "format": "int32",
             "description": "Manual luteal phase length in days (10 to 16). Overrides the learned value (spec §6.5)."
           },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          },
           "timezone": {
             "type": "string",
             "description": "IANA zone name, e.g. `Asia/Manila`."
@@ -3340,6 +3352,17 @@
             ],
             "format": "int32"
           },
+          "profile": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Profile",
+                "description": "Replaces personal details together. Send an empty object to reset the profile."
+              }
+            ]
+          },
           "timezone": {
             "type": [
               "string",
@@ -3351,7 +3374,8 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int32",
+            "description": "Send null to return to automatic cycle length."
           },
           "units": {
             "oneOf": [
@@ -3924,6 +3948,42 @@
           "type": {
             "type": "string",
             "description": "URI that names the problem type. `about:blank` means the HTTP status says it all."
+          }
+        }
+      },
+      "Profile": {
+        "type": "object",
+        "properties": {
+          "avatar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Avatar"
+              }
+            ],
+            "default": "lavender"
+          },
+          "birth_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "default": null
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          },
+          "photo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Square JPEG thumbnail, base64 without a data URL prefix. At most 64 KiB encoded.",
+            "default": null
           }
         }
       },

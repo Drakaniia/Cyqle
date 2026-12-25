@@ -44,7 +44,7 @@ pub async fn build_bundle(
     user: Uuid,
     now_secs: i64,
 ) -> ApiResult<AccountExportBundle> {
-    let (me_info, _) = me::get(client, user).await?;
+    let (me_info, _) = me::get(client, keys, user).await?;
     let mut all_cycles = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
