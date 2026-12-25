@@ -125,20 +125,20 @@ async fn typical_cycle_length_reaches_predictions() {
     };
     cycles::create(&mut c, &keys, u, None, &body).await.unwrap();
 
-    let (_, v) = me::get(&mut c, u).await.unwrap();
+    let (_, v) = me::get(&mut c, &keys, u).await.unwrap();
     let bad = MePatch {
-        typical_cycle_length: Some(5),
+        typical_cycle_length: Some(Some(5)),
         ..MePatch::default()
     };
     assert_eq!(
-        status(me::patch(&mut c, u, v, &bad).await.unwrap_err()),
+        status(me::patch(&mut c, &keys, u, v, &bad).await.unwrap_err()),
         400
     );
     let patch = MePatch {
-        typical_cycle_length: Some(32),
+        typical_cycle_length: Some(Some(32)),
         ..MePatch::default()
     };
-    let (me, _) = me::patch(&mut c, u, v, &patch).await.unwrap();
+    let (me, _) = me::patch(&mut c, &keys, u, v, &patch).await.unwrap();
     assert_eq!(me.typical_cycle_length, Some(32));
 
     let Prediction::Cycle(f) = predictions::get(&mut c, &keys, u).await.unwrap() else {

@@ -1,23 +1,23 @@
 //! Worker entry point: routing, secrets, the Hyperdrive connection, and HTTP mapping.
 //!
 //! Secrets (`wrangler secret put <NAME> --env <env>`), each 32 bytes in standard base64:
-//! `MASTER_KEY` (wraps DEKs), `EMAIL_HMAC_KEY` (email and token lookup hashes), `JWT_KEY`.
-//! Vars: `GOOGLE_CLIENT_ID` (the web client the app requests ID tokens for);
-//! `KEY_VERSION` (of `MASTER_KEY`, default 1); `EMAIL_MODE` picks the OTP sender (`email.rs`).
-//! Rate limit bindings, per client IP: `AUTH_LIMITER` (sign-in routes), `API_LIMITER` (the rest).
+//! `MASTER_KEY` (wraps DEKs), `EMAIL_HMAC_KEY` (email lookup hashes).
+//! Vars: `NEON_AUTH_URL` (Neon Auth base URL), `NEON_AUTH_JWKS_URL` (JWKS endpoint URL),
+//! `KEY_VERSION` (of `MASTER_KEY`, default 1).
+//! Rate limit bindings, per client IP: `AUTH_LIMITER` (auth paths), `API_LIMITER` (the rest).
 
-use crate::auth::jwt::{Claims, Jwt};
-use crate::auth::{google, otp, session};
+use crate::auth::neon::{self, Jwks};
 use crate::crypto::ServerKeys;
 use crate::data_rights::{self, ExportObjectStore};
 use crate::error::{ApiError, ApiResult};
+use crate::me;
 use crate::telemetry::{format_request_log, route_label};
-use crate::{email, me};
-use api_types::{GoogleSignIn, MePatch, OtpRequest, OtpVerify, Problem, RefreshRequest};
+use api_types::{MePatch, Problem};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use std::cell::RefCell;
 use tokio_postgres::Client;
 use uuid::Uuid;
 use worker::postgres_tls::PassthroughTls;
@@ -25,6 +25,12 @@ use worker::{
     Context, Date, Env, Fetch, Method, Request, Response, Result, Url, console_error, console_log,
     event,
 };
+
+const JWKS_TTL_SECS: i64 = 300;
+
+thread_local! {
+    static JWKS_CACHE: RefCell<Option<(String, Jwks, i64)>> = const { RefCell::new(None) };
+}
 
 #[event(fetch)]
 async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
@@ -87,99 +93,60 @@ async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {
     }
     match (req.method(), segments.as_slice()) {
         (Method::Get, ["v1", "health"]) => health(env).await,
-        (Method::Post, ["v1", "auth", "otp", "request"]) => {
-            let body: OtpRequest = json_body(req).await?;
-            let (client, keys) = (connect(env).await?, keys(env)?);
-            let code = otp::request(&client, &keys, &body.email).await?;
-            if let Err(err) = email::send_code(env, &body.email, &code).await {
-                let _ = otp::rollback_request(&client, &keys, &body.email).await;
-                return Err(err);
-            }
-            Ok(Response::empty().map_err(internal)?.with_status(202))
-        }
-        (Method::Post, ["v1", "auth", "otp", "verify"]) => {
-            let body: OtpVerify = json_body(req).await?;
-            let (client, keys) = (connect(env).await?, keys(env)?);
-            let user = otp::verify(&client, &keys, &body.email, &body.code).await?;
-            let pair =
-                session::create(&client, &keys, &jwt(env)?, user, body.platform, now()).await?;
-            json(&pair)
-        }
-        (Method::Post, ["v1", "auth", "google"]) => {
-            let body: GoogleSignIn = json_body(req).await?;
-            let (sub, email) = google_identity(env, &body.id_token).await?;
-            let (client, keys) = (connect(env).await?, keys(env)?);
-            let user = google::sign_in(&client, &keys, &sub, &email).await?;
-            let pair =
-                session::create(&client, &keys, &jwt(env)?, user, body.platform, now()).await?;
-            json(&pair)
-        }
-        (Method::Post, ["v1", "auth", "refresh"]) => {
-            let body: RefreshRequest = json_body(req).await?;
-            let client = connect(env).await?;
-            let pair =
-                session::refresh(&client, &keys(env)?, &jwt(env)?, &body.refresh_token, now())
-                    .await?;
-            json(&pair)
-        }
-        (Method::Post, ["v1", "auth", "logout"]) => {
-            let claims = authenticate(req, env)?;
-            session::revoke(&mut connect(env).await?, claims.sub, claims.sid).await?;
-            no_content()
-        }
         (Method::Get, ["v1", "me"]) => {
-            let claims = authenticate(req, env)?;
-            let (me, version) = me::get(&mut connect(env).await?, claims.sub).await?;
+            let claims = authenticate(req, env).await?;
+            let mut client = connect(env).await?;
+            let keys = keys(env)?;
+            let user = neon::resolve_user(&client, &keys, &claims).await?;
+            let (me, version) = me::get(&mut client, &keys, user).await?;
             with_etag(json(&me)?, version)
         }
         (Method::Patch, ["v1", "me"]) => {
-            let claims = authenticate(req, env)?;
+            let claims = authenticate(req, env).await?;
             let if_match = if_match(req)?;
             let body: MePatch = json_body(req).await?;
-            let (me, version) =
-                me::patch(&mut connect(env).await?, claims.sub, if_match, &body).await?;
+            let mut client = connect(env).await?;
+            let keys = keys(env)?;
+            let user = neon::resolve_user(&client, &keys, &claims).await?;
+            let (me, version) = me::patch(&mut client, &keys, user, if_match, &body).await?;
             with_etag(json(&me)?, version)
         }
         (Method::Delete, ["v1", "me"]) => {
-            let claims = authenticate(req, env)?;
-            let mut client = connect(env).await?;
-            json(&data_rights::delete_account(&mut client, claims.sub).await?)
-        }
-        (Method::Post, ["v1", "me", "export"]) => {
-            let claims = authenticate(req, env)?;
+            let claims = authenticate(req, env).await?;
             let mut client = connect(env).await?;
             let keys = keys(env)?;
+            let user = neon::resolve_user(&client, &keys, &claims).await?;
+            json(&data_rights::delete_account(&mut client, user).await?)
+        }
+        (Method::Post, ["v1", "me", "export"]) => {
+            let claims = authenticate(req, env).await?;
+            let mut client = connect(env).await?;
+            let keys = keys(env)?;
+            let user = neon::resolve_user(&client, &keys, &claims).await?;
             if let Ok(bucket) = env.bucket("EXPORTS") {
                 let store = R2ExportStore(bucket);
                 json(
-                    &data_rights::create_stored_export(
-                        &mut client,
-                        &keys,
-                        claims.sub,
-                        now(),
-                        &store,
-                    )
-                    .await?,
-                )
-            } else {
-                json(
-                    &data_rights::create_inline_export(&mut client, &keys, claims.sub, now())
+                    &data_rights::create_stored_export(&mut client, &keys, user, now(), &store)
                         .await?,
                 )
+            } else {
+                json(&data_rights::create_inline_export(&mut client, &keys, user, now()).await?)
             }
         }
         (Method::Get, ["v1", "me", "export", id]) => {
-            let claims = authenticate(req, env)?;
+            let claims = authenticate(req, env).await?;
             let export_id = Uuid::try_parse(id)
                 .map_err(|_| ApiError::client(404, "Export Not Found Or Expired"))?;
             let bucket = env
                 .bucket("EXPORTS")
                 .map_err(|_| ApiError::client(404, "Export Not Found Or Expired"))?;
             let mut client = connect(env).await?;
+            let keys = keys(env)?;
+            let user = neon::resolve_user(&client, &keys, &claims).await?;
             let bytes = data_rights::download_stored_export(
                 &mut client,
-                &keys(env)?,
-                claims.sub,
+                &keys,
+                user,
                 export_id,
                 &R2ExportStore(bucket),
             )
@@ -189,16 +156,6 @@ async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {
                 .set("content-type", "application/json")
                 .map_err(internal)?;
             Ok(resp)
-        }
-        (Method::Get, ["v1", "me", "sessions"]) => {
-            let claims = authenticate(req, env)?;
-            json(&session::list(&mut connect(env).await?, claims.sub, claims.sid).await?)
-        }
-        (Method::Delete, ["v1", "me", "sessions", id]) => {
-            let claims = authenticate(req, env)?;
-            let id = Uuid::try_parse(id).map_err(|_| ApiError::client(404, "Session Not Found"))?;
-            session::revoke(&mut connect(env).await?, claims.sub, id).await?;
-            no_content()
         }
         _ => Err(ApiError::client(404, "Not Found")),
     }
@@ -238,25 +195,38 @@ async fn rate_limit(req: &Request, env: &Env, auth: bool) -> ApiResult<()> {
     }
 }
 
-/// Has Google check the ID token's signature, then checks it is ours and current.
-async fn google_identity(env: &Env, id_token: &str) -> ApiResult<(String, String)> {
-    if !google::looks_like_id_token(id_token) {
-        return Err(ApiError::client(401, "Invalid Google Token"));
+async fn fetch_jwks(jwks_url: &str, force_refresh: bool) -> ApiResult<Jwks> {
+    let ts = now();
+    if !force_refresh
+        && let Some(jwks) = JWKS_CACHE.with(|cache| {
+            let guard = cache.borrow();
+            match guard.as_ref() {
+                Some((cached_url, jwks, expires_at)) if cached_url == jwks_url && ts < *expires_at => {
+                    Some(jwks.clone())
+                }
+                _ => None,
+            }
+        })
+    {
+        return Ok(jwks);
     }
-    let client_id = env.var("GOOGLE_CLIENT_ID").map_err(internal)?.to_string();
-    let url = Url::parse_with_params(google::TOKENINFO_URL, &[("id_token", id_token)])
-        .map_err(internal)?;
+
+    let url = Url::parse(jwks_url).map_err(internal)?;
     let mut resp = Fetch::Url(url).send().await.map_err(internal)?;
-    match resp.status_code() {
-        200 => {}
-        400 => return Err(ApiError::client(401, "Invalid Google Token")),
-        status => return Err(internal(format!("tokeninfo answered {status}"))),
+    if resp.status_code() != 200 {
+        return Err(internal(format!(
+            "JWKS endpoint returned {}",
+            resp.status_code()
+        )));
     }
-    let info: google::TokenInfo = resp.json().await.map_err(internal)?;
-    google::check_claims(&info, &client_id, now())
+    let jwks: Jwks = resp.json().await.map_err(internal)?;
+    JWKS_CACHE.with(|cache| {
+        *cache.borrow_mut() = Some((jwks_url.to_string(), jwks.clone(), ts + JWKS_TTL_SECS));
+    });
+    Ok(jwks)
 }
 
-pub(crate) fn authenticate(req: &Request, env: &Env) -> ApiResult<Claims> {
+pub(crate) async fn authenticate(req: &Request, env: &Env) -> ApiResult<neon::Claims> {
     let unauthorized = || ApiError::client(401, "Unauthorized");
     let header = req
         .headers()
@@ -264,7 +234,18 @@ pub(crate) fn authenticate(req: &Request, env: &Env) -> ApiResult<Claims> {
         .map_err(internal)?
         .ok_or_else(unauthorized)?;
     let token = header.strip_prefix("Bearer ").ok_or_else(unauthorized)?;
-    jwt(env)?.verify(token, now()).ok_or_else(unauthorized)
+    let jwks_url = env
+        .var("NEON_AUTH_JWKS_URL")
+        .map_err(internal)?
+        .to_string();
+    let ts = now();
+    let jwks = fetch_jwks(&jwks_url, false).await?;
+    if let Some(claims) = neon::verify_jwt(token, &jwks, ts) {
+        return Ok(claims);
+    }
+    // Retry once with a fresh JWKS fetch in case Neon Auth rotated its signing key.
+    let fresh_jwks = fetch_jwks(&jwks_url, true).await?;
+    neon::verify_jwt(token, &fresh_jwks, ts).ok_or_else(unauthorized)
 }
 
 /// The version from `If-Match: "<n>"`. 428 when absent, since `PATCH` must not overwrite blindly.
@@ -296,10 +277,6 @@ async fn json_body<T: DeserializeOwned>(req: &mut Request) -> ApiResult<T> {
 
 pub(crate) fn json<T: Serialize>(value: &T) -> ApiResult<Response> {
     Response::from_json(value).map_err(internal)
-}
-
-fn no_content() -> ApiResult<Response> {
-    Ok(Response::empty().map_err(internal)?.with_status(204))
 }
 
 pub(crate) fn with_etag(mut resp: Response, version: i32) -> ApiResult<Response> {
@@ -348,11 +325,6 @@ fn optional_secret(env: &Env, name: &str) -> ApiResult<Option<Vec<u8>>> {
         .decode(value.trim())
         .map(Some)
         .map_err(|e| ApiError::Internal(format!("{name} is not base64: {e}")))
-}
-
-fn jwt(env: &Env) -> ApiResult<Jwt> {
-    Jwt::new(&secret(env, "JWT_KEY")?)
-        .ok_or_else(|| ApiError::Internal("JWT_KEY must be 32 bytes".into()))
 }
 
 fn secret(env: &Env, name: &str) -> ApiResult<Vec<u8>> {

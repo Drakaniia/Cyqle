@@ -247,7 +247,7 @@ async fn me_patch_needs_the_current_version_and_validates() {
     let code = otp::request(&client, &keys, &email).await.unwrap();
     let user = otp::verify(&client, &keys, &email, &code).await.unwrap();
 
-    let (me, v1) = me::get(&mut client, user).await.unwrap();
+    let (me, v1) = me::get(&mut client, &keys, user).await.unwrap();
     assert_eq!((me.locale.as_str(), me.timezone.as_str()), ("en", "UTC"));
     assert_eq!(me.units.temperature, Temperature::C);
 
@@ -258,14 +258,18 @@ async fn me_patch_needs_the_current_version_and_validates() {
         }),
         ..MePatch::default()
     };
-    let (me, v2) = me::patch(&mut client, user, v1, &patch).await.unwrap();
+    let (me, v2) = me::patch(&mut client, &keys, user, v1, &patch)
+        .await
+        .unwrap();
     assert_eq!(me.timezone, "Asia/Manila");
     assert_eq!(me.units.temperature, Temperature::F);
     assert_eq!(me.locale, "en");
     assert_eq!(v2, v1 + 1);
 
     // A stale version loses.
-    let e = me::patch(&mut client, user, v1, &patch).await.unwrap_err();
+    let e = me::patch(&mut client, &keys, user, v1, &patch)
+        .await
+        .unwrap_err();
     assert_eq!(status(e), 412);
 
     let bad_tz = MePatch {
@@ -273,7 +277,11 @@ async fn me_patch_needs_the_current_version_and_validates() {
         ..MePatch::default()
     };
     assert_eq!(
-        status(me::patch(&mut client, user, v2, &bad_tz).await.unwrap_err()),
+        status(
+            me::patch(&mut client, &keys, user, v2, &bad_tz)
+                .await
+                .unwrap_err()
+        ),
         400
     );
     let bad_locale = MePatch {
@@ -282,7 +290,7 @@ async fn me_patch_needs_the_current_version_and_validates() {
     };
     assert_eq!(
         status(
-            me::patch(&mut client, user, v2, &bad_locale)
+            me::patch(&mut client, &keys, user, v2, &bad_locale)
                 .await
                 .unwrap_err()
         ),

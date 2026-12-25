@@ -1,6 +1,7 @@
 //! Phase 3 tracking routes: cycles, day logs, the symptom catalog, predictions and the snapshot. Split from
 //! `entry.rs` to keep that file to the Worker plumbing and auth routes.
 
+use crate::auth::neon;
 use crate::entry::{
     authenticate, connect, if_match, internal, json, json_body_bytes, keys, with_etag,
 };
@@ -73,9 +74,10 @@ async fn handle(
             None => Ok(Response::empty().map_err(internal)?.with_status(304)),
         };
     }
-    let user = authenticate(req, env)?.sub;
+    let claims = authenticate(req, env).await?;
     let mut client = connect(env).await?;
     let keys = keys(env)?;
+    let user = neon::resolve_user(&client, &keys, &claims).await?;
     let reply = match (&method, segments) {
         (Method::Get, ["v1", "cycles"]) => {
             let limit = query(req, "limit")?

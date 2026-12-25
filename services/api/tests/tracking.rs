@@ -521,9 +521,10 @@ async fn bbt_tests_luteal_and_snapshot_round_trip() {
     assert_eq!(tests.len(), 2);
 
     // Luteal override on /me: set to 12, then clear to null.
-    let (_, v) = api::me::get(&mut c, u).await.unwrap();
+    let (_, v) = api::me::get(&mut c, &keys, u).await.unwrap();
     let (me, v) = api::me::patch(
         &mut c,
+        &keys,
         u,
         v,
         &api_types::MePatch {
@@ -536,6 +537,7 @@ async fn bbt_tests_luteal_and_snapshot_round_trip() {
     assert_eq!(me.luteal_length, Some(12));
     let (me, _) = api::me::patch(
         &mut c,
+        &keys,
         u,
         v,
         &api_types::MePatch {

@@ -9,5 +9,9 @@
     "check": "pnpm --filter mobile check",
     "lint": "pnpm --filter mobile lint",
     "test:i18n": "pnpm --filter mobile test:i18n"
+  },
+  "dependencies": {
+    "@neon/config": "^1.19.0",
+    "@neon/env": "^2.1.32"
   }
 }
