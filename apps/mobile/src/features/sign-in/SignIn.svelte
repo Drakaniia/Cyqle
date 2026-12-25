@@ -24,6 +24,8 @@
 	let password = $state('');
 	let name = $state('');
 	let code = $state('');
+	let codeFocused = $state(false);
+	let lastAutoSubmitted = $state('');
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let notice = $state<string | null>(null);
@@ -69,6 +71,7 @@
 		run(async () => {
 			await core.requestCode(email.trim());
 			code = '';
+			lastAutoSubmitted = '';
 			resendIn = 60;
 			previous = false;
 			step = 'code';
@@ -78,15 +81,33 @@
 		run(async () => {
 			await core.requestCode(email.trim());
 			code = '';
+			lastAutoSubmitted = '';
 			resendIn = 60;
 			notice = 'New code sent.';
 		});
 
 	const verify = () =>
 		run(async () => {
-			await core.verifyCode(email.trim(), code.trim());
+			const cleaned = code.trim();
+			if (cleaned.length !== 6) return;
+			await core.verifyCode(email.trim(), cleaned);
 			await onSignedIn();
 		});
+
+	function handleCodeInput(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const digits = input.value.replace(/\D/g, '').slice(0, 6);
+		if (input.value !== digits) input.value = digits;
+		code = digits;
+		if (digits.length < 6) {
+			lastAutoSubmitted = '';
+			return;
+		}
+		if (!busy && lastAutoSubmitted !== digits) {
+			lastAutoSubmitted = digits;
+			verify();
+		}
+	}
 
 	const submitPassword = () =>
 		run(async () => {
@@ -251,20 +272,39 @@
 				verify();
 			}}
 		>
-			<label class="field">
-				Code
-				<input
-					class="code"
-					inputmode="numeric"
-					autocomplete="one-time-code"
-					maxlength="6"
-					pattern="[0-9]{6}"
-					enterkeyhint="done"
-					required
-					bind:value={code}
-				/>
-			</label>
-			<button class="btn primary wide" type="submit" disabled={busy || code.trim().length !== 6}>
+			<div class="field">
+				<label for="otp-code">Code</label>
+				<div class="otp" class:focused={codeFocused} class:disabled={busy}>
+					<input
+						id="otp-code"
+						class="otp-input"
+						type="text"
+						inputmode="numeric"
+						autocomplete="one-time-code"
+						maxlength="6"
+						enterkeyhint="done"
+						required
+						aria-label="6-digit verification code"
+						value={code}
+						disabled={busy}
+						oninput={handleCodeInput}
+						onfocus={() => (codeFocused = true)}
+						onblur={() => (codeFocused = false)}
+					/>
+					<div class="otp-boxes" aria-hidden="true">
+						{#each [0, 1, 2, 3, 4, 5] as i (i)}
+							<span
+								class="otp-box"
+								class:filled={i < code.length}
+								class:active={codeFocused && (i === code.length || (code.length === 6 && i === 5))}
+							>
+								{code[i] ?? ''}
+							</span>
+						{/each}
+					</div>
+				</div>
+			</div>
+			<button class="btn primary wide" type="submit" disabled={busy || code.length !== 6}>
 				Sign in
 			</button>
 		</form>
@@ -289,7 +329,43 @@
 <style>
 	main { overflow: clip; }
 	.auth { display: grid; gap: 14px; }
-	.code { text-align: center; font-size: 1.45rem; letter-spacing: .28em; }
+	.otp { position: relative; }
+	.otp-input {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		opacity: 0;
+		z-index: 1;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		cursor: text;
+	}
+	.otp-input:disabled { cursor: not-allowed; }
+	.otp-boxes {
+		display: grid;
+		grid-template-columns: repeat(6, minmax(0, 1fr));
+		gap: 8px;
+	}
+	.otp-box {
+		height: 56px;
+		display: grid;
+		place-items: center;
+		border-radius: 14px;
+		background: var(--surface);
+		border: 1.5px solid var(--line);
+		font-size: 1.45rem;
+		font-weight: 650;
+		font-variant-numeric: tabular-nums;
+		transition: border-color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+	}
+	.otp-box.filled { border-color: color-mix(in srgb, var(--text) 28%, var(--line)); }
+	.otp.focused .otp-box.active {
+		border-color: var(--accent);
+		box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 28%, transparent);
+	}
+	.otp.disabled .otp-boxes { opacity: .5; }
 	form { margin-top: 12px; }
 	form {
 		display: flex;
