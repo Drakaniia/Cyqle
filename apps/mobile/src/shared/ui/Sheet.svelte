@@ -32,7 +32,7 @@
 		dialog::backdrop { animation: dim 240ms ease-out; }
 	}
 	.body {
-		animation: rise 480ms var(--spring);
+		animation: rise var(--slide);
 		display: flex; flex-direction: column; gap: 18px; background: var(--bg);
 		max-height: min(91dvh, calc(100dvh - env(safe-area-inset-top, 0px) - 12px));
 		overflow-y: auto; overscroll-behavior: contain; border-radius: 30px 30px 0 0;

@@ -8,7 +8,7 @@
 	from { transform: scale(.65) rotate(-32deg); opacity: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
-	.arrive { animation: arrive 420ms var(--spring); }
+	.arrive { animation: arrive var(--slide); }
 	.bloom { animation: bloom 640ms var(--spring) both; }
 }
 @media (prefers-reduced-motion: reduce) {

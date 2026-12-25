@@ -58,7 +58,7 @@ export function monthGrid(year: number, monthIndex: number): CalendarCell[] {
 		cells.push({
 			iso: formatIso(d),
 			day: d.getDate(),
-			inMonth: d.getMonth() === monthIndex
+			inMonth: d.getMonth() === first.getMonth()
 		});
 	}
 	return cells;

@@ -21,7 +21,9 @@
 	--butter: #ffe481;
 	--radius: 20px;
 	--gutter: clamp(16px, 5vw, 26px);
-	--nav-height: calc(80px + env(safe-area-inset-bottom, 0px));
+	--nav-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+	--nav-height: calc(var(--nav-bottom) + 60px + 8px);
+	--slide: 240ms var(--ease-out);
 	--ease-out: cubic-bezier(.22, 1, .36, 1);
 	--spring: cubic-bezier(.26, 1.5, .42, 1);
 	font: 100%/1.48 'Outfit Variable', system-ui, sans-serif;

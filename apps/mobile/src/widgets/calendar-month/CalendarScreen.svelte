@@ -14,32 +14,38 @@
 
 	let {
 		locale = 'en',
-		initialDate,
+		target,
+		active,
 		onOpenLog
 	}: {
 		locale?: string;
-		initialDate: string | null;
+		target: { date: string } | null;
+		active: boolean;
 		onOpenLog: (date: string) => void;
 	} = $props();
 
 	const tracking = $derived(trackingStore.data);
 	const todayIso = $derived(tracking?.today ?? formatIso(new Date()));
 
-	const initial = $derived(parseIso(initialDate ?? todayIso));
 	let year = $state(new Date().getFullYear());
 	let month = $state(new Date().getMonth());
-	let initializedMonth = $state(false);
+	let calendar = $state<HTMLElement>();
+	let travel = $state(0);
 	let selected = $state<string | null>(null);
 	let busy = $state(false);
 	let confirmDeleteId = $state<string | null>(null);
 
 	$effect(() => {
-		if (!initializedMonth && tracking?.today) {
-			year = initial.getFullYear();
-			month = initial.getMonth();
-			if (initialDate && initialDate !== tracking.today) selected = initialDate;
-			initializedMonth = true;
-		}
+		if (!active) confirmDeleteId = null;
+	});
+
+	$effect(() => {
+		const initial = parseIso(target?.date ?? todayIso);
+		year = initial.getFullYear();
+		month = initial.getMonth();
+		selected = target && target.date !== todayIso ? target.date : null;
+		confirmDeleteId = null;
+		travel = 0;
 	});
 
 	const weekdays = $derived(weekdayShortLabels(locale));
@@ -75,10 +81,11 @@
 
 	function stepMonth(delta: number) {
 		const d = new Date(year, month + delta, 1);
+		travel = Math.sign(delta) * (document.documentElement.dir === 'rtl' ? -26 : 26);
 		year = d.getFullYear();
 		month = d.getMonth();
 		selected = confirmDeleteId = null;
-		window.scrollTo(0, 0);
+		calendar?.scrollIntoView({ block: 'start' });
 	}
 
 	const selectedIso = $derived(selected ?? todayIso);
@@ -111,7 +118,7 @@
 	}
 </script>
 
-<section class="calendar">
+<section class="calendar" bind:this={calendar}>
 	<header>
 		<button class="icon-btn" aria-label={t('calendar.prevMonth')} onclick={() => stepMonth(-1)}><ChevronLeft/></button>
 		<h1>{t('calendar.title')}</h1>
@@ -126,7 +133,7 @@
 		{#each weekdays as wd, i (i)}<span>{wd}</span>{/each}
 	</div>
 	{#key year * 12 + month}
-		<div class="months arrive">
+		<div class="months" class:arrive={travel !== 0} style:--travel={`${travel}px`}>
 			{#each [0,1] as offset (offset)}
 				<MonthGrid {year} month={month + offset} {locale} today={todayIso} selected={selectedIso}
 					{tracking} onSelect={date => { selected = selected === date ? null : date; confirmDeleteId = null; }} />
@@ -179,6 +186,7 @@
 	.months { gap: 25px; }
 	header, .legend, .detail-head, .actions { display: flex; align-items: center; gap: 10px; }
 	header { justify-content: space-between; }
+	:global([dir=rtl]) header :global(svg) { transform: scaleX(-1); }
 	h1 { font-size: 1.82rem; }
 	.legend { justify-content: center; flex-wrap: wrap; color: var(--muted); font-size: .8rem; gap: 12px; }
 	.legend span::before { display: inline-block; content: ''; height: 10px; width: 10px; border-radius: 50%; margin-inline-end: 5px; }

@@ -23,10 +23,12 @@
 
 	let {
 		date,
+		active,
 		locale = 'en',
 		onDateChange
 	}: {
 		date: string;
+		active: boolean;
 		locale?: string;
 		onDateChange: (nextDate: string) => void;
 	} = $props();
@@ -64,7 +66,12 @@
 	});
 	let confirmClear = $state(false);
 
-	function changeDate(next: string) {
+	$effect(() => {
+		if (!active) confirmClear = false;
+	});
+
+	export function changeDate(next: string) {
+		if (busy || next === date) return;
 		savedFlash = confirmClear = false;
 		conflictServer = undefined;
 		tagDraft = '';
@@ -367,6 +374,7 @@
 	.log { gap: 24px; }
 	.log-head, .tag-row, .actions, summary { display: flex; align-items: center; gap: 10px; }
 	.log-head { justify-content: space-between; }
+	:global([dir=rtl]) .log-head :global(svg) { transform: scaleX(-1); }
 	h1 { font-size: 1.7rem; text-align: center; }
 	.log :global(h2), .label-head { font-size: 1.25rem; font-weight: 660; }
 	.log :global(.chips) { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -56,6 +56,14 @@
 			length !== undefined && Number.isInteger(length) && length >= 18 && length <= 60 : true
 	);
 
+	export function canGoBack() {
+		return index > 0;
+	}
+
+	export function back() {
+		if (canGoBack() && !busy) void move(-1);
+	}
+
 	async function move(by: number) {
 		error = null;
 		previous = by < 0;
@@ -106,7 +114,7 @@
 			<Brand/>
 			{#if !signedIn}<button class="link" onclick={onSignIn}>{t('common.signIn')}</button>{/if}
 		{:else}
-			<button class="icon-btn" aria-label={t('common.back')} disabled={busy} onclick={() => move(-1)}><ArrowLeft/></button>
+			<button class="icon-btn" aria-label={t('common.back')} disabled={busy} onclick={back}><ArrowLeft/></button>
 			<div class="progress" role="progressbar" aria-label="Setup" aria-valuemin="0" aria-valuenow={index} aria-valuemax={total}>
 				<div style:width="{index / total * 100}%"></div>
 			</div>

@@ -23,10 +23,36 @@
 	let code = $state('');
 	let busy = $state(false);
 	let error = $state<string | null>(null);
+	let notice = $state<string | null>(null);
+	let resendIn = $state(0);
+	let previous = $state(false);
+
+	$effect(() => {
+		if (step !== 'code' || resendIn <= 0) return;
+		const timer = setInterval(() => {
+			resendIn = Math.max(0, resendIn - 1);
+		}, 1000);
+		return () => clearInterval(timer);
+	});
+
+	export function canGoBack() {
+		return step === 'code' || !!onBack;
+	}
+
+	export function back() {
+		if (busy) return;
+		if (step === 'email') return onBack?.();
+		error = null;
+		notice = null;
+		resendIn = 0;
+		previous = true;
+		step = 'email';
+	}
 
 	async function run(action: () => Promise<void>) {
 		busy = true;
 		error = null;
+		notice = null;
 		try {
 			await action();
 		} catch (e) {
@@ -40,7 +66,17 @@
 		run(async () => {
 			await core.requestCode(email.trim());
 			code = '';
+			resendIn = 60;
+			previous = false;
 			step = 'code';
+		});
+
+	const resendCode = () =>
+		run(async () => {
+			await core.requestCode(email.trim());
+			code = '';
+			resendIn = 60;
+			notice = 'New code sent.';
 		});
 
 	const verify = () =>
@@ -67,7 +103,7 @@
 	<Brand />
 	<div class="spacer"></div>
 	{#key step}
-	<div class="auth arrive">
+	<div class="auth arrive" style:--travel={previous ? '-26px' : '26px'}>
 	{#if step === 'email'}
 		<h1>{fromOnboarding ? 'Save your cycle profile' : 'Welcome to Cyqle'}</h1>
 		<p class="muted">
@@ -107,13 +143,13 @@
 			</button>
 		{/if}
 		{#if onBack}
-			<button class="link" type="button" disabled={busy} onclick={onBack}>
+			<button class="link" type="button" disabled={busy} onclick={back}>
 				<ArrowLeft size={17}/> {backLabel}
 			</button>
 		{/if}
 	{:else}
 		<h1>Check your email</h1>
-		<p class="muted">We sent a 6-digit code to <strong>{email.trim()}</strong>. It expires in 10 minutes.</p>
+		<p class="muted">We sent a 6-digit code to <strong>{email.trim()}</strong>. It expires in 10 minutes. Don't see it? Check your spam or junk folder.</p>
 		<form
 			onsubmit={(e) => {
 				e.preventDefault();
@@ -137,9 +173,15 @@
 				Sign in
 			</button>
 		</form>
-		<button class="link" type="button" disabled={busy} onclick={() => (step = 'email')}>
+		<button class="link" type="button" disabled={busy || resendIn > 0} onclick={resendCode}>
+			{resendIn > 0 ? `Resend code in ${resendIn}s` : 'Resend code'}
+		</button>
+		<button class="link" type="button" disabled={busy} onclick={back}>
 			Use a different email
 		</button>
+	{/if}
+	{#if notice}
+		<p class="muted" role="status">{notice}</p>
 	{/if}
 	{#if error}
 		<p class="error" role="alert">{error}</p>

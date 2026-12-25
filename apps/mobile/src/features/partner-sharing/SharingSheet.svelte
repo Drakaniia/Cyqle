@@ -43,6 +43,12 @@
 	let redeemInput = $state('');
 	let viewingPartner = $state<ShareGrant | null>(null);
 
+	export function backToList() {
+		if (!viewingPartner) return false;
+		viewingPartner = null;
+		return true;
+	}
+
 	async function refresh() {
 		loading = true;
 		err = null;
@@ -159,7 +165,7 @@
 				ownerId={viewingPartner.owner_id}
 				grantId={viewingPartner.id}
 				{locale}
-				onBack={() => (viewingPartner = null)}
+				onBack={backToList}
 				onRevoked={() => {
 					viewingPartner = null;
 					void refresh();

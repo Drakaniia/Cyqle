@@ -3,35 +3,20 @@
 	import { onMount } from 'svelte';
 	import { core, errorText, isCoreError, type LockStatus, type Me } from '#shared/api/core.ts';
 	import { applyDocumentLocale } from '#shared/i18n/index.ts';
-	import { formatIso } from '#shared/lib/dates.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
 	import Onboarding, { type OnboardingResult } from '#widgets/onboarding/Onboarding.svelte';
 	import SignIn from '#features/sign-in/SignIn.svelte';
-	import OfflineBanner from '#widgets/offline-banner/OfflineBanner.svelte';
-	import BottomNav, { type Tab } from '#widgets/bottom-nav/BottomNav.svelte';
-	import ProfileScreen from '#widgets/profile/ProfileScreen.svelte';
-	import HomeScreen from '#widgets/home-overview/HomeScreen.svelte';
-	import CalendarScreen from '#widgets/calendar-month/CalendarScreen.svelte';
-	import InsightsScreen from '#widgets/insights-dashboard/InsightsScreen.svelte';
-	import DayLogSheet from '#features/day-log/DayLogSheet.svelte';
-	import FertilitySettingsSheet from '#features/fertility-settings/FertilitySettingsSheet.svelte';
-	import LifeStageSheet from '#features/life-stage/LifeStageSheet.svelte';
-	import RemindersSheet from '#features/reminders/RemindersSheet.svelte';
-	import SharingSheet from '#features/partner-sharing/SharingSheet.svelte';
-	import PrivacySheet from '#features/privacy/PrivacySheet.svelte';
+	import TrackingTabs from './TrackingTabs.svelte';
+	import { useBack } from './back.svelte.ts';
 	import LockScreen from '#features/app-lock/LockScreen.svelte';
 
 	type View = 'loading' | 'locked' | 'signin' | 'onboarding' | 'home';
 	let view = $state<View>('loading');
-	let tab = $state<Tab>('home');
-	let calendarDate = $state<string | null>(null);
 	let setupStarted = $state(false);
-	let logDate = $state<string>(formatIso(new Date()));
-	let settingsOpen = $state(false);
-	let modeOpen = $state(false);
-	let remindersOpen = $state(false);
-	let sharingOpen = $state(false);
-	let privacyOpen = $state(false);
+	let returning = $state(false);
+	let onboarding = $state<Onboarding>();
+	let signIn = $state<SignIn>();
+	let tracking = $state<TrackingTabs>();
 	let lockStatus = $state<LockStatus | null>(null);
 	let hiddenAt = $state<number | null>(null);
 	let me = $state<Me | null>(null);
@@ -40,31 +25,32 @@
 	let pendingOnboarding = $state<OnboardingResult | null>(null);
 	let error = $state<string | null>(null);
 
-	trackingStore.setSignedOutHandler(() => {
+	useBack(() => {
+		if (view === 'onboarding') return onboarding;
+		if (view === 'signin') return signIn;
+		if (view === 'home') return tracking;
+	});
+
+	trackingStore.setSignedOutHandler(signedOut);
+
+	function signedOut() {
 		signedIn = false;
 		guest = false;
 		pendingOnboarding = null;
 		me = null;
 		trackingStore.reset();
 		view = 'signin';
-	});
+	}
 
 	async function enterHome() {
 		setupStarted = false;
-		navigate('home');
+		returning = false;
 		view = 'home';
 		await trackingStore.loadCache();
 		if (typeof performance !== 'undefined') {
 			performance.mark('cyqle:home-ready');
 		}
-		if (tab !== 'log' && trackingStore.data?.today) {
-			logDate = trackingStore.data.today;
-		}
-		void trackingStore.syncNow().then(() => {
-			if (tab !== 'log' && trackingStore.data?.today) {
-				logDate = trackingStore.data.today;
-			}
-		});
+		void trackingStore.syncNow();
 		void loadMe();
 	}
 
@@ -100,6 +86,17 @@
 		view = 'signin';
 	}
 
+	function returnFromSignIn() {
+		returning = true;
+		if (guest) {
+			view = 'home';
+		} else {
+			pendingOnboarding = null;
+			setupStarted = true;
+			view = 'onboarding';
+		}
+	}
+
 	async function handleSignedIn() {
 		signedIn = true;
 		guest = false;
@@ -133,9 +130,7 @@
 			me = await core.getMe();
 		} catch (e) {
 			if (isCoreError(e) && e.kind === 'signed_out') {
-				me = null;
-				trackingStore.reset();
-				view = 'signin';
+				signedOut();
 			} else if (isCoreError(e) && e.kind === 'offline') {
 				trackingStore.offline = true;
 			} else {
@@ -147,26 +142,10 @@
 	async function signOut() {
 		try {
 			await core.signOut();
-			signedIn = false;
-			pendingOnboarding = null;
-			me = null;
-			trackingStore.reset();
-			view = 'signin';
+			signedOut();
 		} catch (e) {
 			error = errorText(e);
 		}
-	}
-
-	function navigate(next: Tab, date?: string) {
-		if (next === 'log' && tab === 'log' && !date) return;
-		if (next === 'log') logDate = date ?? trackingStore.data?.today ?? formatIso(new Date());
-		if (next === 'calendar') calendarDate = date ?? null;
-		tab = next;
-		window.scrollTo(0, 0);
-	}
-
-	function openLog(date: string) {
-		navigate('log', date);
 	}
 
 	$effect(() => {
@@ -214,8 +193,8 @@
 </script>
 
 {#if setupStarted && (view === 'onboarding' || view === 'signin')}
-	<div hidden={view !== 'onboarding'}>
-		<Onboarding {signedIn} onDone={handleOnboardingDone} onSignIn={() => (view = 'signin')} />
+	<div hidden={view !== 'onboarding'} class:restore={returning} onanimationend={() => (returning = false)}>
+		<Onboarding bind:this={onboarding} {signedIn} onDone={handleOnboardingDone} onSignIn={() => (view = 'signin')} />
 	</div>
 {/if}
 
@@ -229,112 +208,38 @@
 	/>
 {:else if view === 'signin'}
 	<SignIn
+		bind:this={signIn}
 		fromOnboarding={pendingOnboarding !== null}
 		onSignedIn={handleSignedIn}
 		onSkip={!signedIn && !guest && (!setupStarted || pendingOnboarding) ? handleSkipSignIn : undefined}
 		backLabel={guest ? 'Back to profile' : 'Back to setup'}
-		onBack={guest
-			? () => (view = 'home')
-			: !signedIn
-				? () => {
-						pendingOnboarding = null;
-						setupStarted = true;
-						view = 'onboarding';
-					}
-				: undefined}
+		onBack={guest || !signedIn ? returnFromSignIn : undefined}
 	/>
-{:else if view === 'home'}
-	<main class="screen with-nav">
-		<OfflineBanner
-			offline={trackingStore.offline}
-			syncing={trackingStore.syncing}
-			lastSyncedAt={trackingStore.data?.last_synced_at ?? null}
-			locale={me?.locale ?? 'en'}
-			onRetry={() => trackingStore.syncNow()}
-		/>
-		{#if error}
-			<p class="error" role="alert">{error}</p>
-		{/if}
+{/if}
 
-		{#if tab === 'home'}
-			<HomeScreen
-				{me}
-				onOpenLog={openLog}
-				onCalendar={(date) => navigate('calendar', date)}
-				onInsights={() => navigate('insights')}
-				onOpenMode={() => (modeOpen = true)}
-				onOpenReminders={() => (remindersOpen = true)}
-			/>
-		{:else if tab === 'profile'}
-			<ProfileScreen
-				{signedIn}
-				onOpenMode={() => (modeOpen = true)}
-				onOpenReminders={() => (remindersOpen = true)}
-				onOpenSharing={() => (sharingOpen = true)}
-				onOpenPrivacy={() => (privacyOpen = true)}
-				onOpenSettings={() => (settingsOpen = true)}
-				onSignIn={() => (view = 'signin')}
-				onSignOut={signOut}
-			/>
-		{:else if tab === 'calendar'}
-			<CalendarScreen initialDate={calendarDate} locale={me?.locale ?? 'en'} onOpenLog={openLog} />
-		{:else if tab === 'insights'}
-			<InsightsScreen {me} onOpenSettings={() => (settingsOpen = true)} />
-		{:else}
-			<DayLogSheet
-				date={logDate}
-				locale={me?.locale ?? 'en'}
-				onDateChange={(next) => (logDate = next)}
-			/>
-		{/if}
-	</main>
-	<FertilitySettingsSheet
-		open={settingsOpen}
-		me={trackingStore.data?.me ?? me}
-		locale={me?.locale ?? 'en'}
-		onClose={() => (settingsOpen = false)}
-		onSaved={() => void loadMe()}
-	/>
-	<LifeStageSheet
-		open={modeOpen}
-		currentMode={trackingStore.data?.current_mode ?? 'period'}
-		activePregnancy={trackingStore.data?.active_pregnancy ?? null}
-		history={trackingStore.data?.life_stages ?? []}
-		today={trackingStore.data?.today ?? logDate}
-		lastPeriodStart={trackingStore.data?.cycles.at(-1)?.start ?? null}
-		locale={me?.locale ?? 'en'}
-		onClose={() => (modeOpen = false)}
-	/>
-	<RemindersSheet
-		open={remindersOpen}
-		today={trackingStore.data?.today ?? logDate}
-		locale={me?.locale ?? 'en'}
-		onClose={() => (remindersOpen = false)}
-	/>
-	<SharingSheet
-		open={sharingOpen}
-		locale={me?.locale ?? 'en'}
-		onClose={() => (sharingOpen = false)}
-	/>
-	<PrivacySheet
-		open={privacyOpen}
-		onClose={() => (privacyOpen = false)}
-		onLockChanged={(next) => (lockStatus = next)}
-		onAccountDeleted={() => {
-			privacyOpen = false;
-			signedIn = false;
-			pendingOnboarding = null;
-			me = null;
-			lockStatus = null;
-			trackingStore.reset();
-			view = 'signin';
-		}}
-	/>
-	<BottomNav active={tab} onSelect={navigate} />
+{#if view === 'home' || (guest && view === 'signin')}
+	<div hidden={view !== 'home'} class:restore={returning} onanimationend={() => (returning = false)}>
+		<TrackingTabs
+			bind:this={tracking}
+			{me}
+			{signedIn}
+			{error}
+			onSignIn={() => (view = 'signin')}
+			onSignOut={signOut}
+			onSaved={() => void loadMe()}
+			onLockChanged={(next) => (lockStatus = next)}
+			onAccountDeleted={() => {
+				lockStatus = null;
+				signedOut();
+			}}
+		/>
+	</div>
 {/if}
 
 <style>
-	.with-nav {
-		padding-bottom: calc(var(--nav-height) + 18px);
+	@media (prefers-reduced-motion: no-preference) {
+		.restore { animation: restore var(--slide); }
+		.restore :global(.question.arrive) { animation: none; }
+		@keyframes restore { from { transform: translateX(-20%); opacity: 0; } }
 	}
 </style>

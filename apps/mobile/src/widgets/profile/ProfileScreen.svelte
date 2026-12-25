@@ -61,6 +61,7 @@
 	.account p, small { font-size: .9rem; color: var(--muted); display: block; }
 	.row { display: grid; align-items: center; grid-template-columns: auto 1fr auto; text-align: start; gap: 14px; padding-block: 16px; border-bottom: 1px solid var(--line); }
 	.icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
+	:global([dir=rtl]) .row > :global(svg) { transform: scaleX(-1); }
 	strong { font-weight: 630; font-size: 1.08rem; }
 	.btn, .link { margin-top: 24px; }
 </style>
