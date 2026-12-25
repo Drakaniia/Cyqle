@@ -50,16 +50,22 @@
 		}
 	}
 
-	async function refresh() {
-		busy = true;
-		error = null;
+	async function refresh(background = false) {
+		if (!background) {
+			busy = true;
+			error = null;
+		}
 		try {
-			grants = (await core.listShares()).received;
-			active = grants[0];
+			const next = (await core.listShares()).received;
+			grants = next;
+			if (!active || !next.some((g) => g.id === active?.id)) {
+				active = next[0];
+			}
 		} catch (e) {
-			failed(e);
+			if (!background) failed(e);
+			else if (isCoreError(e) && e.kind === 'signed_out') onExpired();
 		} finally {
-			busy = false;
+			if (!background) busy = false;
 		}
 	}
 
@@ -69,7 +75,7 @@
 		grants = initial;
 		active = grants[0];
 		void loadMe();
-		if (!join && !active) void refresh();
+		if (!active) void refresh(join);
 	});
 
 	async function accept() {
@@ -83,6 +89,15 @@
 			join = false;
 			onAccepted();
 		} catch (e) {
+			if (isCoreError(e) && e.kind === 'api' && e.message === 'Invite Invalid Or Expired') {
+				await refresh(true);
+				if (active) {
+					input = '';
+					join = false;
+					onAccepted();
+					return;
+				}
+			}
 			failed(e);
 		} finally {
 			busy = false;
@@ -187,7 +202,7 @@
 			</button>
 		</form>
 		{#if !active}
-			<button type="button" class="link" disabled={busy} onclick={refresh}>
+			<button type="button" class="link" disabled={busy} onclick={() => void refresh()}>
 				{t('partner.checkExisting', undefined, locale)}
 			</button>
 		{/if}

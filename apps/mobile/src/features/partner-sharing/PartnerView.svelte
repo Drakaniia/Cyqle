@@ -49,9 +49,12 @@
 			if (!next.scopes.includes('edit_periods')) editing = undefined;
 		} catch (e) {
 			if (request !== generation) return;
-			summary = undefined;
-			editing = undefined;
 			if (isCoreError(e) && e.kind === 'signed_out' && onExpired) return onExpired();
+			const keepSummary = isCoreError(e) && e.kind === 'offline' && summary !== undefined;
+			if (!keepSummary) {
+				summary = undefined;
+				editing = undefined;
+			}
 			error = errorText(e);
 			if (isCoreError(e) && e.kind === 'api' && e.message === 'Share Not Found') {
 				await core.partnerReminder(false);
@@ -87,9 +90,11 @@
 			if (!document.hidden && !busy) void load();
 		};
 		document.addEventListener('visibilitychange', resume);
+		window.addEventListener('online', resume);
 		return () => {
 			generation++;
 			document.removeEventListener('visibilitychange', resume);
+			window.removeEventListener('online', resume);
 		};
 	});
 </script>
