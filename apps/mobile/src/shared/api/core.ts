@@ -191,7 +191,7 @@ export function errorText(e: unknown): string | null {
 		case 'conflict':
 			return 'This day changed on another device.';
 		case 'api':
-			return apiText[e.message] ?? 'Something went wrong. Please try again.';
+			return apiText[e.message] ?? (e.message.trim() || 'Something went wrong. Please try again.');
 		case 'unsupported':
 			return e.message;
 		case 'internal':
@@ -209,6 +209,8 @@ const apiText: Record<string, string> = {
 	'Database Unavailable': 'The service is busy. Please try again in a moment.',
 	'Too Many Requests': 'Too many attempts. Wait a minute and try again.',
 	'Invalid Google Token': 'Google sign-in failed. Please try again.',
+	'Google Sign-In Redirect Unsupported':
+		'Google sign-in isn’t configured for native sign-in on this server yet. Please use email instead.',
 	'Account Linked To Another Google Account':
 		'This email is already linked to a different Google account.',
 	'Email Delivery Not Configured': 'Email sign-in isn’t available yet. Use Google instead.',
