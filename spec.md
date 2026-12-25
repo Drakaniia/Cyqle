@@ -154,10 +154,11 @@ Rerun with Neon in `aws-ap-southeast-1`: `/db` p50 276 ms, p95 360 ms, so the da
 - Passcode is never sent to the server.
 
 ### 3.11 Partner sharing (P1)
-- User generates an **invite link** (deep link, single-use, expires in 48h). The partner opens it and gets a **read-only** view.
-- Default shared scope: period dates, predicted next period, and fertile window if the user enables it. Symptoms, notes and BBT are **never** shared in v1.
-- User can see who has access, change scopes and revoke instantly. Partners need an account (same passwordless auth).
-- Partner view is a separate lightweight screen, not a copy of the full app.
+- User generates a single-use **invite link** (`cyqle://invite/<token>`, expires in 48h). Opening it takes the partner straight to partner sign-in and skips personal cycle setup.
+- Default shared scope: `period_dates` and `predictions`. Optional opt-in scopes: `edit_periods` (requires `period_dates`, lets the partner add and correct period start/end dates with owner undo history), `fertile_window`, and `pregnancy` (week of pregnancy and estimated due date during pregnancy mode). Symptoms, mood, notes, flow, BBT, and test results are **never** shared.
+- Connected partners see each other's name and picture (flower avatar or square photo; `birth_date` stays private) in a shared couple card, and each user can edit their own name and photo directly from connected settings.
+- Owner can see who has access, change scopes, acknowledge daily check-ins, undo partner date edits, and revoke instantly. Partners need a full account (same passwordless auth).
+- Partner home is a dedicated lightweight screen with shared month calendar, period date editor (when granted), support tips, daily check-in with optional local 9 AM reminder, edit history, and disconnect control.
 
 ### 3.12 Account & privacy controls (P0)
 - Export all data (JSON), delete account (hard delete within 30 days, immediate soft-lock), view and revoke sessions and sharing.
@@ -228,7 +229,8 @@ test_logs(id, user_id, date, type enum(lh, pregnancy), result_enc)
 pregnancies(id, user_id, lmp_date, due_date, outcome enum, ended_on)
 reminders(id, user_id, type, schedule jsonb, enabled, discreet_text)
 share_invites(id, owner_id, token_hash, scopes text[], expires_at, redeemed_by, redeemed_at)
-share_grants(id, owner_id, partner_id, scopes text[], created_at, revoked_at)
+share_grants(id, owner_id, partner_id, scopes text[], created_at, revoked_at, check_in_at, acknowledged_at)
+partner_edits(id, owner_id, grant_id, cycle_id, previous_start, previous_end, start_date, end_date, applied_version, created_at, undone_at)
 audit_log(id, user_id, event, ip_hash, at)      -- minimal, no health data
 symptom_catalog(id, key, category, i18n jsonb, version)   -- server-driven catalog
 ```
@@ -291,7 +293,7 @@ Ordered list of non-excluded completed cycles (start to next start), period leng
 | Life stages | `GET /life-stages`, `POST /life-stages` |
 | Pregnancy | `POST /pregnancy`, `PATCH /pregnancy/{id}` |
 | Reminders | `GET/PUT /reminders`, `POST /devices` (push token) |
-| Sharing | `POST /shares/invites`, `POST /shares/redeem`, `GET /shares`, `PATCH/DELETE /shares/{id}`, `GET /partner/{owner_id}/summary` |
+| Sharing | `POST /shares/invites`, `POST /shares/redeem`, `POST /shares/activity`, `GET /shares`, `PATCH/DELETE /shares/{id}`, `GET /partner/{owner_id}/summary` |
 | Catalog | `GET /catalog/symptoms?version=` |
 | Sync | `GET /snapshot?since=` (full or delta read for the offline cache) |
 

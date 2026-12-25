@@ -300,8 +300,10 @@ Target: `workers-rs` on Workers Free, `tokio-postgres` over Hyperdrive to Neon F
 - [x] `share_invites` and `share_grants` migrations (`20261218000008_sharing.sql`).
 - [x] `POST /shares/invites`: single-use link that expires in 48 h, with only the token hash stored (`services/api/src/sharing.rs`).
 - [x] `POST /shares/redeem`, `GET /shares`, `PATCH/DELETE /shares/{id}`, `GET /partner/{owner_id}/summary`.
-- [x] Enforce scopes server-side. Test that symptoms, notes and BBT are never returned (`services/api/src/sharing.rs`, `services/api/tests/sharing.rs`).
-- [x] Owner screen: who has access, scope changes, instant revoke. A separate lightweight partner screen (`SharingSheet.svelte`, `PartnerView.svelte`).
+- [x] Partner onboarding, `edit_periods` / `pregnancy` opt-in scopes, undo history, daily check-ins, and `partner_edits` migration (`20261225000012_partner_activity.sql`, `POST /v1/shares/activity`, `services/api/src/sharing/activity.rs`).
+- [x] Enforce scopes server-side. Test that symptoms, notes, BBT, and `birth_date` are never returned (`services/api/src/sharing.rs`, `services/api/tests/sharing.rs`).
+- [x] Owner screen: who has access, scope changes, instant revoke, edit undo, check-in acknowledgement. Dedicated partner home with shared month calendar, support tips, check-in reminder, and mutual name/photo couple settings (`SharingSheet.svelte`, `PartnerHome.svelte`, `PartnerView.svelte`, `CoupleCard.svelte`, `PartnerIdentitySheet.svelte`, `SharedMonth.svelte`, `Support.svelte`, `EditHistory.svelte`).
+- [x] Android cold and warm invite deep-link handoff skipping personal cycle setup (`MainActivity.kt`, `native.rs`, `+page.svelte`, `scripts/check-partner.mjs`).
 
 ### Epic 6.2: Doctor PDF export (§3.9)
 - [x] Generate the PDF on device with `printpdf` from the cache: cycle history, averages, symptom summary, BBT chart (`crates/doctor-pdf`, `commands/export.rs`).
