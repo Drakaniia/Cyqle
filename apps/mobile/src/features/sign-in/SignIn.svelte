@@ -9,7 +9,7 @@
 		onSignedIn,
 		onSkip,
 		onBack,
-		backLabel = 'Back to setup',
+		backLabel,
 		partner = false,
 		fromOnboarding = false
 	}: {
@@ -193,7 +193,7 @@
 				Skip for now
 			</button>
 		{/if}
-		{#if onBack}
+		{#if onBack && backLabel}
 			<button class="link" type="button" disabled={busy} onclick={back}>
 				<ArrowLeft size={17}/> {backLabel}
 			</button>

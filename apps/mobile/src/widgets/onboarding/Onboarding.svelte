@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { t } from '#shared/i18n/index.ts';
 	import { tick } from 'svelte';
-	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Check from '@lucide/svelte/icons/check';
 	import Heart from '@lucide/svelte/icons/heart';
@@ -115,7 +114,6 @@
 			<Brand/>
 			{#if !signedIn}<button class="link" onclick={onSignIn}>{t('common.signIn')}</button>{/if}
 		{:else}
-			<button class="icon-btn" aria-label={t('common.back')} disabled={busy} onclick={back}><ArrowLeft/></button>
 			<div class="progress" role="progressbar" aria-label="Setup" aria-valuemin="0" aria-valuenow={index} aria-valuemax={total}>
 				<div style:width="{index / total * 100}%"></div>
 			</div>

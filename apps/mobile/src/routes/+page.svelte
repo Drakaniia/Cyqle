@@ -362,7 +362,7 @@
 		fromOnboarding={pendingOnboarding !== null}
 		onSignedIn={handleSignedIn}
 		onSkip={!partner && !signedIn && !guest && (!setupStarted || pendingOnboarding) ? handleSkipSignIn : undefined}
-		backLabel={guest ? 'Back to profile' : 'Back to setup'}
+		backLabel={guest ? 'Back to profile' : undefined}
 		onBack={guest || !signedIn ? returnFromSignIn : undefined}
 	/>
 {/if}
