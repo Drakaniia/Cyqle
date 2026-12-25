@@ -83,6 +83,28 @@ pub async fn revoke_share(app: AppHandle, core: State<'_, Core>, id: String) -> 
 }
 
 #[tauri::command]
+pub async fn set_partner_control(
+    app: AppHandle,
+    core: State<'_, Core>,
+    owner_id: Option<String>,
+) -> Result<()> {
+    let mut state = core.lock().await;
+    match owner_id {
+        Some(owner_id) => {
+            state.partner = Some(crate::session::PartnerCache::new(owner_id));
+            if let Err(err) = crate::sync::pull(&mut state, &app, &core.api).await {
+                state.partner = None;
+                return Err(err);
+            }
+        }
+        None => {
+            state.partner = None;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn get_partner_summary(
     app: AppHandle,
     core: State<'_, Core>,

@@ -73,22 +73,64 @@ pub async fn sync(app: AppHandle, core: State<'_, Core>) -> Result<()> {
 pub async fn get_tracking(app: AppHandle, core: State<'_, Core>) -> Result<Tracking> {
     let mut state = core.lock().await;
     let catalog = sync::catalog(&mut state, &app)?;
-    let cache = state.cache(&app)?;
-    let cycles = cache.cycles()?;
-    let logs = cache.day_logs()?;
-    let bbt = cache.bbt_logs()?;
-    let tests = cache.test_logs()?;
-    let life_stages = cache.life_stages()?;
-    let pregnancies = cache.pregnancies()?;
-    let fallback_stage: Option<LifeStage> = cache
-        .get(cache::LIFE_STAGE)?
-        .and_then(|s| serde_json::from_str(&s).ok());
-    let me: Option<Me> = cache
-        .get(cache::ME)?
-        .and_then(|json| serde_json::from_str(&json).ok());
-    let last_synced_at: Option<i64> = cache
-        .get(cache::LAST_SYNCED_AT)?
-        .and_then(|s| s.parse().ok());
+    let (
+        cycles,
+        logs,
+        bbt,
+        tests,
+        life_stages,
+        pregnancies,
+        fallback_stage,
+        me,
+        last_synced_at,
+        synced,
+    ) = if let Some(partner) = &state.partner {
+        let mut cycles: Vec<Cycle> = partner.cycles.values().cloned().collect();
+        cycles.sort_by_key(|c| c.start);
+        let logs: Vec<DayLog> = partner.logs.values().cloned().collect();
+        let bbt: Vec<BbtLog> = partner.bbt.values().cloned().collect();
+        let tests: Vec<TestLog> = partner.tests.values().cloned().collect();
+        let mut life_stages: Vec<LifeStageEntry> = partner.life_stages.values().cloned().collect();
+        life_stages.sort_by_key(|s| s.started_on);
+        let mut pregnancies: Vec<Pregnancy> = partner.pregnancies.values().cloned().collect();
+        pregnancies.sort_by_key(|p| std::cmp::Reverse(p.lmp_date));
+        (
+            cycles,
+            logs,
+            bbt,
+            tests,
+            life_stages,
+            pregnancies,
+            None,
+            partner.me.clone(),
+            partner.last_synced_at,
+            partner.rev > 0 || partner.me.is_some(),
+        )
+    } else {
+        let cache = state.cache(&app)?;
+        let fallback_stage: Option<LifeStage> = cache
+            .get(cache::LIFE_STAGE)?
+            .and_then(|s| serde_json::from_str(&s).ok());
+        let me: Option<Me> = cache
+            .get(cache::ME)?
+            .and_then(|json| serde_json::from_str(&json).ok());
+        let last_synced_at: Option<i64> = cache
+            .get(cache::LAST_SYNCED_AT)?
+            .and_then(|s| s.parse().ok());
+        let synced = cache.sync_rev()? > 0 || me.is_some();
+        (
+            cache.cycles()?,
+            cache.day_logs()?,
+            cache.bbt_logs()?,
+            cache.test_logs()?,
+            cache.life_stages()?,
+            cache.pregnancies()?,
+            fallback_stage,
+            me,
+            last_synced_at,
+            synced,
+        )
+    };
     let today = super::settings::today(me.as_ref());
     let stages = build_engine_stages(&life_stages, &pregnancies);
     let current_mode = life_stages
@@ -160,7 +202,7 @@ pub async fn get_tracking(app: AppHandle, core: State<'_, Core>) -> Result<Track
         pregnancies,
         current_mode,
         active_pregnancy,
-        synced: cache.sync_rev()? > 0 || me.is_some(),
+        synced,
         last_synced_at,
         cycles,
         catalog,
@@ -238,24 +280,28 @@ pub async fn save_cycle_basics(
             typical_cycle_length: Some(typical_length),
             ..MePatch::default()
         };
+        let scoped = state.partner_api(api);
         state
-            .authed(&app, api, |t| {
+            .authed(&app, &scoped, |t| {
                 let patch = &patch;
+                let scoped = &scoped;
                 async move {
-                    let Some((_, version)) = api.me(&t).await? else {
+                    let Some((_, version)) = scoped.me(&t).await? else {
                         return Ok(None);
                     };
-                    api.patch_me(&t, version, patch).await
+                    scoped.patch_me(&t, version, patch).await
                 }
             })
             .await?;
     }
     if let Some(start) = last_start {
         let body = CycleCreate { start, end: None };
+        let scoped = state.partner_api(api);
         state
-            .authed(&app, api, |t| {
+            .authed(&app, &scoped, |t| {
                 let body = &body;
-                async move { api.create_cycle(&t, body).await }
+                let scoped = &scoped;
+                async move { scoped.create_cycle(&t, body).await }
             })
             .await?;
     }
@@ -278,10 +324,12 @@ pub async fn start_period(app: AppHandle, core: State<'_, Core>, start: Date) ->
         });
     }
     let body = CycleCreate { start, end: None };
+    let scoped = state.partner_api(api);
     state
-        .authed(&app, api, |t| {
+        .authed(&app, &scoped, |t| {
             let body = &body;
-            async move { api.create_cycle(&t, body).await }
+            let scoped = &scoped;
+            async move { scoped.create_cycle(&t, body).await }
         })
         .await?;
     sync::pull(&mut state, &app, api).await
@@ -314,11 +362,13 @@ pub async fn end_period(
         end: Some(end),
         ..CyclePatch::default()
     };
+    let scoped = state.partner_api(api);
     state
-        .authed(&app, api, |t| {
+        .authed(&app, &scoped, |t| {
             let id = &id;
             let body = &body;
-            async move { api.patch_cycle(&t, id, version, body).await }
+            let scoped = &scoped;
+            async move { scoped.patch_cycle(&t, id, version, body).await }
         })
         .await?;
     sync::pull(&mut state, &app, api).await
@@ -336,10 +386,12 @@ pub async fn delete_period(
     if !state.signed_in(&app)? {
         return state.cache(&app)?.delete_cycle_local(&id);
     }
+    let scoped = state.partner_api(api);
     state
-        .authed(&app, api, |t| {
+        .authed(&app, &scoped, |t| {
             let id = &id;
-            async move { api.delete_cycle(&t, id, version).await }
+            let scoped = &scoped;
+            async move { scoped.delete_cycle(&t, id, version).await }
         })
         .await?;
     sync::pull(&mut state, &app, api).await
@@ -370,19 +422,22 @@ pub async fn save_day_log(
             version: version.max(1),
         });
     }
+    let scoped = state.partner_api(api);
     let result = if empty && version == 0 {
         Ok(())
     } else if empty {
         state
-            .authed(&app, api, |t| async move {
-                api.delete_log(&t, date, version).await
+            .authed(&app, &scoped, |t| {
+                let scoped = &scoped;
+                async move { scoped.delete_log(&t, date, version).await }
             })
             .await
     } else {
         state
-            .authed(&app, api, |t| {
+            .authed(&app, &scoped, |t| {
                 let log = &log;
-                async move { api.put_log(&t, date, version, log).await }
+                let scoped = &scoped;
+                async move { scoped.put_log(&t, date, version, log).await }
             })
             .await
             .map(drop)
@@ -419,19 +474,22 @@ pub async fn save_bbt(
             None => cache.delete_bbt_log_local(date),
         };
     }
+    let scoped = state.partner_api(api);
     match bbt {
         Some(body) => {
             state
-                .authed(&app, api, |t| {
+                .authed(&app, &scoped, |t| {
                     let body = &body;
-                    async move { api.put_bbt(&t, date, version, body).await }
+                    let scoped = &scoped;
+                    async move { scoped.put_bbt(&t, date, version, body).await }
                 })
                 .await?;
         }
         None if version > 0 => {
             state
-                .authed(&app, api, |t| async move {
-                    api.delete_bbt(&t, date, version).await
+                .authed(&app, &scoped, |t| {
+                    let scoped = &scoped;
+                    async move { scoped.delete_bbt(&t, date, version).await }
                 })
                 .await?;
         }
@@ -464,20 +522,23 @@ pub async fn save_test(
             None => cache.delete_test_log_local(date, kind),
         };
     }
+    let scoped = state.partner_api(api);
     match result {
         Some(res) => {
             let body = TestLogPut { kind, result: res };
             state
-                .authed(&app, api, |t| {
+                .authed(&app, &scoped, |t| {
                     let body = &body;
-                    async move { api.put_test(&t, date, version, body).await }
+                    let scoped = &scoped;
+                    async move { scoped.put_test(&t, date, version, body).await }
                 })
                 .await?;
         }
         None if version > 0 => {
             state
-                .authed(&app, api, |t| async move {
-                    api.delete_test(&t, date, kind, version).await
+                .authed(&app, &scoped, |t| {
+                    let scoped = &scoped;
+                    async move { scoped.delete_test(&t, date, kind, version).await }
                 })
                 .await?;
         }
@@ -516,11 +577,13 @@ pub async fn update_cycle_exclusion(
         keep_outlier: Some(keep_outlier),
         ..CyclePatch::default()
     };
+    let scoped = state.partner_api(api);
     state
-        .authed(&app, api, |t| {
+        .authed(&app, &scoped, |t| {
             let id = &id;
             let body = &body;
-            async move { api.patch_cycle(&t, id, version, body).await }
+            let scoped = &scoped;
+            async move { scoped.patch_cycle(&t, id, version, body).await }
         })
         .await?;
     sync::pull(&mut state, &app, api).await
@@ -551,13 +614,17 @@ pub async fn switch_life_stage(
         return Ok(());
     }
     let body = LifeStageCreate { mode, started_on };
+    let scoped = state.partner_api(api);
     state
-        .authed(&app, api, |t| {
+        .authed(&app, &scoped, |t| {
             let body = &body;
-            async move { api.create_life_stage(&t, body).await }
+            let scoped = &scoped;
+            async move { scoped.create_life_stage(&t, body).await }
         })
         .await?;
-    if let Ok(value) = serde_json::to_string(&mode) {
+    if state.partner.is_none()
+        && let Ok(value) = serde_json::to_string(&mode)
+    {
         let _ = state
             .cache(&app)
             .and_then(|c| c.set(cache::LIFE_STAGE, &value));
@@ -607,13 +674,17 @@ pub async fn start_pregnancy(
         due_override,
         started_on,
     };
+    let scoped = state.partner_api(api);
     state
-        .authed(&app, api, |t| {
+        .authed(&app, &scoped, |t| {
             let body = &body;
-            async move { api.create_pregnancy(&t, body).await }
+            let scoped = &scoped;
+            async move { scoped.create_pregnancy(&t, body).await }
         })
         .await?;
-    if let Ok(value) = serde_json::to_string(&LifeStage::Pregnancy) {
+    if state.partner.is_none()
+        && let Ok(value) = serde_json::to_string(&LifeStage::Pregnancy)
+    {
         let _ = state
             .cache(&app)
             .and_then(|c| c.set(cache::LIFE_STAGE, &value));
@@ -671,16 +742,19 @@ pub async fn update_pregnancy(
         }
         return Ok(());
     }
+    let scoped = state.partner_api(api);
     state
-        .authed(&app, api, |t| {
+        .authed(&app, &scoped, |t| {
             let id = &id;
             let patch = &patch;
-            async move { api.patch_pregnancy(&t, id, version, patch).await }
+            let scoped = &scoped;
+            async move { scoped.patch_pregnancy(&t, id, version, patch).await }
         })
         .await?;
-    if patch
-        .outcome
-        .is_some_and(|o| o != PregnancyOutcome::Ongoing)
+    if state.partner.is_none()
+        && patch
+            .outcome
+            .is_some_and(|o| o != PregnancyOutcome::Ongoing)
         && let Ok(value) = serde_json::to_string(&patch.next_mode.unwrap_or(LifeStage::Period))
     {
         let _ = state

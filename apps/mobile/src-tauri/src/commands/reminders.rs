@@ -34,6 +34,13 @@ pub struct ReminderSettings {
 #[tauri::command]
 pub async fn get_reminders(app: AppHandle, core: State<'_, Core>) -> Result<ReminderSettings> {
     let mut state = core.lock().await;
+    if let Some(partner) = &state.partner {
+        return Ok(ReminderSettings {
+            reminders: partner.reminders.values().cloned().collect(),
+            discreet_notifications: false,
+            permission_granted: true,
+        });
+    }
     let cache = state.cache(&app)?;
     let reminders = cache.reminders()?;
     let discreet_notifications = cache
@@ -69,6 +76,17 @@ pub async fn save_reminders(
     }
     let push_token = native::fcm_token(&app).await;
     let body = RemindersPut { items };
+    if state.partner.is_some() {
+        let scoped = state.partner_api(api);
+        state
+            .authed(&app, &scoped, |t| {
+                let body = &body;
+                let scoped = &scoped;
+                async move { scoped.put_reminders(&t, body).await }
+            })
+            .await?;
+        return sync::pull(&mut state, &app, api).await;
+    }
     state
         .authed(&app, api, |t| {
             let body = &body;

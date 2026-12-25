@@ -21,6 +21,43 @@ pub async fn pull<R: Runtime>(state: &mut State, app: &AppHandle<R>, api: &Api) 
         return Ok(());
     }
 
+    if let Some(owner_id) = state.partner.as_ref().map(|p| p.owner_id.clone()) {
+        let scoped = api.for_partner(Some(&owner_id));
+        let mut since = state.partner.as_ref().map_or(0, |p| p.rev);
+        loop {
+            let snap = state
+                .authed(app, &scoped, |t| {
+                    let scoped = &scoped;
+                    async move { scoped.snapshot(&t, since).await }
+                })
+                .await?;
+            if let Some(partner) = &mut state.partner {
+                partner.apply(&snap);
+                since = partner.rev;
+            }
+            if !snap.more {
+                break;
+            }
+        }
+        let (me, _) = state
+            .authed(app, &scoped, |t| {
+                let scoped = &scoped;
+                async move { scoped.me(&t).await }
+            })
+            .await?;
+        let now = jiff::Timestamp::now().as_second();
+        if let Some(partner) = &mut state.partner {
+            partner.me = Some(me);
+            partner.last_synced_at = Some(now);
+        }
+        let known = catalog(state, app)?.map(|c| c.version);
+        if let Ok(Some(fresh)) = api.catalog(known).await {
+            let json = serde_json::to_string(&fresh).map_err(Error::internal)?;
+            state.cache(app)?.set(cache::CATALOG, &json)?;
+        }
+        return Ok(());
+    }
+
     if state.cache(app)?.get(cache::GUEST_MODE)?.is_some() {
         push_guest_data(state, app, api).await?;
     }

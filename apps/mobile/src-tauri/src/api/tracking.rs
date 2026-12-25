@@ -1,7 +1,7 @@
 //! Tracking endpoints: snapshot, catalog, cycles, day logs and account settings (Epics 3.1 to
 //! 3.5). Each authed call returns `None` when the token was refused.
 
-use super::{Api, ok, read, url};
+use super::{Api, ok, read};
 use crate::error::{Error, Result};
 use api_types::{
     BbtLog, BbtLogPut, Cycle, CycleCreate, CyclePatch, DayLog, DayLogConflict, DayLogPut,
@@ -14,7 +14,9 @@ use reqwest::{Response, StatusCode};
 
 impl Api {
     pub async fn snapshot(&self, token: &str, since: i64) -> Result<Option<Snapshot>> {
-        let req = self.0.get(url(&format!("/v1/snapshot?since={since}")));
+        let req = self
+            .0
+            .get(self.scoped_url(&format!("/v1/snapshot?since={since}")));
         read_some(self.send(req, token).await?).await
     }
 
@@ -24,7 +26,7 @@ impl Api {
             Some(v) => format!("/v1/catalog/symptoms?version={v}"),
             None => "/v1/catalog/symptoms".into(),
         };
-        let resp = self.0.get(url(&path)).send().await?;
+        let resp = self.0.get(super::url(&path)).send().await?;
         if resp.status() == StatusCode::NOT_MODIFIED {
             return Ok(None);
         }
@@ -34,14 +36,14 @@ impl Api {
     pub async fn patch_me(&self, token: &str, version: i32, body: &MePatch) -> Result<Option<Me>> {
         let req = self
             .0
-            .patch(url("/v1/me"))
+            .patch(self.scoped_url("/v1/me"))
             .header("if-match", format!("\"{version}\""))
             .json(body);
         read_some(self.send(req, token).await?).await
     }
 
     pub async fn create_cycle(&self, token: &str, body: &CycleCreate) -> Result<Option<Cycle>> {
-        let req = self.0.post(url("/v1/cycles")).json(body);
+        let req = self.0.post(self.scoped_url("/v1/cycles")).json(body);
         read_some(self.send(req, token).await?).await
     }
 
@@ -54,7 +56,7 @@ impl Api {
     ) -> Result<Option<Cycle>> {
         let req = self
             .0
-            .patch(url(&format!("/v1/cycles/{id}")))
+            .patch(self.scoped_url(&format!("/v1/cycles/{id}")))
             .header("if-match", format!("\"{version}\""))
             .json(body);
         read_some(self.send(req, token).await?).await
@@ -63,7 +65,7 @@ impl Api {
     pub async fn delete_cycle(&self, token: &str, id: &str, version: i32) -> Result<Option<()>> {
         let req = self
             .0
-            .delete(url(&format!("/v1/cycles/{id}")))
+            .delete(self.scoped_url(&format!("/v1/cycles/{id}")))
             .header("if-match", format!("\"{version}\""));
         match self.send(req, token).await? {
             Some(resp) => ok(resp).await.map(Some),
@@ -82,7 +84,7 @@ impl Api {
     ) -> Result<Option<DayLog>> {
         let req = self
             .0
-            .put(url(&format!("/v1/logs/{date}")))
+            .put(self.scoped_url(&format!("/v1/logs/{date}")))
             .header("if-match", format!("\"{version}\""))
             .json(body);
         match self.send(req, token).await? {
@@ -94,7 +96,7 @@ impl Api {
     pub async fn delete_log(&self, token: &str, date: Date, version: i32) -> Result<Option<()>> {
         let req = self
             .0
-            .delete(url(&format!("/v1/logs/{date}")))
+            .delete(self.scoped_url(&format!("/v1/logs/{date}")))
             .header("if-match", format!("\"{version}\""));
         match self.send(req, token).await? {
             Some(resp) if resp.status() == StatusCode::CONFLICT => Err(conflict(resp).await),
@@ -112,7 +114,7 @@ impl Api {
     ) -> Result<Option<BbtLog>> {
         let req = self
             .0
-            .put(url(&format!("/v1/bbt/{date}")))
+            .put(self.scoped_url(&format!("/v1/bbt/{date}")))
             .header("if-match", format!("\"{version}\""))
             .json(body);
         read_some(self.send(req, token).await?).await
@@ -121,7 +123,7 @@ impl Api {
     pub async fn delete_bbt(&self, token: &str, date: Date, version: i32) -> Result<Option<()>> {
         let req = self
             .0
-            .delete(url(&format!("/v1/bbt/{date}")))
+            .delete(self.scoped_url(&format!("/v1/bbt/{date}")))
             .header("if-match", format!("\"{version}\""));
         match self.send(req, token).await? {
             Some(resp) => ok(resp).await.map(Some),
@@ -138,7 +140,7 @@ impl Api {
     ) -> Result<Option<TestLog>> {
         let req = self
             .0
-            .put(url(&format!("/v1/tests/{date}")))
+            .put(self.scoped_url(&format!("/v1/tests/{date}")))
             .header("if-match", format!("\"{version}\""))
             .json(body);
         read_some(self.send(req, token).await?).await
@@ -153,7 +155,7 @@ impl Api {
     ) -> Result<Option<()>> {
         let req = self
             .0
-            .delete(url(&format!("/v1/tests/{date}/{}", kind.as_str())))
+            .delete(self.scoped_url(&format!("/v1/tests/{date}/{}", kind.as_str())))
             .header("if-match", format!("\"{version}\""));
         match self.send(req, token).await? {
             Some(resp) => ok(resp).await.map(Some),
@@ -166,7 +168,7 @@ impl Api {
         token: &str,
         body: &LifeStageCreate,
     ) -> Result<Option<LifeStageEntry>> {
-        let req = self.0.post(url("/v1/life-stages")).json(body);
+        let req = self.0.post(self.scoped_url("/v1/life-stages")).json(body);
         read_some(self.send(req, token).await?).await
     }
 
@@ -175,7 +177,7 @@ impl Api {
         token: &str,
         body: &PregnancyCreate,
     ) -> Result<Option<Pregnancy>> {
-        let req = self.0.post(url("/v1/pregnancy")).json(body);
+        let req = self.0.post(self.scoped_url("/v1/pregnancy")).json(body);
         read_some(self.send(req, token).await?).await
     }
 
@@ -188,7 +190,7 @@ impl Api {
     ) -> Result<Option<Pregnancy>> {
         let req = self
             .0
-            .patch(url(&format!("/v1/pregnancy/{id}")))
+            .patch(self.scoped_url(&format!("/v1/pregnancy/{id}")))
             .header("if-match", format!("\"{version}\""))
             .json(body);
         read_some(self.send(req, token).await?).await
@@ -199,7 +201,7 @@ impl Api {
         token: &str,
         body: &RemindersPut,
     ) -> Result<Option<Vec<Reminder>>> {
-        let req = self.0.put(url("/v1/reminders")).json(body);
+        let req = self.0.put(self.scoped_url("/v1/reminders")).json(body);
         read_some(self.send(req, token).await?).await
     }
 
@@ -208,7 +210,7 @@ impl Api {
         token: &str,
         body: &DeviceRegister,
     ) -> Result<Option<DeviceInfo>> {
-        let req = self.0.post(url("/v1/devices")).json(body);
+        let req = self.0.post(super::url("/v1/devices")).json(body);
         read_some(self.send(req, token).await?).await
     }
 }

@@ -48,18 +48,20 @@ pub async fn save_settings(
         return cache.patch_guest_me(&patch);
     }
     let original = original.ok_or_else(|| Error::Api("Precondition Failed".into()))?;
+    let scoped = state.partner_api(api);
     let me = state
-        .authed(&app, api, |t| {
+        .authed(&app, &scoped, |t| {
             let patch = &patch;
             let original = &original;
+            let scoped = &scoped;
             async move {
-                let Some((remote, version)) = api.me(&t).await? else {
+                let Some((remote, version)) = scoped.me(&t).await? else {
                     return Ok(None);
                 };
                 if changed(original, &remote, patch) {
                     return Err(Error::Api("Precondition Failed".into()));
                 }
-                api.patch_me(&t, version, patch).await
+                scoped.patch_me(&t, version, patch).await
             }
         })
         .await?;
@@ -69,6 +71,10 @@ pub async fn save_settings(
         .is_some_and(|profile| *profile != me.profile)
     {
         return Err(Error::Api("Profile Not Saved".into()));
+    }
+    if let Some(partner) = &mut state.partner {
+        partner.me = Some(me);
+        return Ok(());
     }
     let json = serde_json::to_string(&me).map_err(Error::internal)?;
     state.cache(&app)?.set(cache::ME, &json)

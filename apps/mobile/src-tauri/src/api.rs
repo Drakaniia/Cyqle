@@ -58,10 +58,20 @@ pub const PLATFORM: Platform = Platform::Ios;
 #[cfg(not(target_os = "ios"))]
 pub const PLATFORM: Platform = Platform::Android;
 
-pub struct Api(reqwest::Client, reqwest::Client);
+pub struct Api(reqwest::Client, reqwest::Client, Option<String>);
 
 impl Api {
-    pub fn new() -> Result<Self> {
+    pub fn for_partner(&self, owner: Option<&str>) -> Self {
+        Self(self.0.clone(), self.1.clone(), owner.map(str::to_owned))
+    }
+
+    fn scoped_url(&self, path: &str) -> String {
+        match (&self.2, path.strip_prefix("/v1/")) {
+            (Some(owner), Some(rest)) => url(&format!("/v1/partner/{owner}/{rest}")),
+            _ => url(path),
+        }
+    }
+    pub fn tls_config() -> Result<rustls::ClientConfig> {
         let roots =
             rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
         #[allow(
@@ -69,11 +79,17 @@ impl Api {
             reason = "ring lacks post-quantum key exchange; aws-lc-rs needs CMake in the NDK build"
         )]
         let provider = rustls::crypto::ring::default_provider();
-        let tls = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
-            .with_safe_default_protocol_versions()
-            .map_err(Error::internal)?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+        Ok(
+            rustls::ClientConfig::builder_with_provider(Arc::new(provider))
+                .with_safe_default_protocol_versions()
+                .map_err(Error::internal)?
+                .with_root_certificates(roots)
+                .with_no_client_auth(),
+        )
+    }
+
+    pub fn new() -> Result<Self> {
+        let tls = Self::tls_config()?;
         let http = reqwest::Client::builder()
             .tls_backend_preconfigured(tls.clone())
             .https_only(true)
@@ -93,7 +109,7 @@ impl Api {
                 }
             }))
             .build()?;
-        Ok(Self(http, image_http))
+        Ok(Self(http, image_http, None))
     }
 
     pub async fn request_code(&self, email: &str) -> Result<()> {
@@ -245,7 +261,10 @@ impl Api {
 
     /// The account settings and their version (the `ETag`, for `PATCH /v1/me`).
     pub async fn me(&self, token: &str) -> Result<Option<(Me, i32)>> {
-        let Some(resp) = self.send(self.0.get(url("/v1/me")), token).await? else {
+        let Some(resp) = self
+            .send(self.0.get(self.scoped_url("/v1/me")), token)
+            .await?
+        else {
             return Ok(None);
         };
         let version = etag(&resp);
