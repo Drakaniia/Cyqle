@@ -4,12 +4,9 @@ use crate::api::Api;
 use crate::cache::{self, Cache};
 use crate::error::{Error, Result};
 use crate::native;
-use api_types::{
-    BbtLog, Cycle, DayLog, LifeStageEntry, Me, Pregnancy, Reminder, Snapshot, TokenPair,
-};
+use api_types::TokenPair;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, Runtime};
@@ -30,88 +27,14 @@ pub struct Core {
 pub struct State {
     cache: Option<Cache>,
     access: Option<Access>,
-    /// Active partner full-control session. Strictly in-memory; never written to SQLite.
-    pub partner: Option<PartnerCache>,
+    /// Active partner full-control session backed by its own encrypted SQLite cache.
+    pub partner: Option<PartnerSession>,
 }
 
-/// Online-only mirror of a partner's tracking data while full-control mode is active.
-pub struct PartnerCache {
+/// Persistent encrypted mirror of a partner's tracking data while full-control mode is active.
+pub struct PartnerSession {
     pub owner_id: String,
-    pub rev: i64,
-    pub me: Option<Me>,
-    pub cycles: BTreeMap<String, Cycle>,
-    pub logs: BTreeMap<jiff::civil::Date, DayLog>,
-    pub bbt: BTreeMap<jiff::civil::Date, BbtLog>,
-    pub tests: BTreeMap<(jiff::civil::Date, String), api_types::TestLog>,
-    pub life_stages: BTreeMap<String, LifeStageEntry>,
-    pub pregnancies: BTreeMap<String, Pregnancy>,
-    pub reminders: BTreeMap<String, Reminder>,
-    pub last_synced_at: Option<i64>,
-}
-
-impl PartnerCache {
-    pub fn new(owner_id: String) -> Self {
-        Self {
-            owner_id,
-            rev: 0,
-            me: None,
-            cycles: BTreeMap::new(),
-            logs: BTreeMap::new(),
-            bbt: BTreeMap::new(),
-            tests: BTreeMap::new(),
-            life_stages: BTreeMap::new(),
-            pregnancies: BTreeMap::new(),
-            reminders: BTreeMap::new(),
-            last_synced_at: None,
-        }
-    }
-
-    pub fn apply(&mut self, snap: &Snapshot) {
-        for c in &snap.cycles {
-            self.cycles.insert(c.id.clone(), c.clone());
-        }
-        for id in &snap.deleted_cycles {
-            self.cycles.remove(id);
-        }
-        for l in &snap.logs {
-            self.logs.insert(l.date, l.clone());
-        }
-        for d in &snap.deleted_logs {
-            self.logs.remove(d);
-        }
-        for b in &snap.bbt {
-            self.bbt.insert(b.date, b.clone());
-        }
-        for d in &snap.deleted_bbt {
-            self.bbt.remove(d);
-        }
-        for t in &snap.tests {
-            self.tests
-                .insert((t.date, t.kind.as_str().to_owned()), t.clone());
-        }
-        for dt in &snap.deleted_tests {
-            self.tests.remove(&(dt.date, dt.kind.as_str().to_owned()));
-        }
-        for s in &snap.life_stages {
-            self.life_stages.insert(s.id.clone(), s.clone());
-        }
-        for id in &snap.deleted_life_stages {
-            self.life_stages.remove(id);
-        }
-        for p in &snap.pregnancies {
-            self.pregnancies.insert(p.id.clone(), p.clone());
-        }
-        for id in &snap.deleted_pregnancies {
-            self.pregnancies.remove(id);
-        }
-        for r in &snap.reminders {
-            self.reminders.insert(r.id.clone(), r.clone());
-        }
-        for id in &snap.deleted_reminders {
-            self.reminders.remove(id);
-        }
-        self.rev = snap.rev;
-    }
+    pub cache: Cache,
 }
 
 struct Access {
@@ -140,17 +63,33 @@ impl State {
             let key = native::cache_key(app)?;
             if key.fresh {
                 remove_file(&path)?;
+                remove_partner_caches(app)?;
             }
-            let raw: [u8; 32] = STANDARD
-                .decode(&key.key)
-                .ok()
-                .and_then(|k| k.try_into().ok())
-                .ok_or_else(|| Error::internal("bad cache key from Keystore"))?;
+            let raw = decode_key(&key.key)?;
             self.cache = Some(Cache::open(&path, &raw)?);
         }
         self.cache
             .as_ref()
             .ok_or_else(|| Error::internal("cache not open"))
+    }
+
+    /// Opens (and remembers) the separate encrypted SQLite cache for `owner_id`.
+    pub fn open_partner<R: Runtime>(&mut self, app: &AppHandle<R>, owner_id: &str) -> Result<()> {
+        if !valid_owner_id(owner_id) {
+            return Err(Error::Api("Share Not Found".into()));
+        }
+        let path = partner_cache_path(app, owner_id)?;
+        let key = native::cache_key(app)?;
+        if key.fresh {
+            remove_file(&path)?;
+        }
+        let raw = decode_key(&key.key)?;
+        let cache = Cache::open(&path, &raw)?;
+        self.partner = Some(PartnerSession {
+            owner_id: owner_id.to_owned(),
+            cache,
+        });
+        Ok(())
     }
 
     pub fn signed_in<R: Runtime>(&mut self, app: &AppHandle<R>) -> Result<bool> {
@@ -249,7 +188,7 @@ impl State {
         self.cache = None;
     }
 
-    /// Sign-out: closes and deletes the whole cache file (spec §8.3).
+    /// Sign-out: closes and deletes the whole cache file and any partner caches (spec §8.3).
     pub fn wipe<R: Runtime>(&mut self, app: &AppHandle<R>) -> Result<()> {
         self.access = None;
         self.partner = None;
@@ -257,14 +196,52 @@ impl State {
         if let Err(error) = native::partner_reminder(app, Some(false)) {
             log::warn!("Could not cancel check-in reminder: {error:?}");
         }
+        remove_partner_caches(app)?;
         remove_file(&cache_path(app)?)
     }
 }
 
-fn cache_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf> {
+fn decode_key(key: &str) -> Result<[u8; 32]> {
+    STANDARD
+        .decode(key)
+        .ok()
+        .and_then(|k| k.try_into().ok())
+        .ok_or_else(|| Error::internal("bad cache key from Keystore"))
+}
+
+fn valid_owner_id(owner_id: &str) -> bool {
+    !owner_id.is_empty()
+        && owner_id.len() <= 64
+        && owner_id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+}
+
+fn app_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf> {
     let dir = app.path().app_data_dir().map_err(Error::internal)?;
     std::fs::create_dir_all(&dir).map_err(Error::internal)?;
-    Ok(dir.join("cache.db"))
+    Ok(dir)
+}
+
+fn cache_path<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf> {
+    Ok(app_dir(app)?.join("cache.db"))
+}
+
+fn partner_cache_path<R: Runtime>(app: &AppHandle<R>, owner_id: &str) -> Result<PathBuf> {
+    Ok(app_dir(app)?.join(format!("partner_{owner_id}.db")))
+}
+
+fn remove_partner_caches<R: Runtime>(app: &AppHandle<R>) -> Result<()> {
+    let dir = app_dir(app)?;
+    for entry in std::fs::read_dir(&dir).map_err(Error::internal)? {
+        let entry = entry.map_err(Error::internal)?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if name.starts_with("partner_") && name.ends_with(".db") {
+            remove_file(&entry.path())?;
+        }
+    }
+    Ok(())
 }
 
 fn remove_file(path: &PathBuf) -> Result<()> {
@@ -278,4 +255,18 @@ fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs().cast_signed())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_owner_id;
+
+    #[test]
+    fn validates_partner_owner_id_for_cache_filename() {
+        assert!(valid_owner_id("550e8400-e29b-41d4-a716-446655440000"));
+        assert!(!valid_owner_id(""));
+        assert!(!valid_owner_id("../cache"));
+        assert!(!valid_owner_id("a/b"));
+        assert!(!valid_owner_id("owner_1"));
+    }
 }

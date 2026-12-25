@@ -91,8 +91,17 @@ pub async fn set_partner_control(
     let mut state = core.lock().await;
     match owner_id {
         Some(owner_id) => {
-            state.partner = Some(crate::session::PartnerCache::new(owner_id));
+            state.open_partner(&app, &owner_id)?;
             if let Err(err) = crate::sync::pull(&mut state, &app, &core.api).await {
+                let has_cached = state.partner.as_ref().is_some_and(|p| {
+                    p.cache.sync_rev().unwrap_or(0) > 0
+                        || p.cache.get(crate::cache::ME).ok().flatten().is_some()
+                });
+                if matches!(err, crate::error::Error::Offline) && has_cached {
+                    log::info!("set_partner_control offline; using cached partner data");
+                    return Ok(());
+                }
+                log::warn!("set_partner_control sync failed: {err:?}");
                 state.partner = None;
                 return Err(err);
             }

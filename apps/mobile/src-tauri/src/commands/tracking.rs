@@ -73,64 +73,32 @@ pub async fn sync(app: AppHandle, core: State<'_, Core>) -> Result<()> {
 pub async fn get_tracking(app: AppHandle, core: State<'_, Core>) -> Result<Tracking> {
     let mut state = core.lock().await;
     let catalog = sync::catalog(&mut state, &app)?;
-    let (
-        cycles,
-        logs,
-        bbt,
-        tests,
-        life_stages,
-        pregnancies,
-        fallback_stage,
-        me,
-        last_synced_at,
-        synced,
-    ) = if let Some(partner) = &state.partner {
-        let mut cycles: Vec<Cycle> = partner.cycles.values().cloned().collect();
-        cycles.sort_by_key(|c| c.start);
-        let logs: Vec<DayLog> = partner.logs.values().cloned().collect();
-        let bbt: Vec<BbtLog> = partner.bbt.values().cloned().collect();
-        let tests: Vec<TestLog> = partner.tests.values().cloned().collect();
-        let mut life_stages: Vec<LifeStageEntry> = partner.life_stages.values().cloned().collect();
-        life_stages.sort_by_key(|s| s.started_on);
-        let mut pregnancies: Vec<Pregnancy> = partner.pregnancies.values().cloned().collect();
-        pregnancies.sort_by_key(|p| std::cmp::Reverse(p.lmp_date));
-        (
-            cycles,
-            logs,
-            bbt,
-            tests,
-            life_stages,
-            pregnancies,
-            None,
-            partner.me.clone(),
-            partner.last_synced_at,
-            partner.rev > 0 || partner.me.is_some(),
-        )
+    let is_partner = state.partner.is_some();
+    let cache = if let Some(partner) = &state.partner {
+        &partner.cache
     } else {
-        let cache = state.cache(&app)?;
-        let fallback_stage: Option<LifeStage> = cache
-            .get(cache::LIFE_STAGE)?
-            .and_then(|s| serde_json::from_str(&s).ok());
-        let me: Option<Me> = cache
-            .get(cache::ME)?
-            .and_then(|json| serde_json::from_str(&json).ok());
-        let last_synced_at: Option<i64> = cache
-            .get(cache::LAST_SYNCED_AT)?
-            .and_then(|s| s.parse().ok());
-        let synced = cache.sync_rev()? > 0 || me.is_some();
-        (
-            cache.cycles()?,
-            cache.day_logs()?,
-            cache.bbt_logs()?,
-            cache.test_logs()?,
-            cache.life_stages()?,
-            cache.pregnancies()?,
-            fallback_stage,
-            me,
-            last_synced_at,
-            synced,
-        )
+        state.cache(&app)?
     };
+    let fallback_stage: Option<LifeStage> = if is_partner {
+        None
+    } else {
+        cache
+            .get(cache::LIFE_STAGE)?
+            .and_then(|s| serde_json::from_str(&s).ok())
+    };
+    let me: Option<Me> = cache
+        .get(cache::ME)?
+        .and_then(|json| serde_json::from_str(&json).ok());
+    let last_synced_at: Option<i64> = cache
+        .get(cache::LAST_SYNCED_AT)?
+        .and_then(|s| s.parse().ok());
+    let synced = cache.sync_rev()? > 0 || me.is_some();
+    let cycles = cache.cycles()?;
+    let logs = cache.day_logs()?;
+    let bbt = cache.bbt_logs()?;
+    let tests = cache.test_logs()?;
+    let life_stages = cache.life_stages()?;
+    let pregnancies = cache.pregnancies()?;
     let today = super::settings::today(me.as_ref());
     let stages = build_engine_stages(&life_stages, &pregnancies);
     let current_mode = life_stages
@@ -297,13 +265,16 @@ pub async fn save_cycle_basics(
     if let Some(start) = last_start {
         let body = CycleCreate { start, end: None };
         let scoped = state.partner_api(api);
-        state
+        let created = state
             .authed(&app, &scoped, |t| {
                 let body = &body;
                 let scoped = &scoped;
                 async move { scoped.create_cycle(&t, body).await }
             })
             .await?;
+        let pulled = sync::pull(&mut state, &app, api).await;
+        apply_confirmed_cycle(&mut state, &app, &created)?;
+        return pulled;
     }
     sync::pull(&mut state, &app, api).await
 }
@@ -325,14 +296,16 @@ pub async fn start_period(app: AppHandle, core: State<'_, Core>, start: Date) ->
     }
     let body = CycleCreate { start, end: None };
     let scoped = state.partner_api(api);
-    state
+    let created = state
         .authed(&app, &scoped, |t| {
             let body = &body;
             let scoped = &scoped;
             async move { scoped.create_cycle(&t, body).await }
         })
         .await?;
-    sync::pull(&mut state, &app, api).await
+    let pulled = sync::pull(&mut state, &app, api).await;
+    apply_confirmed_cycle(&mut state, &app, &created)?;
+    pulled
 }
 
 /// Sets the last bleeding day of a period, or reopens it with `end` absent.
@@ -363,7 +336,7 @@ pub async fn end_period(
         ..CyclePatch::default()
     };
     let scoped = state.partner_api(api);
-    state
+    let updated = state
         .authed(&app, &scoped, |t| {
             let id = &id;
             let body = &body;
@@ -371,7 +344,9 @@ pub async fn end_period(
             async move { scoped.patch_cycle(&t, id, version, body).await }
         })
         .await?;
-    sync::pull(&mut state, &app, api).await
+    let pulled = sync::pull(&mut state, &app, api).await;
+    apply_confirmed_cycle(&mut state, &app, &updated)?;
+    pulled
 }
 
 #[tauri::command]
@@ -394,7 +369,13 @@ pub async fn delete_period(
             async move { scoped.delete_cycle(&t, id, version).await }
         })
         .await?;
-    sync::pull(&mut state, &app, api).await
+    let pulled = sync::pull(&mut state, &app, api).await;
+    if let Some(partner) = &state.partner {
+        partner.cache.delete_cycle_local(&id)?;
+    } else {
+        state.cache(&app)?.delete_cycle_local(&id)?;
+    }
+    pulled
 }
 
 /// Saves a day's log. `version` is the cached log's, or 0 when there was none. `Conflict` means
@@ -578,7 +559,7 @@ pub async fn update_cycle_exclusion(
         ..CyclePatch::default()
     };
     let scoped = state.partner_api(api);
-    state
+    let updated = state
         .authed(&app, &scoped, |t| {
             let id = &id;
             let body = &body;
@@ -586,7 +567,9 @@ pub async fn update_cycle_exclusion(
             async move { scoped.patch_cycle(&t, id, version, body).await }
         })
         .await?;
-    sync::pull(&mut state, &app, api).await
+    let pulled = sync::pull(&mut state, &app, api).await;
+    apply_confirmed_cycle(&mut state, &app, &updated)?;
+    pulled
 }
 
 /// Switches the user's life stage (Period, TTC, Perimenopause) via `POST /v1/life-stages`.
@@ -764,6 +747,28 @@ pub async fn update_pregnancy(
     sync::pull(&mut state, &app, api).await
 }
 
+fn upsert_if_newer(cache: &cache::Cache, cycle: &Cycle) -> Result<()> {
+    if cache
+        .cycle_by_id(&cycle.id)?
+        .is_some_and(|existing| existing.version > cycle.version)
+    {
+        return Ok(());
+    }
+    cache.upsert_cycle(cycle)
+}
+
+fn apply_confirmed_cycle(
+    state: &mut crate::session::State,
+    app: &AppHandle,
+    cycle: &Cycle,
+) -> Result<()> {
+    if let Some(partner) = &state.partner {
+        upsert_if_newer(&partner.cache, cycle)
+    } else {
+        upsert_if_newer(state.cache(app)?, cycle)
+    }
+}
+
 fn guest_id(prefix: &str) -> String {
     format!("{prefix}-{}", Timestamp::now().as_millisecond())
 }
@@ -794,4 +799,51 @@ fn build_engine_stages(life_stages: &[LifeStageEntry], pregnancies: &[Pregnancy]
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upsert_if_newer_keeps_higher_version() {
+        let dir = std::env::temp_dir().join(format!("cyqle-upsert-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cache.db");
+        let _ = std::fs::remove_file(&path);
+        let cache = cache::Cache::open(&path, &[3; 32]).unwrap();
+
+        let v2 = Cycle {
+            id: "c1".into(),
+            start: "2026-12-01".parse().unwrap(),
+            end: Some("2026-12-05".parse().unwrap()),
+            excluded: false,
+            exclude_reason: None,
+            keep_outlier: false,
+            version: 2,
+        };
+        let v1_stale = Cycle {
+            end: Some("2026-12-03".parse().unwrap()),
+            version: 1,
+            ..v2.clone()
+        };
+        let v3 = Cycle {
+            end: Some("2026-12-06".parse().unwrap()),
+            version: 3,
+            ..v2.clone()
+        };
+
+        upsert_if_newer(&cache, &v2).unwrap();
+        assert_eq!(cache.cycle_by_id("c1").unwrap(), Some(v2.clone()));
+
+        // Stale snapshot row must not overwrite newer confirmed version.
+        upsert_if_newer(&cache, &v1_stale).unwrap();
+        assert_eq!(cache.cycle_by_id("c1").unwrap(), Some(v2));
+
+        upsert_if_newer(&cache, &v3).unwrap();
+        assert_eq!(cache.cycle_by_id("c1").unwrap(), Some(v3));
+
+        drop(cache);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -36,7 +36,7 @@ pub async fn get_reminders(app: AppHandle, core: State<'_, Core>) -> Result<Remi
     let mut state = core.lock().await;
     if let Some(partner) = &state.partner {
         return Ok(ReminderSettings {
-            reminders: partner.reminders.values().cloned().collect(),
+            reminders: partner.cache.reminders()?,
             discreet_notifications: false,
             permission_granted: true,
         });

@@ -72,11 +72,10 @@ pub async fn save_settings(
     {
         return Err(Error::Api("Profile Not Saved".into()));
     }
-    if let Some(partner) = &mut state.partner {
-        partner.me = Some(me);
-        return Ok(());
-    }
     let json = serde_json::to_string(&me).map_err(Error::internal)?;
+    if let Some(partner) = &state.partner {
+        return partner.cache.set(cache::ME, &json);
+    }
     state.cache(&app)?.set(cache::ME, &json)
 }
 

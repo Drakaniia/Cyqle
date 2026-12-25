@@ -23,7 +23,10 @@ pub async fn pull<R: Runtime>(state: &mut State, app: &AppHandle<R>, api: &Api) 
 
     if let Some(owner_id) = state.partner.as_ref().map(|p| p.owner_id.clone()) {
         let scoped = api.for_partner(Some(&owner_id));
-        let mut since = state.partner.as_ref().map_or(0, |p| p.rev);
+        let mut since = state
+            .partner
+            .as_ref()
+            .map_or(Ok(0), |p| p.cache.sync_rev())?;
         loop {
             let snap = state
                 .authed(app, &scoped, |t| {
@@ -31,10 +34,10 @@ pub async fn pull<R: Runtime>(state: &mut State, app: &AppHandle<R>, api: &Api) 
                     async move { scoped.snapshot(&t, since).await }
                 })
                 .await?;
-            if let Some(partner) = &mut state.partner {
-                partner.apply(&snap);
-                since = partner.rev;
+            if let Some(partner) = &state.partner {
+                partner.cache.apply(since, &snap)?;
             }
+            since = snap.rev;
             if !snap.more {
                 break;
             }
@@ -45,10 +48,11 @@ pub async fn pull<R: Runtime>(state: &mut State, app: &AppHandle<R>, api: &Api) 
                 async move { scoped.me(&t).await }
             })
             .await?;
-        let now = jiff::Timestamp::now().as_second();
-        if let Some(partner) = &mut state.partner {
-            partner.me = Some(me);
-            partner.last_synced_at = Some(now);
+        let me = serde_json::to_string(&me).map_err(Error::internal)?;
+        let now = jiff::Timestamp::now().as_second().to_string();
+        if let Some(partner) = &state.partner {
+            partner.cache.set(cache::ME, &me)?;
+            partner.cache.set(cache::LAST_SYNCED_AT, &now)?;
         }
         let known = catalog(state, app)?.map(|c| c.version);
         if let Ok(Some(fresh)) = api.catalog(known).await {
