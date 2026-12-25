@@ -89,8 +89,12 @@ async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {
         (Method::Get, ["v1", "health"]) => health(env).await,
         (Method::Post, ["v1", "auth", "otp", "request"]) => {
             let body: OtpRequest = json_body(req).await?;
-            let code = otp::request(&connect(env).await?, &keys(env)?, &body.email).await?;
-            email::send_code(env, &body.email, &code).await?;
+            let (client, keys) = (connect(env).await?, keys(env)?);
+            let code = otp::request(&client, &keys, &body.email).await?;
+            if let Err(err) = email::send_code(env, &body.email, &code).await {
+                let _ = otp::rollback_request(&client, &keys, &body.email).await;
+                return Err(err);
+            }
             Ok(Response::empty().map_err(internal)?.with_status(202))
         }
         (Method::Post, ["v1", "auth", "otp", "verify"]) => {

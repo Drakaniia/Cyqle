@@ -106,6 +106,29 @@ async fn otp_allows_five_attempts_and_rate_limits_requests() {
 
 #[tokio::test]
 #[ignore = "needs Postgres"]
+async fn otp_rollback_clears_cooldown_and_invalidates_code() {
+    let (client, keys) = (connect().await, keys());
+    let email = email();
+
+    let code = otp::request(&client, &keys, &email).await.unwrap();
+    otp::rollback_request(&client, &keys, &email).await.unwrap();
+
+    // Unsent code is expired immediately.
+    assert_eq!(
+        status(
+            otp::verify(&client, &keys, &email, &code)
+                .await
+                .unwrap_err()
+        ),
+        401
+    );
+    // Cooldown was released so the user can retry right away.
+    let retry = otp::request(&client, &keys, &email).await.unwrap();
+    otp::verify(&client, &keys, &email, &retry).await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs Postgres"]
 async fn otp_rejects_expired_codes_and_bad_emails() {
     let (client, keys) = (connect().await, keys());
     let email = email();

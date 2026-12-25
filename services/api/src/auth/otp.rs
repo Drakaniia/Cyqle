@@ -40,6 +40,23 @@ pub async fn request(client: &Client, keys: &ServerKeys, email: &str) -> ApiResu
     Ok(code)
 }
 
+/// Releases the cooldown, daily send count, and unsent code when email delivery fails.
+pub async fn rollback_request(client: &Client, keys: &ServerKeys, email: &str) -> ApiResult<()> {
+    let email = valid_email(email)?;
+    let email_hash = keys.email_hash(&email);
+    client
+        .execute_typed(
+            "update otp_codes set \
+               expires_at = now(), \
+               created_at = now() - interval '61 seconds', \
+               sends = greatest(sends - 1, 0) \
+             where email_hash = $1",
+            &[(&email_hash, Type::BYTEA)],
+        )
+        .await?;
+    Ok(())
+}
+
 /// Checks a code and consumes it. Returns the user id, creating the user on first sign-in.
 pub async fn verify(
     client: &Client,

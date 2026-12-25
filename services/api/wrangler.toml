@@ -1,6 +1,6 @@
 # API Worker (roadmap Epic 2.1). Deploys run from GitHub Actions: `wrangler deploy --env <name>`.
 # Secrets per env (later epics): `wrangler secret put MASTER_KEY --env <name>`, `EMAIL_HMAC_KEY`.
-# Production OTP email (gate G3, Brevo): `BREVO_API_KEY` and `BREVO_SENDER` (a verified sender address).
+# OTP email (gate G3, Brevo): `BREVO_API_KEY` and `BREVO_SENDER` (verified sender in Brevo).
 name = "cyqle-api"
 main = "build/worker/shim.mjs"
 compatibility_date = "2026-12-01"
@@ -18,7 +18,7 @@ enabled = true
 # client IDs are public, so it is a var, not a secret.
 [env.staging]
 name = "cyqle-api-staging"
-vars = { GOOGLE_CLIENT_ID = "334043125552-p14i59d41mkpk2uevstbg3fi9if8grb0.apps.googleusercontent.com", EMAIL_MODE = "log" }
+vars = { GOOGLE_CLIENT_ID = "334043125552-p14i59d41mkpk2uevstbg3fi9if8grb0.apps.googleusercontent.com", EMAIL_MODE = "brevo" }
 
 # Per client IP. Free plan; period is 10 or 60 s. namespace_id is unique per account.
 [[env.staging.ratelimits]]
