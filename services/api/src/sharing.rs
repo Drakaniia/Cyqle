@@ -330,6 +330,31 @@ pub async fn revoke_grant(client: &mut Client, user: Uuid, grant_id: Uuid) -> Ap
     Ok(())
 }
 
+/// Verifies an active `full_control` grant from `owner_id` to `partner`.
+/// Returns 404 when no grant exists or `full_control` is not enabled.
+pub async fn require_full_control(
+    client: &mut Client,
+    partner: Uuid,
+    owner_id: Uuid,
+) -> ApiResult<()> {
+    let tx = as_user(client, owner_id).await?;
+    let rows = tx
+        .query_typed(
+            "select 1 from share_grants g \
+             join users u on u.id = g.owner_id \
+             where g.owner_id = $1 and g.partner_id = $2 \
+               and g.revoked_at is null and u.deleted_at is null \
+               and 'full_control' = any(g.scopes)",
+            &[(&owner_id, Type::UUID), (&partner, Type::UUID)],
+        )
+        .await?;
+    tx.commit().await?;
+    if rows.is_empty() {
+        return Err(ApiError::client(404, "Share Not Found"));
+    }
+    Ok(())
+}
+
 /// Returns the scope-filtered read-only summary for `partner` viewing `owner_id`.
 /// Returns 404 if no active grant exists or the owner's account is soft-deleted.
 pub async fn partner_summary(

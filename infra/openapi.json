@@ -4658,7 +4658,8 @@
           "predictions",
           "fertile_window",
           "edit_periods",
-          "pregnancy"
+          "pregnancy",
+          "full_control"
         ]
       },
       "SharesList": {

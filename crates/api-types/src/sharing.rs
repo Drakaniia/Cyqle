@@ -16,6 +16,7 @@ pub enum ShareScope {
     FertileWindow,
     EditPeriods,
     Pregnancy,
+    FullControl,
 }
 
 impl ShareScope {
@@ -26,6 +27,7 @@ impl ShareScope {
             Self::PeriodDates => "period_dates",
             Self::Predictions => "predictions",
             Self::FertileWindow => "fertile_window",
+            Self::FullControl => "full_control",
         }
     }
 
@@ -36,6 +38,7 @@ impl ShareScope {
             "period_dates" => Self::PeriodDates,
             "predictions" => Self::Predictions,
             "fertile_window" => Self::FertileWindow,
+            "full_control" => Self::FullControl,
             _ => return None,
         })
     }

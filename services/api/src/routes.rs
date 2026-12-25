@@ -7,11 +7,11 @@ use crate::entry::{
 use crate::error::{ApiError, ApiResult};
 use crate::write::{Idempotency, Reply};
 use crate::{
-    bbt, catalog, cycles, devices, fertility_tests, life_stages, logs, predictions, pregnancy,
+    bbt, catalog, cycles, devices, fertility_tests, life_stages, logs, me, predictions, pregnancy,
     reminders, sharing, snapshot,
 };
 use api_types::{
-    BbtLogPut, CycleCreate, CyclePatch, DayLogPut, DeviceRegister, LifeStageCreate,
+    BbtLogPut, CycleCreate, CyclePatch, DayLogPut, DeviceRegister, LifeStageCreate, MePatch,
     PregnancyCreate, PregnancyPatch, RemindersPut, ShareGrantPatch, ShareInviteCreate,
     ShareRedeemRequest, TestLogPut, TestType,
 };
@@ -48,11 +48,37 @@ pub async fn route(req: &mut Request, env: &Env, segments: &[&str]) -> Option<Ap
             | (Method::Get, ["v1", "catalog", "symptoms"])
             | (Method::Get, ["v1", "predictions"])
             | (Method::Get, ["v1", "snapshot"])
-    );
+    ) || is_partner_proxy(&method, segments);
     if !known {
         return None;
     }
     Some(handle(req, env, method, segments).await)
+}
+
+fn is_partner_proxy(method: &Method, segments: &[&str]) -> bool {
+    let ["v1", "partner", _, rest @ ..] = segments else {
+        return false;
+    };
+    matches!(
+        (method, rest),
+        (Method::Get | Method::Patch, ["me"])
+            | (Method::Get | Method::Post, ["cycles"])
+            | (Method::Patch | Method::Delete, ["cycles", _])
+            | (Method::Get, ["logs"])
+            | (Method::Put | Method::Delete, ["logs", _])
+            | (Method::Get, ["bbt"])
+            | (Method::Put | Method::Delete, ["bbt", _])
+            | (Method::Get, ["tests"])
+            | (Method::Put, ["tests", _])
+            | (Method::Delete, ["tests", _, _])
+            | (Method::Get | Method::Post, ["life-stages"])
+            | (Method::Get, ["pregnancies"])
+            | (Method::Post, ["pregnancy"])
+            | (Method::Patch, ["pregnancy", _])
+            | (Method::Get | Method::Put, ["reminders"])
+            | (Method::Get, ["predictions"])
+            | (Method::Get, ["snapshot"])
+    )
 }
 
 async fn handle(
@@ -77,7 +103,27 @@ async fn handle(
     let mut client = connect(env).await?;
     let keys = keys(env)?;
     let user = resolve_user(&client, &keys, &claims).await?;
-    let reply = match (&method, segments) {
+    let (user, effective): (Uuid, Vec<&str>) = if is_partner_proxy(&method, segments) {
+        let owner_id =
+            Uuid::try_parse(segments[2]).map_err(|_| ApiError::client(404, "Share Not Found"))?;
+        sharing::require_full_control(&mut client, user, owner_id).await?;
+        let mut eff = vec!["v1"];
+        eff.extend_from_slice(&segments[3..]);
+        (owner_id, eff)
+    } else {
+        (user, segments.to_vec())
+    };
+    let reply = match (&method, effective.as_slice()) {
+        (Method::Get, ["v1", "me"]) => {
+            let (profile, version) = me::get(&mut client, &keys, user).await?;
+            return with_etag(json(&profile)?, version);
+        }
+        (Method::Patch, ["v1", "me"]) => {
+            let version = if_match(req)?;
+            let (body, _) = write_body::<MePatch>(req).await?;
+            let (profile, version) = me::patch(&mut client, &keys, user, version, &body).await?;
+            return with_etag(json(&profile)?, version);
+        }
         (Method::Get, ["v1", "cycles"]) => {
             let limit = query(req, "limit")?
                 .map(|v| {
