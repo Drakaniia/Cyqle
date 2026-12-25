@@ -36,6 +36,29 @@ pub fn route_label(method: &str, segments: &[&str]) -> &'static str {
         ("GET", ["v1", "shares"]) => "/v1/shares",
         ("PATCH" | "DELETE", ["v1", "shares", _]) => "/v1/shares/{id}",
         ("GET", ["v1", "partner", _, "summary"]) => "/v1/partner/{owner_id}/summary",
+        ("GET" | "PATCH", ["v1", "partner", _, "me"]) => "/v1/partner/{owner_id}/me",
+        ("GET", ["v1", "partner", _, "snapshot"]) => "/v1/partner/{owner_id}/snapshot",
+        ("GET", ["v1", "partner", _, "predictions"]) => "/v1/partner/{owner_id}/predictions",
+        ("GET" | "POST", ["v1", "partner", _, "cycles"]) => "/v1/partner/{owner_id}/cycles",
+        ("PATCH" | "DELETE", ["v1", "partner", _, "cycles", _]) => {
+            "/v1/partner/{owner_id}/cycles/{id}"
+        }
+        ("GET", ["v1", "partner", _, "logs"]) => "/v1/partner/{owner_id}/logs",
+        ("PUT" | "DELETE", ["v1", "partner", _, "logs", _]) => "/v1/partner/{owner_id}/logs/{date}",
+        ("GET", ["v1", "partner", _, "bbt"]) => "/v1/partner/{owner_id}/bbt",
+        ("PUT" | "DELETE", ["v1", "partner", _, "bbt", _]) => "/v1/partner/{owner_id}/bbt/{date}",
+        ("GET", ["v1", "partner", _, "tests"]) => "/v1/partner/{owner_id}/tests",
+        ("PUT", ["v1", "partner", _, "tests", _]) => "/v1/partner/{owner_id}/tests/{date}",
+        ("DELETE", ["v1", "partner", _, "tests", _, _]) => {
+            "/v1/partner/{owner_id}/tests/{date}/{kind}"
+        }
+        ("GET" | "POST", ["v1", "partner", _, "life-stages"]) => {
+            "/v1/partner/{owner_id}/life-stages"
+        }
+        ("GET", ["v1", "partner", _, "pregnancies"]) => "/v1/partner/{owner_id}/pregnancies",
+        ("POST", ["v1", "partner", _, "pregnancy"]) => "/v1/partner/{owner_id}/pregnancy",
+        ("PATCH", ["v1", "partner", _, "pregnancy", _]) => "/v1/partner/{owner_id}/pregnancy/{id}",
+        ("GET" | "PUT", ["v1", "partner", _, "reminders"]) => "/v1/partner/{owner_id}/reminders",
         _ => "unmatched",
     }
 }
@@ -79,6 +102,14 @@ mod tests {
         assert_eq!(
             route_label("DELETE", &["v1", "me", "sessions", "abc-123"]),
             "/v1/me/sessions/{id}"
+        );
+        assert_eq!(
+            route_label("GET", &["v1", "partner", "owner-1", "snapshot"]),
+            "/v1/partner/{owner_id}/snapshot"
+        );
+        assert_eq!(
+            route_label("GET", &["v1", "partner", "owner-1", "me"]),
+            "/v1/partner/{owner_id}/me"
         );
         assert_eq!(route_label("GET", &["unknown"]), "unmatched");
     }
