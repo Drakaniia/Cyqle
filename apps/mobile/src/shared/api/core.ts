@@ -12,6 +12,7 @@ import type {
 	PregnancyPatch,
 	ReminderPutItem,
 	ReminderSettings,
+	ShareAction,
 	ShareGrant,
 	ShareInviteResponse,
 	ShareScope,
@@ -28,6 +29,7 @@ export interface Launch {
 	signedIn: boolean;
 	guest: boolean;
 	lifeStage: LifeStage | null;
+	hasData: boolean;
 	locked: boolean;
 }
 
@@ -95,8 +97,8 @@ export const core = {
 	saveCycleBasics: (lastStart: string | null, typicalLength: number | null) =>
 		invoke<void>('save_cycle_basics', { lastStart, typicalLength }),
 	startPeriod: (start: string) => invoke<void>('start_period', { start }),
-	endPeriod: (id: string, version: number, end: string | null) =>
-		invoke<void>('end_period', { id, version, end }),
+	endPeriod: (id: string, version: number, end: string | null, start?: string) =>
+		invoke<void>('end_period', { id, version, start, end }),
 	deletePeriod: (id: string, version: number) => invoke<void>('delete_period', { id, version }),
 	saveDayLog: (date: string, version: number, log: DayLogPut) =>
 		invoke<void>('save_day_log', { date, version, log }),
@@ -118,7 +120,8 @@ export const core = {
 			excludeReason,
 			keepOutlier
 		}),
-	saveSettings: (patch: SettingsPatch) => invoke<void>('save_settings', { patch }),
+	saveSettings: (patch: SettingsPatch, original: Me | null) =>
+		invoke<void>('save_settings', { patch, original }),
 	googlePhotoAvailable: () => invoke<boolean>('google_photo_available'),
 	googlePhoto: () => invoke<GooglePhoto | null>('google_photo'),
 	switchLifeStage: (mode: LifeStage, startedOn?: string | null) =>
@@ -137,6 +140,9 @@ export const core = {
 	requestNotificationPermission: () => invoke<boolean>('request_notification_permission'),
 	rescheduleLocalNotifications: () => invoke<void>('reschedule_local_notifications'),
 	listShares: () => invoke<SharesList>('list_shares'),
+	takePartnerInvite: () => invoke<string | null>('take_partner_invite'),
+	partnerReminder: (enabled: boolean | null = null) => invoke<number>('partner_reminder', { enabled }),
+	shareAction: (body: ShareAction) => invoke<void>('share_action', { body }),
 	createShareInvite: (scopes: ShareScope[]) =>
 		invoke<ShareInviteResponse>('create_share_invite', { scopes }),
 	redeemShareInvite: (token: string) => invoke<ShareGrant>('redeem_share_invite', { token }),
@@ -221,7 +227,6 @@ const apiText: Record<string, string> = {
 	'Invalid Temperature': 'Enter a temperature between 34.0 °C and 42.0 °C (93.2 °F to 107.6 °F).',
 	'Invalid Time': 'Use 24-hour HH:MM format for the reading time.',
 	'Invalid Test Result': 'That test result isn’t valid for the selected test type.',
-	'Profile Changed': 'Your profile changed on another device. Close and reopen it to see the latest details.',
 	'Profile Not Saved': 'The server could not save your profile. Try again later.',
 	'Google Photo Unavailable': 'Couldn’t load your Google photo. Try again or choose one from your device.',
 	'Precondition Failed': 'Settings changed on another device. Close and reopen settings to try again.',
@@ -242,6 +247,11 @@ const apiText: Record<string, string> = {
 	'Appointment Requires Date': 'Choose a date for your appointment reminder.',
 	'Too Many Reminders': 'You can save up to 32 reminders.',
 	'At Least One Scope Required': 'Choose at least one item to share.',
+	'Notifications Disabled': 'Allow notifications in Android settings to receive a reminder.',
+	'End Before Start': 'The end date must be on or after the start date.',
+	'Date In Future': 'Choose today or an earlier date.',
+	'Period Changed': 'This period changed. Refresh before editing again.',
+	'Check In Unavailable': 'Check-ins are available once a day after the last one is acknowledged.',
 	'Invalid Invite Token': 'Enter a valid invite link or code.',
 	'Invite Invalid Or Expired': 'That invite link is invalid, expired, or already used.',
 	'Cannot Redeem Own Invite': 'You cannot redeem your own invite link.',

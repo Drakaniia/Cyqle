@@ -112,10 +112,13 @@
 		{t('profile.name')}
 		<input autocomplete="nickname" maxlength="60" placeholder={t('profile.optional')} bind:value={name}/>
 	</label>
-	<label class="field">
-		{t('profile.birthday')} ({t('profile.optional').toLowerCase()})
-		<input type="date" min="1900-01-01" max={today} bind:value={birthday}/>
-	</label>
+	<div class="field">
+		<label for="birth-date">{t('profile.birthday')} ({t('profile.optional').toLowerCase()})</label>
+		<input id="birth-date" type="date" min="1900-01-01" max={today} bind:value={birthday}/>
+		{#if birthday}
+			<button type="button" class="link clear" onclick={() => birthday = ''}>{t('profile.clearBirthday')}</button>
+		{/if}
+	</div>
 	<p class="muted">{signedIn ? t('profile.accountHint') : t('profile.guestHint')}</p>
 </SettingsForm>
 
@@ -123,6 +126,7 @@
 	.picture { display: grid; justify-items: center; gap: 6px; }
 	.actions, .flowers { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
 	.actions { column-gap: 20px; row-gap: 0; }
+	.clear { justify-self: start; }
 	.remove { color: var(--muted); }
 	.flowers button {
 		display: grid; place-items: center; width: 50px; height: 50px;

@@ -120,7 +120,7 @@
 					font-size="10"
 					fill="var(--muted)"
 				>
-					{tick.val.toFixed(1)}°
+					{tick.val.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}°
 				</text>
 			{/each}
 

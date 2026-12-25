@@ -131,7 +131,7 @@ async function onboarding(browser, url) {
 	await page.locator('header .link').tap();
 	await page.locator('input[type=email]').fill('test@example.test');
 	await page.locator('form button').tap();
-	await page.locator('input.code').waitFor();
+	await page.locator('input[autocomplete="one-time-code"]').waitFor();
 	await back();
 	assert.equal(await page.locator('input[type=email]').inputValue(), 'test@example.test');
 	await back();

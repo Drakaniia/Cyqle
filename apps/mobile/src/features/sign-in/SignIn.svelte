@@ -2,6 +2,7 @@
 	import Mail from '@lucide/svelte/icons/mail';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Brand from '#shared/ui/Brand.svelte';
+	import { t } from '#shared/i18n/index.ts';
 	import { core, errorText } from '#shared/api/core.ts';
 
 	let {
@@ -9,12 +10,14 @@
 		onSkip,
 		onBack,
 		backLabel = 'Back to setup',
+		partner = false,
 		fromOnboarding = false
 	}: {
 		onSignedIn: () => Promise<void> | void;
 		onSkip?: () => Promise<void> | void;
 		onBack?: () => void;
 		backLabel?: string;
+		partner?: boolean;
 		fromOnboarding?: boolean;
 	} = $props();
 
@@ -140,9 +143,9 @@
 	{#key step}
 	<div class="auth arrive" style:--travel={previous ? '-26px' : '26px'}>
 	{#if step === 'email'}
-		<h1>{fromOnboarding ? 'Save your cycle profile' : 'Welcome to Cyqle'}</h1>
+		<h1>{partner ? t('signIn.partnerTitle') : fromOnboarding ? 'Save your cycle profile' : 'Welcome to Cyqle'}</h1>
 		<p class="muted">
-			{fromOnboarding
+			{partner ? t('signIn.partnerSubtitle') : fromOnboarding
 				? 'Sign in to save your setup and keep your cycle data safe across devices.'
 				: 'Sign in to keep your cycle data safe across devices.'}
 		</p>

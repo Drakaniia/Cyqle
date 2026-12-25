@@ -218,7 +218,7 @@
 	{locale}
 	onClose={closeSheet}
 />
-<RemindersSheet open={sheet === 'reminders'} {today} {locale} onClose={closeSheet} />
+<RemindersSheet {signedIn} open={sheet === 'reminders'} {today} {locale} onClose={closeSheet} />
 {#if signedIn}
 	<SharingSheet bind:this={sharing} open={sheet === 'sharing'} {locale} onClose={closeSheet} />
 {:else if sheet === 'sharing'}
@@ -236,7 +236,7 @@
 		</button>
 	</Sheet>
 {/if}
-<PrivacySheet open={sheet === 'privacy'} onClose={closeSheet} {onLockChanged} {onAccountDeleted} />
+<PrivacySheet {signedIn} {locale} open={sheet === 'privacy'} onClose={closeSheet} {onLockChanged} {onAccountDeleted} />
 {#if showTransfer && pendingGuestProfile}
 	<TransferProfileSheet
 		guest={pendingGuestProfile}

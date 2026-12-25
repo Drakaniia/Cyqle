@@ -4,6 +4,7 @@ import type {
 	DayLogPut,
 	ExcludeReason,
 	LifeStage,
+	Me,
 	PregnancyPatch,
 	SettingsPatch,
 	TestResult,
@@ -55,8 +56,8 @@ class TrackingStore {
 		return this.runWrite(() => core.startPeriod(start));
 	}
 
-	async endPeriod(id: string, version: number, end: string | null): Promise<boolean> {
-		return this.runWrite(() => core.endPeriod(id, version, end));
+	async endPeriod(id: string, version: number, end: string | null, start?: string): Promise<boolean> {
+		return this.runWrite(() => core.endPeriod(id, version, end, start));
 	}
 
 	async deletePeriod(id: string, version: number): Promise<boolean> {
@@ -92,8 +93,17 @@ class TrackingStore {
 		);
 	}
 
-	async saveSettings(patch: SettingsPatch): Promise<boolean> {
-		const saved = await this.runWrite(() => core.saveSettings(patch));
+	async saveSettings(patch: SettingsPatch, original: Me | null): Promise<boolean> {
+		const saved = await this.runWrite(async () => {
+			try {
+				await core.saveSettings(patch, original);
+			} catch (e) {
+				if (isCoreError(e) && e.kind === 'api' && e.message === 'Precondition Failed') {
+					await this.syncNow();
+				}
+				throw e;
+			}
+		});
 		if (saved && ('timezone' in patch || 'typical_cycle_length' in patch || 'luteal_length' in patch)) {
 			void core.rescheduleLocalNotifications().catch(() => {});
 		}

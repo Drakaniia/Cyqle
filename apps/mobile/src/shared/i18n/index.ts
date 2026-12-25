@@ -11,7 +11,7 @@ const cache = new Map<string, IntlMessageFormat>();
 export function applyDocumentLocale(locale: string): void {
 	if (typeof document === 'undefined') return;
 	const clean = locale.trim() || 'en';
-	document.documentElement.lang = clean;
+	document.documentElement.lang = /^en(-|$)/i.test(clean) ? clean : 'en';
 	document.documentElement.dir = isRtlLocale(clean) ? 'rtl' : 'ltr';
 }
 

@@ -13,7 +13,7 @@
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
 	import type { Me } from '#entities/tracking/types.ts';
 	import { t } from '#shared/i18n/index.ts';
-	import { formatLongDate } from '#shared/lib/dates.ts';
+	import { regionSummary } from '#shared/i18n/regions.ts';
 
 	let {
 		me,
@@ -51,9 +51,7 @@
 			? `${new Intl.NumberFormat(locale).format(effectiveMe.typical_cycle_length)} days, °${unit.toUpperCase()}`
 			: `${t('settings.automatic', undefined, locale)}, °${unit.toUpperCase()}`
 	);
-	const regionHint = $derived(
-		`${locale}, ${(effectiveMe?.timezone ?? 'UTC').replaceAll('_', ' ')}`
-	);
+	const regionHint = $derived(regionSummary(locale, effectiveMe?.timezone ?? 'UTC'));
 	const title = $derived(
 		profile?.display_name || (signedIn ? t('profile.account', undefined, locale) : t('profile.guest', undefined, locale))
 	);
@@ -81,7 +79,7 @@
 					open: onOpenSharing,
 					color: 'blush'
 				},
-				{ icon: ShieldCheck, name: t('profile.privacy', undefined, locale), hint: t('profile.controls', undefined, locale), open: onOpenPrivacy, color: 'lilac' }
+				{ icon: ShieldCheck, name: t('profile.privacy', undefined, locale), hint: t(signedIn ? 'profile.controls' : 'profile.guestControls', undefined, locale), open: onOpenPrivacy, color: 'lilac' }
 			]
 		}
 	]);
@@ -90,14 +88,11 @@
 <section class="profile">
 	<h1>{t('nav.profile', undefined, locale)}</h1>
 
-	<button type="button" class="account" onclick={onOpenEdit} aria-label={t('profile.edit', undefined, locale)}>
+	<button type="button" class="account" aria-describedby="profile-identity" onclick={onOpenEdit} aria-label={t('profile.edit', undefined, locale)}>
 		<ProfileAvatar avatar={profile?.avatar} photo={profile?.photo} size={64} />
-		<div class="identity">
+		<div class="identity" id="profile-identity">
 			<h2>{title}</h2>
 			<p>{subtitle}</p>
-			{#if profile?.birth_date}
-				<small>{formatLongDate(profile.birth_date, locale)}</small>
-			{/if}
 		</div>
 		<span class="edit-badge" aria-hidden="true"><Pencil size={18} /></span>
 	</button>
@@ -142,7 +137,7 @@
 	.account:active { transform: scale(.985); }
 	.identity { min-width: 0; }
 	.identity h2 { font-size: 1.28rem; overflow-wrap: anywhere; }
-	.identity p, .identity small, .copy small {
+	.identity p, .copy small {
 		display: block;
 		font-size: .88rem;
 		color: var(--muted);
@@ -180,6 +175,7 @@
 		border-bottom: 1px solid var(--line);
 		transition: background-color 120ms var(--ease-out);
 	}
+	.row:focus-visible { outline-offset: -4px; }
 	.row:last-child { border-bottom: 0; }
 	.row:active { background: color-mix(in srgb, var(--line) 65%, var(--surface)); }
 	.copy { min-width: 0; }

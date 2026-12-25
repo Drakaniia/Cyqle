@@ -1,111 +1,176 @@
-<!-- Lightweight read-only partner view (roadmap Epic 6.1, spec §3.11). -->
 <script lang="ts">
-	import { core, errorText } from '#shared/api/core.ts';
-	import { formatShortDate } from '#shared/lib/dates.ts';
-	import type { PartnerSummary } from '#entities/tracking/types.ts';
+	import { onMount } from 'svelte';
+	import { core, errorText, isCoreError } from '#shared/api/core.ts';
+	import { formatLongDate, formatShortDate } from '#shared/lib/dates.ts';
+	import { t } from '#shared/i18n/index.ts';
+	import type { Me, PartnerPeriod, PartnerSummary, ShareAction } from '#entities/tracking/types.ts';
+	import PeriodDates from '#features/period-dates/PeriodDates.svelte';
+	import CoupleCard from './CoupleCard.svelte';
+	import EditHistory from './EditHistory.svelte';
+	import SharedMonth from './SharedMonth.svelte';
+	import Support from './Support.svelte';
 
 	let {
 		ownerId,
 		grantId,
 		locale = 'en',
+		selfMe,
+		onEditSelf,
 		onBack,
-		onRevoked
+		onRevoked,
+		onExpired
 	}: {
 		ownerId: string;
 		grantId: string;
 		locale?: string;
-		onBack: () => void;
+		selfMe?: Me | null;
+		onEditSelf?: () => void;
+		onBack?: () => void;
 		onRevoked: () => void;
+		onExpired?: () => void;
 	} = $props();
 
-	let summary = $state<PartnerSummary | null>(null);
-	let loading = $state(true);
+	let summary = $state<PartnerSummary>();
+	let editing = $state<PartnerPeriod>();
 	let busy = $state(false);
-	let err = $state<string | null>(null);
+	let leaving = $state(false);
+	let error = $state<string | null>(null);
+	let generation = 0;
 
-	async function loadSummary() {
-		loading = true;
-		err = null;
+	async function load() {
+		const request = ++generation;
+		error = null;
 		try {
-			summary = await core.getPartnerSummary(ownerId);
+			const next = await core.getPartnerSummary(ownerId);
+			if (request !== generation) return;
+			summary = next;
+			if (!next.scopes.includes('edit_periods')) editing = undefined;
 		} catch (e) {
-			err = errorText(e);
-			summary = null;
-		} finally {
-			loading = false;
+			if (request !== generation) return;
+			summary = undefined;
+			editing = undefined;
+			if (isCoreError(e) && e.kind === 'signed_out' && onExpired) return onExpired();
+			error = errorText(e);
+			if (isCoreError(e) && e.kind === 'api' && e.message === 'Share Not Found') {
+				await core.partnerReminder(false);
+			}
 		}
 	}
 
-	async function leaveShare() {
+	async function change(action?: ShareAction) {
+		if (busy) return;
 		busy = true;
-		err = null;
+		error = null;
 		try {
-			await core.revokeShare(grantId);
-			onRevoked();
+			if (!action) {
+				await core.revokeShare(grantId);
+				await core.partnerReminder(false);
+				onRevoked();
+				return;
+			}
+			await core.shareAction(action);
+			editing = undefined;
+			await load();
 		} catch (e) {
-			err = errorText(e);
+			await load();
+			error = errorText(e);
 		} finally {
 			busy = false;
 		}
 	}
 
-	$effect(() => {
-		if (ownerId) {
-			void loadSummary();
-		}
+	onMount(() => {
+		void load();
+		const resume = () => {
+			if (!document.hidden && !busy) void load();
+		};
+		document.addEventListener('visibilitychange', resume);
+		return () => {
+			generation++;
+			document.removeEventListener('visibilitychange', resume);
+		};
 	});
 </script>
 
-<section class="partner-view" aria-label="Partner summary">
-	<header class="head">
-		<button type="button" class="link" onclick={onBack}>Back</button>
-		<h2>Shared view</h2>
-		<button type="button" class="link" onclick={() => void loadSummary()} disabled={loading}>
-			Refresh
+<section class="partner-view" aria-label={t('partner.sharedCalendar', undefined, locale)}>
+	<header>
+		{#if onBack}
+			<button type="button" class="link" onclick={onBack}>{t('common.back', undefined, locale)}</button>
+		{/if}
+		<h2>{t('partner.sharedCalendar', undefined, locale)}</h2>
+		<button type="button" class="link" disabled={busy} onclick={load}>
+			{t('partner.refresh', undefined, locale)}
 		</button>
 	</header>
 
-	{#if loading}
-		<p class="muted" role="status">Loading shared summary…</p>
-	{:else if err}
-		<div class="card">
-			<p class="error" role="alert">{err}</p>
-			<button type="button" class="btn" onclick={() => void loadSummary()}>Try again</button>
-		</div>
+	{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+	{#if !summary && !error}
+		<p class="muted" role="status">{t('partner.loading', undefined, locale)}</p>
 	{:else if summary}
-		<p class="muted meta">
-			Read-only summary as of {formatShortDate(summary.as_of, locale)}. Symptoms, notes, and
-			temperatures are never shared.
+		{@const canEdit = summary.scopes.includes('edit_periods')}
+		{#if selfMe || summary.owner}
+			<CoupleCard
+				me={selfMe?.profile}
+				partner={summary.owner}
+				{locale}
+				disabled={busy}
+				{onEditSelf}
+			/>
+		{/if}
+
+		<p class="muted access">
+			{t(canEdit ? 'partner.accessEditable' : 'partner.accessReadOnly', undefined, locale)}
 		</p>
 
 		{#if summary.pregnancy}
 			{@const weeks = Math.floor(summary.pregnancy.gestational_age_days / 7)}
 			{@const days = summary.pregnancy.gestational_age_days % 7}
-			<article class="card">
-				<h3>Pregnancy progress</h3>
-				<p class="hero-num">Week {weeks}, day {days}</p>
-				<p class="muted">Estimated due date: {formatShortDate(summary.pregnancy.due_date, locale)}</p>
+			<article class="card pregnancy">
+				<h3>{t('partner.pregnancyTitle', undefined, locale)}</h3>
+				<p class="hero-num">{t('partner.pregnancyWeekDay', { weeks, days }, locale)}</p>
+				<p class="muted">
+					{t('partner.dueDate', { date: formatShortDate(summary.pregnancy.due_date, locale) }, locale)}
+				</p>
 			</article>
 		{:else if summary.next_period || summary.cycle_day}
 			<article class="card">
 				{#if summary.cycle_day}
-					<p class="muted">Cycle day {summary.cycle_day}</p>
+					<p class="muted">{t('partner.cycleDay', { day: summary.cycle_day }, locale)}</p>
 				{/if}
 				{#if summary.next_period}
 					{#if summary.next_period.late_by && summary.next_period.late_by > 0}
-						<p class="hero-num">Period late by {summary.next_period.late_by} days</p>
+						<p class="hero-num">
+							{t('partner.lateBy', { days: summary.next_period.late_by }, locale)}
+						</p>
 					{:else if summary.next_period.irregular}
 						<p class="hero-num">
-							Next period between {formatShortDate(summary.next_period.range[0], locale)} and
-							{formatShortDate(summary.next_period.range[1], locale)}
+							{t(
+								'partner.nextRange',
+								{
+									start: formatShortDate(summary.next_period.range[0], locale),
+									end: formatShortDate(summary.next_period.range[1], locale)
+								},
+								locale
+							)}
 						</p>
 					{:else}
 						<p class="hero-num">
-							Next period around {formatShortDate(summary.next_period.start, locale)}
+							{t(
+								'partner.nextAround',
+								{ date: formatShortDate(summary.next_period.start, locale) },
+								locale
+							)}
 						</p>
 						<p class="muted">
-							Likely window: {formatShortDate(summary.next_period.range[0], locale)} to
-							{formatShortDate(summary.next_period.range[1], locale)}
+							{t(
+								'partner.likelyWindow',
+								{
+									start: formatShortDate(summary.next_period.range[0], locale),
+									end: formatShortDate(summary.next_period.range[1], locale)
+								},
+								locale
+							)}
 						</p>
 					{/if}
 				{/if}
@@ -113,112 +178,133 @@
 		{/if}
 
 		{#if summary.fertile_window}
-			<article class="card">
-				<h3>{summary.fertile_window.precise ? 'Estimated fertile window' : 'Possible fertile days'}</h3>
+			<article class="card fertile">
+				<h3>
+					{t(
+						summary.fertile_window.precise ? 'partner.fertileTitle' : 'partner.possibleFertile',
+						undefined,
+						locale
+					)}
+				</h3>
 				<p class="value">
-					{formatShortDate(summary.fertile_window.start, locale)} to
-					{formatShortDate(summary.fertile_window.end, locale)}
+					{t(
+						'partner.fertileRange',
+						{
+							start: formatShortDate(summary.fertile_window.start, locale),
+							end: formatShortDate(summary.fertile_window.end, locale)
+						},
+						locale
+					)}
 				</p>
 				{#if summary.fertile_window.precise && summary.fertile_window.ovulation}
 					<p class="muted">
-						Estimated ovulation: {formatShortDate(summary.fertile_window.ovulation, locale)}
+						{t(
+							'partner.ovulation',
+							{ date: formatShortDate(summary.fertile_window.ovulation, locale) },
+							locale
+						)}
 					</p>
 				{/if}
-				<p class="muted disclaimer">Informational estimate only. Not a contraceptive method.</p>
+				<p class="muted disclaimer">{t('partner.fertileDisclaimer', undefined, locale)}</p>
 			</article>
+		{/if}
+
+		{#if summary.periods || summary.next_period || summary.fertile_window}
+			<SharedMonth {summary} {locale} />
 		{/if}
 
 		{#if summary.periods}
-			<article class="card">
-				<h3>Recent periods</h3>
-				{#if summary.periods.length === 0}
-					<p class="muted">No periods logged yet.</p>
+			<section class="periods">
+				<header>
+					<h3>{t('partner.recentPeriods', undefined, locale)}</h3>
+					{#if canEdit && !editing}
+						<button
+							type="button"
+							class="link"
+							onclick={() => (editing = { start: summary!.as_of })}
+						>
+							{t('partner.addPeriod', undefined, locale)}
+						</button>
+					{/if}
+				</header>
+				{#if editing && canEdit}
+					{@const original = editing}
+					<PeriodDates
+						initial={original}
+						today={summary.as_of}
+						{locale}
+						{busy}
+						onCancel={() => (editing = undefined)}
+						onSave={(start, end) =>
+							change({
+								action: 'save_period',
+								owner_id: ownerId,
+								grant_id: grantId,
+								target: original.target ?? null,
+								start,
+								end
+							})}
+					/>
 				{:else}
-					<ul class="period-list">
-						{#each summary.periods as p (p.start)}
-							<li>
-								<span>{formatShortDate(p.start, locale)}</span>
-								<span class="muted">
-									{p.end ? `to ${formatShortDate(p.end, locale)}` : 'Ongoing'}
-								</span>
-							</li>
-						{/each}
-					</ul>
+					{#each summary.periods as period (period.start)}
+						<div class="row">
+							<span>
+								{formatLongDate(period.start, locale)} to {period.end
+									? formatLongDate(period.end, locale)
+									: t('partner.noEndDate', undefined, locale).toLowerCase()}
+							</span>
+							{#if canEdit && period.target}
+								<button type="button" class="link" onclick={() => (editing = period)}>
+									{t('partner.edit', undefined, locale)}
+								</button>
+							{/if}
+						</div>
+					{:else}
+						<p class="muted">{t('partner.noPeriods', undefined, locale)}</p>
+					{/each}
 				{/if}
-			</article>
+			</section>
 		{/if}
 
-		<button type="button" class="btn danger-btn" onclick={() => void leaveShare()} disabled={busy}>
-			{busy ? 'Removing…' : 'Remove this shared view'}
-		</button>
+		<Support
+			{summary}
+			{locale}
+			{busy}
+			onSend={() => change({ action: 'check_in', grant_id: grantId })}
+		/>
+		<EditHistory edits={summary.edits} {locale} {busy} />
+
+		<div class="disconnect">
+			<button
+				type="button"
+				class="btn danger"
+				disabled={busy}
+				onclick={() => (leaving ? change() : (leaving = true))}
+			>
+				{t(leaving ? 'partner.confirmDisconnect' : 'partner.disconnect', undefined, locale)}
+			</button>
+			{#if leaving}
+				<button type="button" class="link" onclick={() => (leaving = false)}>
+					{t('common.cancel', undefined, locale)}
+				</button>
+			{/if}
+		</div>
 	{/if}
 </section>
 
 <style>
-	.partner-view {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-	}
-	.head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-	}
-	h2 {
-		margin: 0;
-		font-size: 1.25rem;
-	}
-	h3 {
-		margin: 0 0 6px;
-		font-size: 1.12rem;
-	}
-	.meta {
-		margin: 0;
-		font-size: 0.88rem;
-	}
-	.card {
-		background: var(--ice);
-		border-radius: var(--radius);
-		padding: 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.hero-num {
-		margin: 0;
-		font-size: 1.3rem;
-		font-weight: 700;
-		line-height: 1.25;
-	}
-	.value {
-		margin: 0;
-		font-weight: 600;
-	}
-	.disclaimer {
-		margin: 4px 0 0;
-		font-size: 0.82rem;
-	}
-	.period-list {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-	.period-list li {
-		display: flex;
-		justify-content: space-between;
-		gap: 8px;
-		font-size: 0.95rem;
-	}
-	.danger-btn {
-		color: var(--danger);
-	}
-	.error {
-		color: var(--danger);
-		margin: 0;
-	}
+	.partner-view { display: grid; gap: 16px; }
+	header, .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+	.access { font-size: 0.92rem; }
+	.periods { display: grid; gap: 6px; }
+	.row { min-height: 48px; border-bottom: 1px solid var(--line); }
+	.row:last-child { border-bottom: 0; }
+	.card { padding: 18px; display: grid; gap: 6px; border-radius: var(--radius); background: var(--blush); }
+	.fertile { background: var(--ice); }
+	.pregnancy { background: var(--lilac); }
+	.hero-num, .value { font-size: 1.35rem; line-height: 1.22; font-weight: 660; }
+	.disclaimer { font-size: 0.9rem; }
+	.disconnect { display: grid; gap: 6px; margin-top: 4px; }
+	.btn { transition: transform 120ms var(--ease-out); }
+	.btn:active { transform: scale(0.97); }
 </style>

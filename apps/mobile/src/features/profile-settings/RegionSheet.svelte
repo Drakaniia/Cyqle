@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import type { Me } from '#entities/tracking/types.ts';
 	import { t } from '#shared/i18n/index.ts';
+	import { regionalFormats } from '#shared/i18n/regions.ts';
 	import { formatLongDate } from '#shared/lib/dates.ts';
 	import { formatTemp } from '#shared/lib/temperature.ts';
 	import SettingsForm from '#shared/ui/SettingsForm.svelte';
@@ -19,24 +20,6 @@
 		? Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 		: 'UTC';
 
-	const baseLocales: { code: string; label: string }[] = [
-		{ code: 'en', label: 'English (Default)' },
-		{ code: 'en-US', label: 'English (United States)' },
-		{ code: 'en-GB', label: 'English (United Kingdom)' },
-		{ code: 'en-CA', label: 'English (Canada)' },
-		{ code: 'en-AU', label: 'English (Australia)' },
-		{ code: 'en-IE', label: 'English (Ireland)' },
-		{ code: 'en-IN', label: 'English (India)' },
-		{ code: 'en-NZ', label: 'English (New Zealand)' },
-		{ code: 'en-SG', label: 'English (Singapore)' },
-		{ code: 'en-ZA', label: 'English (South Africa)' },
-		{ code: 'de-DE', label: 'Germany (de-DE)' },
-		{ code: 'fr-FR', label: 'France (fr-FR)' },
-		{ code: 'es-ES', label: 'Spain (es-ES)' },
-		{ code: 'id-ID', label: 'Indonesia (id-ID)' },
-		{ code: 'ja-JP', label: 'Japan (ja-JP)' }
-	];
-
 	const fallbackZones = [
 		'UTC',
 		'America/New_York',
@@ -46,6 +29,7 @@
 		'Europe/London',
 		'Europe/Berlin',
 		'Europe/Paris',
+		'Asia/Manila',
 		'Asia/Singapore',
 		'Asia/Jakarta',
 		'Asia/Tokyo',
@@ -64,8 +48,8 @@
 
 	const localeOptions = $derived.by(() => {
 		const current = initial?.locale;
-		if (!current || baseLocales.some((item) => item.code === current)) return baseLocales;
-		return [{ code: current, label: current }, ...baseLocales];
+		if (!current || regionalFormats.some((item) => item.code === current)) return regionalFormats;
+		return [{ code: current, label: current }, ...regionalFormats];
 	});
 
 	let locale = $state(initial?.locale ?? 'en');
@@ -150,6 +134,8 @@
 	.align-start { justify-self: start; }
 	.hint { font-size: .88rem; }
 	@media (max-width: 360px) {
-		.preview { grid-template-columns: 1fr; }
+		.preview { grid-template-columns: 1fr; gap: 4px; }
+		.preview div { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 12px; }
+		dd { text-align: end; }
 	}
 </style>

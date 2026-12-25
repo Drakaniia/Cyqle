@@ -14,7 +14,7 @@
 	} = $props();
 </script>
 
-<SettingsForm title={t('profile.transferTitle')} submitLabel={t('profile.transfer')} patch={{ profile: guest }} signedIn {onSaved} {onClose}>
+<SettingsForm primary={false} title={t('profile.transferTitle')} submitLabel={t('profile.transfer')} patch={{ profile: guest }} signedIn {onSaved} {onClose}>
 	<p class="muted">{t('profile.transferHint')}</p>
 	<div class="profiles">
 		{#each [account, guest] as profile, i (i)}
@@ -28,7 +28,7 @@
 			</div>
 		{/each}
 	</div>
-	<button class="btn" type="button" onclick={onClose}>{t('profile.keep')}</button>
+	<button class="btn primary" type="button" onclick={onClose}>{t('profile.keep')}</button>
 </SettingsForm>
 
 <style>

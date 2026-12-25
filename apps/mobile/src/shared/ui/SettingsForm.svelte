@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, type Snippet } from 'svelte';
+	import { onDestroy, untrack, type Snippet } from 'svelte';
 	import type { SettingsPatch } from '#entities/tracking/types.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
 	import { t } from '#shared/i18n/index.ts';
@@ -11,6 +11,7 @@
 		patch,
 		signedIn,
 		disabled = false,
+		primary = true,
 		submitLabel = t('settings.save'),
 		onSaved,
 		onClose
@@ -20,11 +21,13 @@
 		patch: SettingsPatch;
 		signedIn: boolean;
 		disabled?: boolean;
+		primary?: boolean;
 		submitLabel?: string;
 		onSaved?: () => void;
 		onClose: () => void;
 	} = $props();
 
+	const original = untrack(() => signedIn ? trackingStore.data?.me ?? null : null);
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let mounted = true;
@@ -36,7 +39,7 @@
 		if (busy || offline || disabled) return;
 		busy = true;
 		error = null;
-		const saved = await trackingStore.saveSettings(patch);
+		const saved = await trackingStore.saveSettings(patch, original);
 		busy = false;
 		if (!mounted) return;
 		if (saved) {
@@ -58,7 +61,7 @@
 		{:else if error}
 			<p role="alert" class="error">{error}</p>
 		{/if}
-		<button class="btn primary" disabled={disabled || busy || offline} type="submit">
+		<button class="btn" class:primary disabled={disabled || busy || offline} type="submit">
 			{busy ? t('settings.saving') : submitLabel}
 		</button>
 	</form>

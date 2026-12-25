@@ -7,15 +7,19 @@
 
 	let {
 		open,
+		signedIn,
 		today,
 		locale = 'en',
 		onClose
 	}: {
 		open: boolean;
+		signedIn: boolean;
 		today: string;
 		locale?: string;
 		onClose: () => void;
 	} = $props();
+
+	const offline = $derived(signedIn && trackingStore.offline);
 
 	interface DraftRow {
 		id: string | null;
@@ -93,7 +97,7 @@
 	}
 
 	async function save() {
-		if (trackingStore.offline || busy) return;
+		if (offline || busy) return;
 		err = null;
 		busy = true;
 		try {
@@ -148,7 +152,9 @@
 			</article>
 		{/if}
 
-		{#if trackingStore.offline}
+		{#if !signedIn}
+			<p class="muted hint">{t('reminders.guestHint', undefined, locale)}</p>
+		{:else if offline}
 			<p class="muted hint">{t('reminders.offlineHint', undefined, locale)}</p>
 		{/if}
 
@@ -159,7 +165,7 @@
 				<input
 					type="checkbox"
 					bind:checked={discreet}
-					disabled={trackingStore.offline}
+					disabled={offline}
 				/>
 				<span>
 					<strong>{t('reminders.discreet', undefined, locale)}</strong>
@@ -174,7 +180,7 @@
 							<input
 								type="checkbox"
 								bind:checked={row.enabled}
-								disabled={trackingStore.offline}
+								disabled={offline}
 							/>
 							<span class="rem-name">{t(typeKey(row.type), undefined, locale)}</span>
 						</label>
@@ -187,7 +193,7 @@
 										type="time"
 										class="input"
 										bind:value={row.time}
-										disabled={trackingStore.offline}
+										disabled={offline}
 									/>
 								</label>
 
@@ -200,7 +206,7 @@
 											min={0}
 											max={7}
 											bind:value={row.daysBefore}
-											disabled={trackingStore.offline}
+											disabled={offline}
 										/>
 									</label>
 								{/if}
@@ -215,7 +221,7 @@
 											class="input"
 											min={today}
 											bind:value={row.date}
-											disabled={trackingStore.offline}
+											disabled={offline}
 										/>
 									</label>
 								{/if}
@@ -232,7 +238,7 @@
 			<button
 				type="button"
 				class="btn primary"
-				disabled={busy || trackingStore.offline}
+				disabled={busy || offline}
 				onclick={save}
 			>
 				{busy ? t('reminders.saving', undefined, locale) : t('reminders.save', undefined, locale)}

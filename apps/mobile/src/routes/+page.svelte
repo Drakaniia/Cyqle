@@ -4,17 +4,23 @@
 	import { core, errorText, isCoreError, type LockStatus, type Me } from '#shared/api/core.ts';
 	import { applyDocumentLocale } from '#shared/i18n/index.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
-	import type { Profile } from '#entities/tracking/types.ts';
+	import PartnerHome from '#features/partner-sharing/PartnerHome.svelte';
+	import type { Profile, ShareGrant } from '#entities/tracking/types.ts';
 	import Onboarding, { type OnboardingResult } from '#widgets/onboarding/Onboarding.svelte';
 	import SignIn from '#features/sign-in/SignIn.svelte';
 	import TrackingTabs from './TrackingTabs.svelte';
 	import { useBack } from './back.svelte.ts';
 	import LockScreen from '#features/app-lock/LockScreen.svelte';
 
-	type View = 'loading' | 'locked' | 'signin' | 'onboarding' | 'home';
+	type View = 'loading' | 'locked' | 'signin' | 'onboarding' | 'home' | 'partner';
 	let view = $state<View>('loading');
 	let setupStarted = $state(false);
 	let returning = $state(false);
+	let partnerHome = $state<PartnerHome>();
+	let partner = $state(false);
+	let invite = $state('');
+	let received = $state<ShareGrant[]>([]);
+	let inviteGeneration = $state(0);
 	let onboarding = $state<Onboarding>();
 	let signIn = $state<SignIn>();
 	let tracking = $state<TrackingTabs>();
@@ -31,11 +37,15 @@
 		if (view === 'onboarding') return onboarding;
 		if (view === 'signin') return signIn;
 		if (view === 'home') return tracking;
+		if (view === 'partner') return partnerHome;
 	});
 
 	trackingStore.setSignedOutHandler(signedOut);
 
 	function signedOut() {
+		partner = false;
+		invite = '';
+		received = [];
 		signedIn = false;
 		guest = false;
 		pendingOnboarding = null;
@@ -57,6 +67,49 @@
 		void loadMe();
 	}
 
+	function joinPartner(token = '') {
+		partner = true;
+		invite = token;
+		inviteGeneration++;
+		pendingOnboarding = null;
+		view = signedIn ? 'partner' : 'signin';
+	}
+
+	async function openInvite() {
+		if (document.hidden || !['home', 'signin', 'onboarding', 'partner'].includes(view)) return;
+		const token = await core.takePartnerInvite();
+		if (token && view !== 'locked') joinPartner(token);
+	}
+
+	async function exitPartner() {
+		partner = false;
+		invite = '';
+		received = [];
+		view = 'loading';
+		try {
+			await core.sync();
+			const state = await core.launchState();
+			if (state.hasData || state.lifeStage) return enterHome();
+		} catch (e) { error = errorText(e); }
+		setupStarted = true;
+		view = 'onboarding';
+	}
+
+	async function restorePartner() {
+		try {
+			received = (await core.listShares()).received;
+			if (!received.length) return false;
+			joinPartner();
+			return true;
+		} catch (e) {
+			if (isCoreError(e) && e.kind === 'signed_out') {
+				signedOut();
+				return true;
+			}
+			return false;
+		}
+	}
+
 	async function load() {
 		error = null;
 		try {
@@ -66,7 +119,12 @@
 			guest = launch.guest;
 			if (launch.locked) {
 				view = 'locked';
-			} else if (!launch.lifeStage && !pendingOnboarding) {
+				return;
+			}
+			const token = await core.takePartnerInvite();
+			if (token || partner) return joinPartner(token || invite);
+			if (!launch.lifeStage && !launch.hasData && !pendingOnboarding) {
+				if (signedIn && await restorePartner()) return;
 				view = 'onboarding';
 				setupStarted = true;
 			} else if (!launch.signedIn && !launch.guest) {
@@ -90,6 +148,8 @@
 	}
 
 	function returnFromSignIn() {
+		partner = false;
+		invite = '';
 		returning = true;
 		if (guest) {
 			view = 'home';
@@ -111,20 +171,49 @@
 	}
 
 	async function handleSignedIn() {
-		const guestProfile = guest ? trackingStore.data?.me?.profile : undefined;
-		if (hasGuestDetails(guestProfile)) {
-			pendingGuestProfile = guestProfile!;
-		}
+		const guestProfile = guest && trackingStore.data?.me?.id === 'guest'
+			? trackingStore.data.me.profile : undefined;
+		pendingGuestProfile = guestProfile && hasGuestDetails(guestProfile) ? guestProfile : null;
+		guest = false;
 		signedIn = true;
-		if (pendingOnboarding) {
-			const pending = pendingOnboarding;
-			pendingOnboarding = null;
-			await core.setLifeStage(pending.stage);
-			if (pending.lastStart !== null || pending.typicalLength !== null) {
-				await trackingStore.saveCycleBasics(pending.lastStart, pending.typicalLength);
-			}
+		if (partner) {
+			view = 'partner';
+			return;
 		}
-		await load();
+		const pending = pendingOnboarding;
+		pendingOnboarding = null;
+		view = 'loading';
+		error = null;
+		try {
+			await core.sync();
+		} catch (e) {
+			error = errorText(e);
+			if (isCoreError(e) && e.kind === 'offline') {
+				trackingStore.offline = true;
+			}
+			await enterHome();
+			return;
+		}
+		try {
+			const launch = await core.launchState();
+			if (!launch.lifeStage && !launch.hasData) {
+				if (!pending && await restorePartner()) return;
+				if (pending) {
+					await core.setLifeStage(pending.stage);
+					if (pending.lastStart !== null || pending.typicalLength !== null) {
+						await trackingStore.saveCycleBasics(pending.lastStart, pending.typicalLength);
+					}
+					await enterHome();
+					return;
+				}
+				setupStarted = true;
+				view = 'onboarding';
+				return;
+			}
+		} catch (e) {
+			error = errorText(e);
+		}
+		await enterHome();
 	}
 
 	async function handleSkipSignIn() {
@@ -177,17 +266,17 @@
 				return;
 			}
 			if (document.visibilityState === 'visible') {
-				if (lockStatus?.enabled && hiddenAt !== null && view === 'home') {
+				if (lockStatus?.enabled && hiddenAt !== null && (view === 'home' || view === 'partner')) {
 					const elapsedSecs = (Date.now() - hiddenAt) / 1000;
 					if (elapsedSecs >= lockStatus.timeoutSecs) {
 						hiddenAt = null;
-						void core.lockApp().then(() => {
-							view = 'locked';
-						});
+						view = 'locked';
+						void core.lockApp();
 						return;
 					}
 				}
 				hiddenAt = null;
+				void openInvite();
 				if (view === 'home') {
 					void trackingStore.syncNow();
 				}
@@ -201,16 +290,18 @@
 
 		document.addEventListener('visibilitychange', onForeground);
 		window.addEventListener('online', onOnline);
+		window.addEventListener('cyqle-invite', openInvite);
 		return () => {
 			document.removeEventListener('visibilitychange', onForeground);
 			window.removeEventListener('online', onOnline);
+			window.removeEventListener('cyqle-invite', openInvite);
 		};
 	});
 </script>
 
 {#if setupStarted && (view === 'onboarding' || view === 'signin')}
 	<div hidden={view !== 'onboarding'} class:restore={returning} onanimationend={() => (returning = false)}>
-		<Onboarding bind:this={onboarding} {signedIn} onDone={handleOnboardingDone} onSignIn={() => (view = 'signin')} />
+		<Onboarding bind:this={onboarding} onPartner={() => joinPartner()} {signedIn} onDone={handleOnboardingDone} onSignIn={() => (view = 'signin')} />
 	</div>
 {/if}
 
@@ -222,12 +313,17 @@
 		biometricAvailable={lockStatus?.biometricAvailable ?? false}
 		onUnlocked={load}
 	/>
+{:else if view === 'partner'}
+	{#key inviteGeneration}
+		<PartnerHome bind:this={partnerHome} {invite} initial={received} onAccepted={() => (invite = '')}
+			onExit={exitPartner} onSignOut={signOut} onExpired={signedOut}/>
+	{/key}
 {:else if view === 'signin'}
-	<SignIn
+	<SignIn {partner}
 		bind:this={signIn}
 		fromOnboarding={pendingOnboarding !== null}
 		onSignedIn={handleSignedIn}
-		onSkip={!signedIn && !guest && (!setupStarted || pendingOnboarding) ? handleSkipSignIn : undefined}
+		onSkip={!partner && !signedIn && !guest && (!setupStarted || pendingOnboarding) ? handleSkipSignIn : undefined}
 		backLabel={guest ? 'Back to profile' : 'Back to setup'}
 		onBack={guest || !signedIn ? returnFromSignIn : undefined}
 	/>

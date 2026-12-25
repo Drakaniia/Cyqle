@@ -270,7 +270,28 @@ export interface Tracking {
 	last_synced_at?: number | null;
 }
 
-export type ShareScope = 'period_dates' | 'predictions' | 'fertile_window';
+export type ShareScope = 'period_dates' | 'predictions' | 'fertile_window' | 'edit_periods' | 'pregnancy';
+
+export interface CheckIn {
+	grant_id: string;
+	sent_at: number;
+	acknowledged: boolean;
+}
+
+export interface PartnerEdit {
+	id: string;
+	grant_id: string | null;
+	previous: PartnerPeriod | null;
+	period: PartnerPeriod;
+	created_at: number;
+	undone: boolean;
+	can_undo: boolean;
+}
+
+export type ShareAction =
+	| { action: 'save_period'; owner_id: string; grant_id: string; target: PartnerPeriod['target']; start: string; end: string | null }
+	| { action: 'undo'; edit_id: string }
+	| { action: 'check_in' | 'acknowledge'; grant_id: string };
 
 export interface ShareInviteResponse {
 	id: string;
@@ -287,21 +308,31 @@ export interface PendingInvite {
 	created_at: number;
 }
 
+export interface PartnerIdentity {
+	display_name?: string | null;
+	avatar?: Avatar;
+	photo?: string | null;
+}
+
 export interface ShareGrant {
 	id: string;
 	owner_id: string;
 	partner_id: string;
 	scopes: ShareScope[];
 	created_at: number;
+	partner?: PartnerIdentity | null;
 }
 
 export interface SharesList {
 	owned: ShareGrant[];
 	received: ShareGrant[];
 	pending_invites: PendingInvite[];
+	edits: PartnerEdit[];
+	check_ins: CheckIn[];
 }
 
 export interface PartnerPeriod {
+	target?: { id: string; version: number } | null;
 	start: string;
 	end?: string | null;
 }
@@ -328,9 +359,11 @@ export interface PartnerPregnancy {
 
 export interface PartnerSummary {
 	owner_id: string;
+	owner?: PartnerIdentity | null;
 	scopes: ShareScope[];
 	as_of: string;
-	mode: LifeStage;
+	edits: PartnerEdit[];
+	check_in?: CheckIn;
 	periods?: PartnerPeriod[];
 	cycle_day?: number;
 	next_period?: PartnerNextPeriod;

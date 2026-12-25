@@ -23,9 +23,10 @@
 		typicalLength: number | null;
 	}
 
-	let { onDone, onSignIn, signedIn }: {
+	let { onDone, onSignIn, onPartner, signedIn }: {
 		onDone: (result: OnboardingResult) => void;
 		onSignIn: () => void;
+		onPartner: () => void;
 		signedIn: boolean;
 	} = $props();
 
@@ -178,6 +179,9 @@
 			{busy ? 'Saving…' : !index ? t('onboarding.getStarted') : step === 'disclaimer' ? t('onboarding.understand') : step === 'length' && ready ? t('onboarding.useLength', { days: length }) : index === total ? t('onboarding.cycle.save') : t('common.continue')}
 			{#if index === total}<Check size={20}/>{:else}<ArrowRight size={20}/>{/if}
 		</button>
+		{#if !index}
+			<button type="button" class="link" onclick={onPartner}><CalendarHeart size={19} aria-hidden="true"/> {t('onboarding.joinPartner')}</button>
+		{/if}
 		{#if optional}
 			<button class="link" disabled={busy} onclick={() => advance(true)}>{t('onboarding.cycle.skip')}</button>
 		{/if}

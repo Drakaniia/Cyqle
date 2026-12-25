@@ -15,11 +15,15 @@
 
 	let {
 		open,
+		signedIn,
+		locale,
 		onClose,
 		onLockChanged,
 		onAccountDeleted
 	}: {
 		open: boolean;
+		signedIn: boolean;
+		locale: string;
 		onClose: () => void;
 		onLockChanged: (status: LockStatus) => void;
 		onAccountDeleted: () => void;
@@ -43,7 +47,7 @@
 		} catch (e) {
 			err = errorText(e);
 		}
-		if (!trackingStore.offline) {
+		if (signedIn && !trackingStore.offline) {
 			sessionsLoading = true;
 			try {
 				sessions = await core.listSessions();
@@ -223,6 +227,8 @@
 		/>
 
 		<DataRightsSection
+			{signedIn}
+			{locale}
 			offline={trackingStore.offline}
 			{busy}
 			{sessions}

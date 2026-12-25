@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { t } from '#shared/i18n/index.ts';
 	import {
 		formatIso,
@@ -9,6 +9,7 @@
 	} from '#shared/lib/dates.ts';
 	import Sheet from '#shared/ui/Sheet.svelte';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
+	import PeriodDates from '#features/period-dates/PeriodDates.svelte';
 	import MonthGrid from './MonthGrid.svelte';
 	import type { Cycle } from '#entities/tracking/types.ts';
 
@@ -43,9 +44,11 @@
 	let bottomSentinel = $state<HTMLElement>();
 	let selected = $state<string | null>(null);
 	let busy = $state(false);
+	let editing = $state<Cycle | null>(null);
 	let confirmDeleteId = $state<string | null>(null);
 	let initialized = false;
 	let loadingEdge = false;
+	let lastTarget: { date: string } | null = null;
 
 	const months = $derived(
 		Array.from({ length: Math.max(0, endIdx - startIdx + 1) }, (_, i) => startIdx + i)
@@ -75,16 +78,25 @@
 		if (!active) {
 			selected = null;
 			confirmDeleteId = null;
+			return;
 		}
-	});
-
-	$effect(() => {
-		const anchorIso = target?.date ?? todayIso;
-		const center = monthIndex(anchorIso);
-		ensureRange(center);
-		selected = target && target.date !== todayIso ? target.date : null;
-		confirmDeleteId = null;
-		if (active) void scrollToMonth(center, 'auto');
+		if (target !== lastTarget) {
+			lastTarget = target;
+			const anchorIso = target?.date ?? todayIso;
+			const center = monthIndex(anchorIso);
+			ensureRange(center);
+			const targetDate = target?.date;
+			selected =
+				targetDate && targetDate !== todayIso && untrack(() => canOpenDate(targetDate))
+					? targetDate
+					: null;
+			confirmDeleteId = null;
+			void scrollToMonth(center, 'auto');
+		} else if (!initialized) {
+			const center = monthIndex(todayIso);
+			ensureRange(center);
+			void scrollToMonth(center, 'auto');
+		}
 	});
 
 	onMount(() => {
@@ -123,6 +135,7 @@
 
 	export function closeDetail(): boolean {
 		if (selected === null) return false;
+		editing = null;
 		selected = null;
 		confirmDeleteId = null;
 		return true;
@@ -164,6 +177,10 @@
 	function isOvulation(iso: string): boolean {
 		if (!forecast) return false;
 		return tracking?.current_mode !== 'perimenopause' && forecast.next.some((p) => p.precise && p.ovulation === iso);
+	}
+
+	function canOpenDate(iso: string): boolean {
+		return iso <= todayIso || isPredicted(iso) || isFertile(iso) || isOvulation(iso);
 	}
 
 	const selectedIso = $derived(selected ?? todayIso);
@@ -223,7 +240,7 @@
 					selected={selected ?? ''}
 					{tracking}
 					onSelect={(date) => {
-						selected = selected === date ? null : date;
+						selected = selected === date || !canOpenDate(date) ? null : date;
 						confirmDeleteId = null;
 					}}
 				/>
@@ -233,7 +250,7 @@
 	<div class="sentinel" bind:this={bottomSentinel} aria-hidden="true"></div>
 </section>
 
-{#if selected}
+{#if active && selected}
 	<Sheet title={formatShortDate(selectedIso, locale)} onClose={closeDetail}>
 		<div class="detail-meta">
 			{#if selectedCycle}{t('calendar.day.period')}
@@ -259,6 +276,19 @@
 				{/if}
 				{#if selectedCycle}
 					{@const cycle = selectedCycle}
+					{#if editing}
+						{@const original = editing}
+						<PeriodDates initial={original} today={todayIso} {locale} {busy} onCancel={() => editing = null}
+							onSave={async (start, end) => {
+								busy = true;
+								if (await trackingStore.endPeriod(original.id, original.version, end, start)) closeDetail();
+								busy = false;
+							}}/>
+					{:else}
+						<button type="button" class="btn" disabled={busy || trackingStore.offline} onclick={() => editing = cycle}>
+							{t('calendar.day.editPeriod', undefined, locale)}
+						</button>
+					{/if}
 					<button
 						type="button"
 						class="btn danger"
