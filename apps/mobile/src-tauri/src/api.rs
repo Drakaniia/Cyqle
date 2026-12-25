@@ -9,8 +9,8 @@ use api_types::{Me, Platform, Problem, TokenPair};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use reqwest::{RequestBuilder, Response, StatusCode};
-use serde::{Deserialize, Serialize};
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -23,7 +23,9 @@ const BASE_URL: &str = match option_env!("CYQLE_API_URL") {
 /// Build with `CYQLE_NEON_AUTH_URL` set to the branch's Neon Auth base URL.
 const NEON_AUTH_URL: &str = match option_env!("CYQLE_NEON_AUTH_URL") {
     Some(url) => url,
-    None => "https://ep-wandering-tooth-bist22mn.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth",
+    None => {
+        "https://ep-wandering-tooth-bist22mn.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth"
+    }
 };
 
 /// Origin sent to Neon Auth (must be in Neon Auth's trusted domains list).
@@ -34,6 +36,8 @@ const NEON_AUTH_ORIGIN: &str = match option_env!("CYQLE_NEON_AUTH_ORIGIN") {
 
 const DEFAULT_JWT_TTL_SECS: i64 = 15 * 60;
 
+const API_REFRESH_PREFIX: &str = "api:";
+
 #[derive(Deserialize)]
 struct NeonTokenResponse {
     token: String,
@@ -43,6 +47,10 @@ struct NeonTokenResponse {
 struct NeonAuthResponse {
     #[serde(default)]
     token: Option<String>,
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    redirect: Option<bool>,
 }
 
 #[cfg(target_os = "ios")]
@@ -149,18 +157,34 @@ impl Api {
     }
 
     pub async fn google(&self, id_token: &str) -> Result<TokenPair> {
-        let body = serde_json::json!({
-            "provider": "google",
-            "idToken": { "token": id_token }
-        });
-        let resp = self.neon_post("/sign-in/social", &body, None).await?;
-        self.finish_neon_sign_in(resp).await
+        let body = api_types::GoogleSignIn {
+            id_token: id_token.into(),
+            platform: PLATFORM,
+        };
+        let mut pair: TokenPair = read(self.post("/v1/auth/google", &body, None).await?).await?;
+        pair.refresh_token = format!("{API_REFRESH_PREFIX}{}", pair.refresh_token);
+        Ok(pair)
     }
 
-    /// Exchanges a stored Neon Auth session token or cookie for a short-lived EdDSA JWT via `/token`.
-    /// A 401 means the session ended server-side.
+    /// Exchanges a stored refresh token for a fresh access JWT. Prefixed `api:` tokens belong
+    /// to `/v1/auth/google` sessions; others belong to Neon Auth. A 401 means the session ended.
     pub async fn refresh(&self, session_token: &str) -> Result<TokenPair> {
-        let mut req = self.0.get(neon_url("/token")).header("origin", NEON_AUTH_ORIGIN);
+        if let Some(raw) = session_token.strip_prefix(API_REFRESH_PREFIX) {
+            let body = api_types::RefreshRequest {
+                refresh_token: raw.to_string(),
+            };
+            let resp = self.post("/v1/auth/refresh", &body, None).await?;
+            if resp.status() == StatusCode::UNAUTHORIZED {
+                return Err(Error::SignedOut);
+            }
+            let mut pair: TokenPair = read(resp).await?;
+            pair.refresh_token = format!("{API_REFRESH_PREFIX}{}", pair.refresh_token);
+            return Ok(pair);
+        }
+        let mut req = self
+            .0
+            .get(neon_url("/token"))
+            .header("origin", NEON_AUTH_ORIGIN);
         req = apply_neon_auth(req, session_token);
         let resp = req.send().await?;
         if resp.status() == StatusCode::UNAUTHORIZED {
@@ -176,6 +200,20 @@ impl Api {
     }
 
     pub async fn logout(&self, session_token: &str) -> Result<()> {
+        if let Some(raw) = session_token.strip_prefix(API_REFRESH_PREFIX) {
+            let body = api_types::RefreshRequest {
+                refresh_token: raw.to_string(),
+            };
+            let resp = self.post("/v1/auth/refresh", &body, None).await?;
+            if resp.status() == StatusCode::UNAUTHORIZED {
+                return Ok(());
+            }
+            let pair: TokenPair = read(resp).await?;
+            let resp = self
+                .post("/v1/auth/logout", &(), Some(&pair.access_token))
+                .await?;
+            return ok(resp).await;
+        }
         let resp = self
             .neon_post("/sign-out", &serde_json::json!({}), Some(session_token))
             .await?;
@@ -187,7 +225,17 @@ impl Api {
             return Err(neon_problem(resp).await);
         }
         let header_token = extract_session_token(&resp);
-        let body: NeonAuthResponse = resp.json().await.unwrap_or(NeonAuthResponse { token: None });
+        let body: NeonAuthResponse = resp.json().await.unwrap_or(NeonAuthResponse {
+            token: None,
+            url: None,
+            redirect: None,
+        });
+        if body.token.is_none()
+            && header_token.is_none()
+            && (body.redirect == Some(true) || body.url.is_some())
+        {
+            return Err(Error::Api("Google Sign-In Redirect Unsupported".into()));
+        }
         let session_token = body
             .token
             .or(header_token)
@@ -291,10 +339,7 @@ fn jwt_ttl_secs(token: &str) -> Option<i64> {
     let bytes = B64.decode(payload_b64).ok()?;
     let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
     let exp = value.get("exp")?.as_i64()?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()?
-        .as_secs() as i64;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs() as i64;
     Some((exp - now).max(60))
 }
 
