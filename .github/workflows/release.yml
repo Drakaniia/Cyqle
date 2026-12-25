@@ -56,6 +56,41 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/cyqle.p12"
           echo "CYQLE_KEYSTORE=$RUNNER_TEMP/cyqle.p12" >> "$GITHUB_ENV"
 
+      - name: Sync app version from release tag
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME#v}"
+          TAG="${TAG#V}"
+          CORE="${TAG%%[-+]*}"
+          IFS='.' read -r MAJOR MINOR PATCH _ <<< "$CORE"
+          MAJOR="${MAJOR:-0}"
+          MINOR="${MINOR:-0}"
+          PATCH="${PATCH:-0}"
+          VERSION_CODE=$(( MAJOR * 1000000 + MINOR * 1000 + PATCH ))
+          test "$VERSION_CODE" -ge 1 || { echo "Invalid versionCode from tag ${GITHUB_REF_NAME}"; exit 1; }
+
+          node -e '
+            const fs = require("fs");
+            const version = process.argv[1];
+            const versionCode = Number(process.argv[2]);
+
+            const confPath = "src-tauri/tauri.conf.json";
+            const conf = JSON.parse(fs.readFileSync(confPath, "utf8"));
+            conf.version = version;
+            conf.bundle = conf.bundle || {};
+            conf.bundle.android = conf.bundle.android || {};
+            conf.bundle.android.versionCode = versionCode;
+            fs.writeFileSync(confPath, JSON.stringify(conf, null, 2) + "\n");
+
+            const pkgPath = "package.json";
+            const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+            pkg.version = version;
+            fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n");
+          ' "$TAG" "$VERSION_CODE"
+
+          sed -i -E "0,/^version = \"[^\"]+\"/s//version = \"${TAG}\"/" src-tauri/Cargo.toml
+          echo "Synced version=${TAG} versionCode=${VERSION_CODE}"
+
       - name: Build signed release APK (aarch64)
         run: npx tauri android build --apk -t aarch64
         env:
