@@ -207,12 +207,13 @@ pub struct InstallApkResult {
 }
 
 /// Launches Android's system package installer for a verified APK in the app cache dir.
-pub fn install_apk<R: Runtime>(app: &AppHandle<R>, path: &str) -> Result<InstallApkResult> {
+pub async fn install_apk<R: Runtime>(app: &AppHandle<R>, path: &str) -> Result<InstallApkResult> {
     #[cfg(target_os = "android")]
     {
         app.state::<Privacy<R>>()
             .0
-            .run_mobile_plugin("installApk", serde_json::json!({ "path": path }))
+            .run_mobile_plugin_async("installApk", serde_json::json!({ "path": path }))
+            .await
             .map_err(Error::internal)
     }
     #[cfg(not(target_os = "android"))]

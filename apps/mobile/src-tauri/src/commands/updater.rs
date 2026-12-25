@@ -354,7 +354,7 @@ pub async fn download_and_install_update(
     }
 
     let path_str = target_path.to_string_lossy().into_owned();
-    let res = native::install_apk(&app, &path_str)?;
+    let res = native::install_apk(&app, &path_str).await?;
     Ok(InstallResult {
         started: res.started,
         needs_permission: res.needs_permission,
