@@ -6,13 +6,15 @@
 //! `KEY_VERSION` (of `MASTER_KEY`, default 1).
 //! Rate limit bindings, per client IP: `AUTH_LIMITER` (auth paths), `API_LIMITER` (the rest).
 
+use crate::auth::jwt::{Claims as SessionClaims, Jwt};
 use crate::auth::neon::{self, Jwks};
+use crate::auth::{google, session};
 use crate::crypto::ServerKeys;
 use crate::data_rights::{self, ExportObjectStore};
 use crate::error::{ApiError, ApiResult};
 use crate::me;
 use crate::telemetry::{format_request_log, route_label};
-use api_types::{MePatch, Problem};
+use api_types::{GoogleSignIn, MePatch, Problem, RefreshRequest};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
@@ -93,11 +95,35 @@ async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {
     }
     match (req.method(), segments.as_slice()) {
         (Method::Get, ["v1", "health"]) => health(env).await,
+        (Method::Post, ["v1", "auth", "google"]) => {
+            let body: GoogleSignIn = json_body(req).await?;
+            let (sub, email) = google_identity(env, &body.id_token).await?;
+            let (client, keys) = (connect(env).await?, keys(env)?);
+            let user = google::sign_in(&client, &keys, &sub, &email).await?;
+            let pair =
+                session::create(&client, &keys, &jwt(env)?, user, body.platform, now()).await?;
+            json(&pair)
+        }
+        (Method::Post, ["v1", "auth", "refresh"]) => {
+            let body: RefreshRequest = json_body(req).await?;
+            let client = connect(env).await?;
+            let pair =
+                session::refresh(&client, &keys(env)?, &jwt(env)?, &body.refresh_token, now())
+                    .await?;
+            json(&pair)
+        }
+        (Method::Post, ["v1", "auth", "logout"]) => match authenticate(req, env).await? {
+            AuthIdentity::Session(claims) => {
+                session::revoke(&mut connect(env).await?, claims.sub, claims.sid).await?;
+                no_content()
+            }
+            AuthIdentity::Neon(_) => no_content(),
+        },
         (Method::Get, ["v1", "me"]) => {
             let claims = authenticate(req, env).await?;
             let mut client = connect(env).await?;
             let keys = keys(env)?;
-            let user = neon::resolve_user(&client, &keys, &claims).await?;
+            let user = resolve_user(&client, &keys, &claims).await?;
             let (me, version) = me::get(&mut client, &keys, user).await?;
             with_etag(json(&me)?, version)
         }
@@ -107,7 +133,7 @@ async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {
             let body: MePatch = json_body(req).await?;
             let mut client = connect(env).await?;
             let keys = keys(env)?;
-            let user = neon::resolve_user(&client, &keys, &claims).await?;
+            let user = resolve_user(&client, &keys, &claims).await?;
             let (me, version) = me::patch(&mut client, &keys, user, if_match, &body).await?;
             with_etag(json(&me)?, version)
         }
@@ -115,14 +141,14 @@ async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {
             let claims = authenticate(req, env).await?;
             let mut client = connect(env).await?;
             let keys = keys(env)?;
-            let user = neon::resolve_user(&client, &keys, &claims).await?;
+            let user = resolve_user(&client, &keys, &claims).await?;
             json(&data_rights::delete_account(&mut client, user).await?)
         }
         (Method::Post, ["v1", "me", "export"]) => {
             let claims = authenticate(req, env).await?;
             let mut client = connect(env).await?;
             let keys = keys(env)?;
-            let user = neon::resolve_user(&client, &keys, &claims).await?;
+            let user = resolve_user(&client, &keys, &claims).await?;
             if let Ok(bucket) = env.bucket("EXPORTS") {
                 let store = R2ExportStore(bucket);
                 json(
@@ -142,7 +168,7 @@ async fn route(req: &mut Request, env: &Env) -> ApiResult<Response> {
                 .map_err(|_| ApiError::client(404, "Export Not Found Or Expired"))?;
             let mut client = connect(env).await?;
             let keys = keys(env)?;
-            let user = neon::resolve_user(&client, &keys, &claims).await?;
+            let user = resolve_user(&client, &keys, &claims).await?;
             let bytes = data_rights::download_stored_export(
                 &mut client,
                 &keys,
@@ -201,7 +227,9 @@ async fn fetch_jwks(jwks_url: &str, force_refresh: bool) -> ApiResult<Jwks> {
         && let Some(jwks) = JWKS_CACHE.with(|cache| {
             let guard = cache.borrow();
             match guard.as_ref() {
-                Some((cached_url, jwks, expires_at)) if cached_url == jwks_url && ts < *expires_at => {
+                Some((cached_url, jwks, expires_at))
+                    if cached_url == jwks_url && ts < *expires_at =>
+                {
                     Some(jwks.clone())
                 }
                 _ => None,
@@ -226,7 +254,49 @@ async fn fetch_jwks(jwks_url: &str, force_refresh: bool) -> ApiResult<Jwks> {
     Ok(jwks)
 }
 
-pub(crate) async fn authenticate(req: &Request, env: &Env) -> ApiResult<neon::Claims> {
+pub(crate) enum AuthIdentity {
+    Neon(neon::Claims),
+    Session(SessionClaims),
+}
+
+pub(crate) async fn resolve_user(
+    client: &Client,
+    keys: &ServerKeys,
+    identity: &AuthIdentity,
+) -> ApiResult<Uuid> {
+    match identity {
+        AuthIdentity::Neon(claims) => neon::resolve_user(client, keys, claims).await,
+        AuthIdentity::Session(claims) => Ok(claims.sub),
+    }
+}
+
+/// Has Google check the ID token's signature, then checks it is ours and current.
+async fn google_identity(env: &Env, id_token: &str) -> ApiResult<(String, String)> {
+    if !google::looks_like_id_token(id_token) {
+        return Err(ApiError::client(401, "Invalid Google Token"));
+    }
+    let client_id = env.var("GOOGLE_CLIENT_ID").map_err(internal)?.to_string();
+    let url = Url::parse_with_params(google::TOKENINFO_URL, &[("id_token", id_token)])
+        .map_err(internal)?;
+    let mut resp = Fetch::Url(url).send().await.map_err(internal)?;
+    match resp.status_code() {
+        200 => {}
+        400 => return Err(ApiError::client(401, "Invalid Google Token")),
+        status => return Err(internal(format!("tokeninfo answered {status}"))),
+    }
+    let info: google::TokenInfo = resp.json().await.map_err(internal)?;
+    google::check_claims(&info, &client_id, now())
+}
+
+fn jwt(env: &Env) -> ApiResult<Jwt> {
+    Jwt::new(&secret(env, "JWT_KEY")?).ok_or_else(|| ApiError::Internal("bad JWT_KEY".into()))
+}
+
+fn no_content() -> ApiResult<Response> {
+    Ok(Response::empty().map_err(internal)?.with_status(204))
+}
+
+pub(crate) async fn authenticate(req: &Request, env: &Env) -> ApiResult<AuthIdentity> {
     let unauthorized = || ApiError::client(401, "Unauthorized");
     let header = req
         .headers()
@@ -234,18 +304,24 @@ pub(crate) async fn authenticate(req: &Request, env: &Env) -> ApiResult<neon::Cl
         .map_err(internal)?
         .ok_or_else(unauthorized)?;
     let token = header.strip_prefix("Bearer ").ok_or_else(unauthorized)?;
-    let jwks_url = env
-        .var("NEON_AUTH_JWKS_URL")
-        .map_err(internal)?
-        .to_string();
+    // Native Google sign-in issues HS256 API session JWTs; Neon Auth issues EdDSA JWTs.
+    if token.starts_with("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.") {
+        return jwt(env)?
+            .verify(token, now())
+            .map(AuthIdentity::Session)
+            .ok_or_else(unauthorized);
+    }
+    let jwks_url = env.var("NEON_AUTH_JWKS_URL").map_err(internal)?.to_string();
     let ts = now();
     let jwks = fetch_jwks(&jwks_url, false).await?;
     if let Some(claims) = neon::verify_jwt(token, &jwks, ts) {
-        return Ok(claims);
+        return Ok(AuthIdentity::Neon(claims));
     }
     // Retry once with a fresh JWKS fetch in case Neon Auth rotated its signing key.
     let fresh_jwks = fetch_jwks(&jwks_url, true).await?;
-    neon::verify_jwt(token, &fresh_jwks, ts).ok_or_else(unauthorized)
+    neon::verify_jwt(token, &fresh_jwks, ts)
+        .map(AuthIdentity::Neon)
+        .ok_or_else(unauthorized)
 }
 
 /// The version from `If-Match: "<n>"`. 428 when absent, since `PATCH` must not overwrite blindly.

@@ -21,7 +21,7 @@ enabled = true
 #   NEON_AUTH_JWKS_URL = "https://<endpoint>.neonauth.<region>.aws.neon.tech/<db>/auth/.well-known/jwks.json"
 [env.staging]
 name = "cyqle-api-staging"
-vars = { NEON_AUTH_URL = "https://ep-wandering-tooth-bist22mn.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth", NEON_AUTH_JWKS_URL = "https://ep-wandering-tooth-bist22mn.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth/.well-known/jwks.json" }
+vars = { GOOGLE_CLIENT_ID = "334043125552-p14i59d41mkpk2uevstbg3fi9if8grb0.apps.googleusercontent.com", NEON_AUTH_URL = "https://ep-wandering-tooth-bist22mn.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth", NEON_AUTH_JWKS_URL = "https://ep-wandering-tooth-bist22mn.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth/.well-known/jwks.json" }
 
 # Per client IP. Free plan; period is 10 or 60 s. namespace_id is unique per account.
 [[env.staging.ratelimits]]
@@ -40,7 +40,7 @@ id = "bd430321d2f44b1c8bd9bef09b0abb6f"
 
 [env.production]
 name = "cyqle-api"
-vars = { NEON_AUTH_URL = "https://ep-lucky-firefly-bimnh4bg.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth", NEON_AUTH_JWKS_URL = "https://ep-lucky-firefly-bimnh4bg.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth/.well-known/jwks.json" }
+vars = { GOOGLE_CLIENT_ID = "334043125552-p14i59d41mkpk2uevstbg3fi9if8grb0.apps.googleusercontent.com", NEON_AUTH_URL = "https://ep-lucky-firefly-bimnh4bg.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth", NEON_AUTH_JWKS_URL = "https://ep-lucky-firefly-bimnh4bg.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth/.well-known/jwks.json" }
 
 # Per client IP. Free plan; period is 10 or 60 s. namespace_id is unique per account.
 [[env.production.ratelimits]]
