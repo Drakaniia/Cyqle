@@ -29,7 +29,7 @@ pub async fn export_doctor_pdf(app: AppHandle, core: State<'_, Core>) -> Result<
         .and_then(|json| serde_json::from_str(&json).ok());
     drop(state);
 
-    let today = chrono::Local::now().date_naive();
+    let today = jiff::Zoned::now().date();
     let active_pregnancy = pregnancies.iter().find(|p| p.ended_on.is_none());
     let stages: Vec<Stage> = life_stages
         .iter()

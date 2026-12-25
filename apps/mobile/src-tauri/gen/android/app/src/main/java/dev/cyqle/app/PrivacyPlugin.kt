@@ -46,6 +46,19 @@ class ShareFileArgs {
 class PrivacyPlugin(private val activity: Activity) : Plugin(activity) {
     private val prefs = activity.getSharedPreferences("cyqle_privacy", Context.MODE_PRIVATE)
 
+    @Command
+    fun takePartnerInvite(invoke: Invoke) {
+        activity.runOnUiThread {
+            val intent = activity.intent
+            val token = if (intent.action == Intent.ACTION_VIEW) {
+                Regex("cyqle://invite/([A-Za-z0-9_-]{43})").matchEntire(intent.dataString.orEmpty())
+                    ?.groupValues?.get(1)
+            } else null
+            if (token != null) intent.data = null
+            invoke.resolve(JSObject().apply { put("token", token) })
+        }
+    }
+
     override fun load(webView: WebView) {
         super.load(webView)
         val enabled = prefs.getBoolean(SECURE, false)

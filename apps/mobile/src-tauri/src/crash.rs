@@ -32,7 +32,7 @@ pub fn install_panic_hook(cache_dir: PathBuf) {
             .or_else(|| info.payload().downcast_ref::<String>().map(String::as_str))
             .unwrap_or("panic");
         let sanitized = sanitize_message(raw_msg);
-        let ts = chrono::Utc::now().to_rfc3339();
+        let ts = jiff::Timestamp::now().to_string();
         let entry = format!(
             "{ts} version={} os={} at={location} msg={sanitized}\n",
             env!("CARGO_PKG_VERSION"),

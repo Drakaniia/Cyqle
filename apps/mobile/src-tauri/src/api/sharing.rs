@@ -8,6 +8,21 @@ use api_types::{
 };
 
 impl Api {
+    pub async fn share_action(
+        &self,
+        token: &str,
+        body: &api_types::ShareAction,
+    ) -> Result<Option<()>> {
+        let Some(resp) = self
+            .send(self.0.post(url("/v1/shares/activity")).json(body), token)
+            .await?
+        else {
+            return Ok(None);
+        };
+        ok(resp).await?;
+        Ok(Some(()))
+    }
+
     pub async fn list_shares(&self, token: &str) -> Result<Option<SharesList>> {
         let Some(resp) = self.send(self.0.get(url("/v1/shares")), token).await? else {
             return Ok(None);

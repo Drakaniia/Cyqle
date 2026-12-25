@@ -447,3 +447,48 @@ pub fn discreet_status<R: Runtime>(app: &AppHandle<R>) -> Result<DiscreetStatus>
         })
     }
 }
+
+pub fn take_partner_invite<R: Runtime>(app: &AppHandle<R>) -> Result<Option<String>> {
+    #[cfg(target_os = "android")]
+    {
+        #[derive(serde::Deserialize)]
+        struct Invite {
+            token: Option<String>,
+        }
+        let invite: Invite = app
+            .state::<Privacy<R>>()
+            .0
+            .run_mobile_plugin("takePartnerInvite", ())
+            .map_err(Error::internal)?;
+        Ok(invite.token)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(None)
+    }
+}
+
+pub fn partner_reminder<R: Runtime>(app: &AppHandle<R>, enabled: Option<bool>) -> Result<i64> {
+    #[cfg(target_os = "android")]
+    {
+        #[derive(serde::Deserialize)]
+        struct Reminder {
+            time: i64,
+        }
+        let result: Reminder = app
+            .state::<Notifications<R>>()
+            .0
+            .run_mobile_plugin("partnerReminder", serde_json::json!({"enabled":enabled}))
+            .map_err(Error::internal)?;
+        Ok(result.time)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        if enabled == Some(true) {
+            return Err(Error::Unsupported("Local reminders require Android".into()));
+        }
+        Ok(0)
+    }
+}

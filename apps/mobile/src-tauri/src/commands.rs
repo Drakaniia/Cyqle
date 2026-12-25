@@ -15,7 +15,7 @@ use crate::error::{Error, Result};
 use crate::native;
 use crate::session::Core;
 use api_types::{LifeStage, LifeStageEntry, Me};
-use chrono::Local;
+use jiff::{Timestamp, Zoned};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -31,6 +31,8 @@ pub struct Launch {
     pub guest: bool,
     /// Set once onboarding is done.
     pub life_stage: Option<LifeStage>,
+    /// True when any life stage or tracking record is already in the cache.
+    pub has_data: bool,
     /// True when app lock is enabled and the cache key is not yet unlocked.
     pub locked: bool,
 }
@@ -43,20 +45,29 @@ pub async fn launch_state(app: AppHandle, core: State<'_, Core>) -> Result<Launc
             signed_in: false,
             guest: false,
             life_stage: None,
+            has_data: false,
             locked: true,
         });
     }
     let mut state = core.lock().await;
     let signed_in = state.signed_in(&app)?;
-    let guest = !signed_in && state.cache(&app)?.get(cache::GUEST_MODE)?.is_some();
-    let life_stage = state
-        .cache(&app)?
+    let cache = state.cache(&app)?;
+    let guest = !signed_in && cache.get(cache::GUEST_MODE)?.is_some();
+    let life_stage = cache
         .get(cache::LIFE_STAGE)?
-        .and_then(|s| serde_json::from_str(&s).ok());
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .or_else(|| {
+            cache
+                .life_stages()
+                .ok()
+                .and_then(|mut s| s.pop().map(|e| e.mode))
+        });
+    let has_data = cache.has_tracking_data()?;
     Ok(Launch {
         signed_in,
         guest,
         life_stage,
+        has_data,
         locked: false,
     })
 }
@@ -64,7 +75,12 @@ pub async fn launch_state(app: AppHandle, core: State<'_, Core>) -> Result<Launc
 /// Marks this device as local-only guest mode so the app can enter Home without an account.
 #[tauri::command]
 pub async fn enter_guest_mode(app: AppHandle, core: State<'_, Core>) -> Result<()> {
-    core.lock().await.cache(&app)?.set(cache::GUEST_MODE, "1")
+    let mut state = core.lock().await;
+    if state.signed_in(&app)? {
+        return Err(Error::Api("Already Signed In".into()));
+    }
+    state.prepare_session(&app)?;
+    state.cache(&app)?.set(cache::GUEST_MODE, "1")
 }
 
 #[tauri::command]
@@ -156,9 +172,9 @@ pub async fn set_life_stage(app: AppHandle, core: State<'_, Core>, stage: LifeSt
         }
     } else if stage != LifeStage::Pregnancy {
         let entry = LifeStageEntry {
-            id: format!("guest-stage-{}", chrono::Utc::now().timestamp_millis()),
+            id: format!("guest-stage-{}", Timestamp::now().as_millisecond()),
             mode: stage,
-            started_on: Local::now().date_naive(),
+            started_on: Zoned::now().date(),
             ended_on: None,
             version: 1,
         };

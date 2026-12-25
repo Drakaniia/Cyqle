@@ -1,7 +1,7 @@
 //! Reminder commands, 7-day offline local fallback scheduling, and Android 13+ notification
 //! permission (Epics 5.3, 5.5, 5.6, spec §3.8, §9).
 
-use crate::cache;
+use crate::cache::{self, DISCREET_NOTIF_KEY};
 use crate::error::Result;
 use crate::native::{self, LocalNotificationEvent};
 use crate::session::Core;
@@ -10,14 +10,17 @@ use api_types::{
     DeviceRegister, Platform, Reminder, ReminderPutItem, ReminderType, RemindersPut,
     notification_id, parse_hhmm,
 };
-use chrono::{Days, Local, NaiveDate, NaiveTime, TimeZone};
 use cycle_engine::{BbtReading, Input, Mode, Period, Prediction, Stage};
+use jiff::{
+    ToSpan,
+    civil::{Date, Time},
+    tz::TimeZone,
+};
 use serde::Serialize;
 use std::collections::HashMap;
 use tauri::{AppHandle, State};
 
 const DEVICE_ID_KEY: &str = "device_id";
-use crate::cache::DISCREET_NOTIF_KEY;
 const FALLBACK_DAYS: u64 = 7;
 
 #[derive(Serialize)]
@@ -235,10 +238,8 @@ fn reschedule_from_cache(
             .map(i64::from),
     };
     let prediction = cycle_engine::predict(&input, today);
-    let events = match super::settings::zone(me.as_ref()) {
-        Some(tz) => compute_7_day_schedule(&reminders, &prediction, today, device_discreet, tz),
-        None => compute_7_day_schedule(&reminders, &prediction, today, device_discreet, Local),
-    };
+    let tz = super::settings::zone(me.as_ref()).unwrap_or_else(TimeZone::system);
+    let events = compute_7_day_schedule(&reminders, &prediction, today, device_discreet, &tz);
     native::sync_local_notifications(app, &events)
 }
 
@@ -247,12 +248,12 @@ fn reschedule_from_cache(
 pub fn compute_7_day_schedule(
     reminders: &[Reminder],
     prediction: &Prediction,
-    today: NaiveDate,
+    today: Date,
     device_discreet: bool,
-    zone: impl TimeZone,
+    zone: &TimeZone,
 ) -> Vec<LocalNotificationEvent> {
     let mut out = Vec::new();
-    let Some(horizon) = today.checked_add_days(Days::new(FALLBACK_DAYS)) else {
+    let Ok(horizon) = today.checked_add((FALLBACK_DAYS as i64).days()) else {
         return out;
     };
     for rem in reminders {
@@ -262,12 +263,15 @@ pub fn compute_7_day_schedule(
         let Some((h, m)) = parse_hhmm(&rem.schedule.time) else {
             continue;
         };
-        let Some(time) = NaiveTime::from_hms_opt(h, m, 0) else {
+        let (Ok(h), Ok(m)) = (i8::try_from(h), i8::try_from(m)) else {
+            continue;
+        };
+        let Ok(time) = Time::new(h, m, 0, 0) else {
             continue;
         };
         let (title, body) = render_copy(rem.kind, rem.discreet_text || device_discreet);
         for offset in 0..FALLBACK_DAYS {
-            let Some(day) = today.checked_add_days(Days::new(offset)) else {
+            let Ok(day) = today.checked_add((offset as i64).days()) else {
                 continue;
             };
             if day >= horizon {
@@ -276,14 +280,10 @@ pub fn compute_7_day_schedule(
             if !fires_on(rem, prediction, day) {
                 continue;
             }
-            let naive_dt = day.and_time(time);
-            let Some(trigger_at_ms) = zone
-                .from_local_datetime(&naive_dt)
-                .earliest()
-                .map(|dt| dt.timestamp_millis())
-            else {
+            let Ok(zdt) = zone.to_zoned(day.to_datetime(time)) else {
                 continue;
             };
+            let trigger_at_ms = zdt.timestamp().as_millisecond();
             out.push(LocalNotificationEvent {
                 id: notification_id(rem.kind, day),
                 trigger_at_ms,
@@ -295,17 +295,17 @@ pub fn compute_7_day_schedule(
     out
 }
 
-fn fires_on(rem: &Reminder, prediction: &Prediction, day: NaiveDate) -> bool {
-    let lead = u64::try_from(rem.schedule.days_before.unwrap_or(0).max(0)).unwrap_or(0);
+fn fires_on(rem: &Reminder, prediction: &Prediction, day: Date) -> bool {
+    let lead = i64::from(rem.schedule.days_before.unwrap_or(0).max(0));
     match rem.kind {
         ReminderType::PeriodApproaching => {
-            let lead = u64::try_from(rem.schedule.days_before.unwrap_or(2).max(0)).unwrap_or(2);
+            let lead = i64::from(rem.schedule.days_before.unwrap_or(2).max(0));
             let Prediction::Cycle(f) = prediction else {
                 return false;
             };
             f.next
                 .first()
-                .and_then(|p| p.start.checked_sub_days(Days::new(lead)))
+                .and_then(|p| p.start.checked_sub(lead.days()).ok())
                 == Some(day)
         }
         ReminderType::FertileWindow => {
@@ -314,7 +314,7 @@ fn fires_on(rem: &Reminder, prediction: &Prediction, day: NaiveDate) -> bool {
             };
             f.next
                 .first()
-                .and_then(|p| p.fertile.0.checked_sub_days(Days::new(lead)))
+                .and_then(|p| p.fertile.0.checked_sub(lead.days()).ok())
                 == Some(day)
         }
         ReminderType::Ovulation => {
@@ -324,7 +324,7 @@ fn fires_on(rem: &Reminder, prediction: &Prediction, day: NaiveDate) -> bool {
             f.next
                 .first()
                 .filter(|p| p.precise)
-                .and_then(|p| p.ovulation.checked_sub_days(Days::new(lead)))
+                .and_then(|p| p.ovulation.checked_sub(lead.days()).ok())
                 == Some(day)
         }
         ReminderType::LogBbt

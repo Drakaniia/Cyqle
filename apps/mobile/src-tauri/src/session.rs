@@ -72,8 +72,16 @@ impl State {
         Ok(self.cache(app)?.get(cache::REFRESH_TOKEN)?.is_some())
     }
 
+    pub fn prepare_session<R: Runtime>(&mut self, app: &AppHandle<R>) -> Result<()> {
+        if self.cache(app)?.has_expired_account()? {
+            self.wipe(app)?;
+        }
+        Ok(())
+    }
+
     /// Stores a new token pair. The refresh token is written before it is ever used.
     pub fn store<R: Runtime>(&mut self, app: &AppHandle<R>, pair: TokenPair) -> Result<()> {
+        self.prepare_session(app)?;
         self.cache(app)?
             .set(cache::REFRESH_TOKEN, &pair.refresh_token)?;
         self.access = Some(Access {
@@ -154,6 +162,9 @@ impl State {
     pub fn wipe<R: Runtime>(&mut self, app: &AppHandle<R>) -> Result<()> {
         self.access = None;
         self.cache = None;
+        if let Err(error) = native::partner_reminder(app, Some(false)) {
+            log::warn!("Could not cancel check-in reminder: {error:?}");
+        }
         remove_file(&cache_path(app)?)
     }
 }

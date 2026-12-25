@@ -97,3 +97,32 @@ pub async fn get_partner_summary(
         })
         .await
 }
+
+#[tauri::command]
+pub async fn share_action(
+    app: AppHandle,
+    core: State<'_, Core>,
+    body: api_types::ShareAction,
+) -> Result<()> {
+    let api = &core.api;
+    core.lock()
+        .await
+        .authed(&app, api, |t| {
+            let body = &body;
+            async move { api.share_action(&t, body).await }
+        })
+        .await
+}
+
+#[tauri::command]
+pub fn take_partner_invite(app: AppHandle) -> Result<Option<String>> {
+    crate::native::take_partner_invite(&app)
+}
+
+#[tauri::command]
+pub async fn partner_reminder(app: AppHandle, enabled: Option<bool>) -> Result<i64> {
+    if enabled == Some(true) && !crate::native::request_notification_permission(&app).await? {
+        return Err(crate::error::Error::Api("Notifications Disabled".into()));
+    }
+    crate::native::partner_reminder(&app, enabled)
+}

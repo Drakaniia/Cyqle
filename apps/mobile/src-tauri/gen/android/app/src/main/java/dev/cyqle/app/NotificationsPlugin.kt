@@ -18,6 +18,11 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
 @InvokeArg
+class PartnerReminderArgs {
+    var enabled: Boolean? = null
+}
+
+@InvokeArg
 class ScheduledEventArg {
     var id: Int = 0
     var triggerAtMs: Long = 0L
@@ -62,6 +67,37 @@ class NotificationsPlugin(private val activity: Activity) : Plugin(activity) {
     @PermissionCallback
     fun onPermissionResult(invoke: Invoke) {
         invoke.resolve(JSObject().apply { put("granted", isGranted()) })
+    }
+
+    // Independent of the personal cycle schedule. No health data in the alarm.
+    @Command
+    fun partnerReminder(invoke: Invoke) {
+        val enabled = invoke.parseArgs(PartnerReminderArgs::class.java).enabled
+        val id = 2147483646
+        val key = "partner_check_in"
+        var time = prefs.getLong(key, 0L)
+        if (enabled != null) {
+            ReminderAlarmReceiver.cancelAlarm(activity, id)
+            time = 0
+            if (enabled && isGranted()) {
+                time = java.util.Calendar.getInstance().apply {
+                    add(java.util.Calendar.DAY_OF_YEAR, 1)
+                    set(java.util.Calendar.HOUR_OF_DAY, 9)
+                    set(java.util.Calendar.MINUTE, 0)
+                    set(java.util.Calendar.SECOND, 0)
+                    set(java.util.Calendar.MILLISECOND, 0)
+                }.timeInMillis
+                ReminderAlarmReceiver.ensureChannel(activity)
+                val alarm = ReminderAlarmReceiver.alarmPendingIntent(
+                    activity, id, "Reminder", "You have a scheduled check-in.",
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                val manager = activity.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                manager.set(AlarmManager.RTC_WAKEUP, time, alarm)
+            }
+            prefs.edit().putLong(key, time).apply()
+        }
+        invoke.resolve(JSObject().apply { put("time", if (isGranted()) time else 0L) })
     }
 
     @Command

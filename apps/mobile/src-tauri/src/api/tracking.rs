@@ -9,7 +9,7 @@ use api_types::{
     PregnancyCreate, PregnancyPatch, Reminder, RemindersPut, Snapshot, SymptomCatalog, TestLog,
     TestLogPut, TestType,
 };
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use reqwest::{Response, StatusCode};
 
 impl Api {
@@ -76,7 +76,7 @@ impl Api {
     pub async fn put_log(
         &self,
         token: &str,
-        date: NaiveDate,
+        date: Date,
         version: i32,
         body: &DayLogPut,
     ) -> Result<Option<DayLog>> {
@@ -91,12 +91,7 @@ impl Api {
         }
     }
 
-    pub async fn delete_log(
-        &self,
-        token: &str,
-        date: NaiveDate,
-        version: i32,
-    ) -> Result<Option<()>> {
+    pub async fn delete_log(&self, token: &str, date: Date, version: i32) -> Result<Option<()>> {
         let req = self
             .0
             .delete(url(&format!("/v1/logs/{date}")))
@@ -111,7 +106,7 @@ impl Api {
     pub async fn put_bbt(
         &self,
         token: &str,
-        date: NaiveDate,
+        date: Date,
         version: i32,
         body: &BbtLogPut,
     ) -> Result<Option<BbtLog>> {
@@ -123,12 +118,7 @@ impl Api {
         read_some(self.send(req, token).await?).await
     }
 
-    pub async fn delete_bbt(
-        &self,
-        token: &str,
-        date: NaiveDate,
-        version: i32,
-    ) -> Result<Option<()>> {
+    pub async fn delete_bbt(&self, token: &str, date: Date, version: i32) -> Result<Option<()>> {
         let req = self
             .0
             .delete(url(&format!("/v1/bbt/{date}")))
@@ -142,7 +132,7 @@ impl Api {
     pub async fn put_test(
         &self,
         token: &str,
-        date: NaiveDate,
+        date: Date,
         version: i32,
         body: &TestLogPut,
     ) -> Result<Option<TestLog>> {
@@ -157,7 +147,7 @@ impl Api {
     pub async fn delete_test(
         &self,
         token: &str,
-        date: NaiveDate,
+        date: Date,
         kind: TestType,
         version: i32,
     ) -> Result<Option<()>> {

@@ -1,13 +1,12 @@
 //! Synced health data in the cache (Epic 3.5, spec §9): cycles and day logs as the API's JSON,
 //! plus the snapshot cursor. Every screen reads from here, so the app works offline.
 
-use super::{Cache, ME};
+use super::Cache;
 use crate::error::{Error, Result};
 use api_types::{
-    BbtLog, Cycle, DayLog, LifeStageEntry, Me, MePatch, Pregnancy, Reminder, Snapshot, Temperature,
-    TestLog, TestType, Units,
+    BbtLog, Cycle, DayLog, LifeStageEntry, Pregnancy, Reminder, Snapshot, TestLog, TestType,
 };
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use rusqlite::{OptionalExtension, params};
 
 /// `kv` key of the last applied snapshot `rev`.
@@ -169,53 +168,19 @@ impl Cache {
         self.read_all("select json from reminders order by kind, id")
     }
 
-    pub fn guest_me(&self) -> Result<Me> {
-        match self.get(ME)? {
-            Some(json) => serde_json::from_str(&json).map_err(Error::internal),
-            None => Ok(Me {
-                id: "guest".into(),
-                profile: Default::default(),
-                locale: "en".into(),
-                timezone: "UTC".into(),
-                units: Units {
-                    temperature: Temperature::C,
-                },
-                typical_cycle_length: None,
-                luteal_length: None,
-            }),
-        }
-    }
-
-    pub fn patch_guest_me(&self, patch: &MePatch) -> Result<()> {
-        let mut me = self.guest_me()?;
-        if me.id != "guest" {
-            return Err(Error::SignedOut);
-        }
-        patch
-            .validate(crate::commands::settings::today(Some(&me)))
-            .map_err(|title| Error::Api(title.into()))?;
-        if let Some(profile) = &patch.profile {
-            me.profile = profile.clone();
-        }
-        if let Some(locale) = &patch.locale {
-            me.locale = locale.clone();
-        }
-        if let Some(timezone) = &patch.timezone {
-            if timezone.parse::<chrono_tz::Tz>().is_err() {
-                return Err(Error::Api("Invalid Timezone".into()));
-            }
-            me.timezone = timezone.clone();
-        }
-        if let Some(units) = patch.units {
-            me.units = units;
-        }
-        if let Some(len) = patch.typical_cycle_length {
-            me.typical_cycle_length = len;
-        }
-        if let Some(luteal) = patch.luteal_length {
-            me.luteal_length = luteal;
-        }
-        self.set(ME, &to_json(&me)?)
+    /// True when any life stage, pregnancy, cycle, day log, BBT log or test log is cached.
+    pub fn has_tracking_data(&self) -> Result<bool> {
+        let has: bool = self.0.query_row(
+            "select exists(select 1 from life_stages) \
+             or exists(select 1 from pregnancies) \
+             or exists(select 1 from cycles) \
+             or exists(select 1 from day_logs) \
+             or exists(select 1 from bbt_logs) \
+             or exists(select 1 from test_logs)",
+            [],
+            |r| r.get(0),
+        )?;
+        Ok(has)
     }
 
     pub fn upsert_cycle(&self, c: &Cycle) -> Result<()> {
@@ -243,7 +208,7 @@ impl Cache {
         Ok(())
     }
 
-    pub fn delete_day_log_local(&self, date: NaiveDate) -> Result<()> {
+    pub fn delete_day_log_local(&self, date: Date) -> Result<()> {
         self.0
             .execute("delete from day_logs where date = ?1", [date.to_string()])?;
         Ok(())
@@ -257,7 +222,7 @@ impl Cache {
         Ok(())
     }
 
-    pub fn delete_bbt_log_local(&self, date: NaiveDate) -> Result<()> {
+    pub fn delete_bbt_log_local(&self, date: Date) -> Result<()> {
         self.0
             .execute("delete from bbt_logs where date = ?1", [date.to_string()])?;
         Ok(())
@@ -271,7 +236,7 @@ impl Cache {
         Ok(())
     }
 
-    pub fn delete_test_log_local(&self, date: NaiveDate, kind: TestType) -> Result<()> {
+    pub fn delete_test_log_local(&self, date: Date, kind: TestType) -> Result<()> {
         self.0.execute(
             "delete from test_logs where date = ?1 and kind = ?2",
             params![date.to_string(), kind.as_str()],
@@ -327,9 +292,9 @@ fn to_json<T: serde::Serialize>(value: &T) -> Result<String> {
 mod tests {
     use super::*;
     use api_types::DayData;
-    use chrono::NaiveDate;
+    use jiff::civil::Date;
 
-    fn d(s: &str) -> NaiveDate {
+    fn d(s: &str) -> Date {
         s.parse().unwrap()
     }
 
@@ -362,6 +327,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let cache = Cache::open(&path, &[7; 32]).unwrap();
         assert_eq!(cache.sync_rev().unwrap(), 0);
+        assert!(!cache.has_tracking_data().unwrap());
 
         let bbt_entry = api_types::BbtLog {
             date: d("2026-01-12"),
@@ -386,6 +352,7 @@ mod tests {
             ..Snapshot::default()
         };
         cache.apply(0, &page).unwrap();
+        assert!(cache.has_tracking_data().unwrap());
         assert_eq!(cache.sync_rev().unwrap(), 10);
         let ids: Vec<_> = cache.cycles().unwrap().into_iter().map(|c| c.id).collect();
         assert_eq!(ids, ["a", "b"]);

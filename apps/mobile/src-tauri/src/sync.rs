@@ -6,8 +6,8 @@ use crate::cache;
 use crate::error::{Error, Result};
 use crate::session::State;
 use api_types::{
-    BbtLogPut, CycleCreate, CyclePatch, DayLogPut, LifeStage, LifeStageCreate, MePatch,
-    PregnancyCreate, PregnancyOutcome, PregnancyPatch, SymptomCatalog, TestLogPut,
+    BbtLogPut, CycleCreate, CyclePatch, DayLogPut, LifeStage, LifeStageCreate, PregnancyCreate,
+    PregnancyOutcome, PregnancyPatch, SymptomCatalog, TestLogPut,
 };
 use tauri::{AppHandle, Runtime};
 
@@ -47,7 +47,7 @@ pub async fn pull<R: Runtime>(state: &mut State, app: &AppHandle<R>, api: &Api) 
         let json = serde_json::to_string(&fresh).map_err(Error::internal)?;
         state.cache(app)?.set(cache::CATALOG, &json)?;
     }
-    let now = chrono::Utc::now().timestamp().to_string();
+    let now = jiff::Timestamp::now().as_second().to_string();
     state.cache(app)?.set(cache::LAST_SYNCED_AT, &now)?;
     Ok(())
 }
@@ -69,11 +69,9 @@ async fn push_guest_data<R: Runtime>(
     app: &AppHandle<R>,
     api: &Api,
 ) -> Result<()> {
-    let (has_me, me, cycles, logs, bbt, tests, life_stages, pregnancies, fallback_stage) = {
+    let (cycles, logs, bbt, tests, life_stages, pregnancies, fallback_stage) = {
         let c = state.cache(app)?;
         (
-            c.get(cache::ME)?.is_some(),
-            c.guest_me()?,
             c.cycles()?,
             c.day_logs()?,
             c.bbt_logs()?,
@@ -86,34 +84,7 @@ async fn push_guest_data<R: Runtime>(
     };
 
     // Personal details only travel via the explicit post-sign-in choice.
-    if has_me
-        && (me.locale != "en"
-            || me.timezone != "UTC"
-            || me.typical_cycle_length.is_some()
-            || me.luteal_length.is_some()
-            || me.units.temperature != api_types::Temperature::C)
-    {
-        let patch = MePatch {
-            locale: (me.locale != "en").then_some(me.locale),
-            timezone: (me.timezone != "UTC").then_some(me.timezone),
-            units: (me.units.temperature != api_types::Temperature::C).then_some(me.units),
-            typical_cycle_length: me.typical_cycle_length.map(Some),
-            luteal_length: me.luteal_length.map(Some),
-            ..MePatch::default()
-        };
-        state
-            .authed(app, api, |t| {
-                let patch = &patch;
-                async move {
-                    let Some((_, version)) = api.me(&t).await? else {
-                        return Ok(None);
-                    };
-                    api.patch_me(&t, version, patch).await
-                }
-            })
-            .await?;
-    }
-
+    // Import tracking history without replacing the signed-in account's settings.
     if life_stages.is_empty() {
         if let Some(stage) = fallback_stage
             && stage != LifeStage::Pregnancy

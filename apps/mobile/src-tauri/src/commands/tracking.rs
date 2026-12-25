@@ -10,8 +10,8 @@ use api_types::{
     LifeStageCreate, LifeStageEntry, Me, MePatch, Pregnancy, PregnancyCreate, PregnancyOutcome,
     PregnancyPatch, SymptomCatalog, TestLog, TestLogPut, TestResult, TestType,
 };
-use chrono::NaiveDate;
 use cycle_engine::{BbtReading, BbtShift, Input, Insights, Mode, Period, Phase, Prediction, Stage};
+use jiff::{Timestamp, ToSpan, civil::Date};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use tauri::{AppHandle, State};
@@ -31,7 +31,7 @@ pub struct SymptomPhaseCount {
 #[derive(Serialize)]
 pub struct Tracking {
     /// The local date in the selected time zone. Predictions are computed for it.
-    today: NaiveDate,
+    today: Date,
     /// Oldest first.
     cycles: Vec<Cycle>,
     /// Oldest first.
@@ -110,7 +110,7 @@ pub async fn get_tracking(app: AppHandle, core: State<'_, Core>) -> Result<Track
             disturbed: b.disturbed,
         })
         .collect();
-    let lh_positive: Vec<NaiveDate> = tests
+    let lh_positive: Vec<Date> = tests
         .iter()
         .filter(|t| {
             t.kind == TestType::Lh && matches!(t.result, TestResult::Positive | TestResult::Peak)
@@ -168,7 +168,7 @@ pub async fn get_tracking(app: AppHandle, core: State<'_, Core>) -> Result<Track
     })
 }
 
-fn symptom_frequencies(input: &Input, logs: &[DayLog], today: NaiveDate) -> Vec<SymptomPhaseCount> {
+fn symptom_frequencies(input: &Input, logs: &[DayLog], today: Date) -> Vec<SymptomPhaseCount> {
     let mut counts: BTreeMap<&str, [u32; 4]> = BTreeMap::new();
     for log in logs {
         if log.data.symptoms.is_empty() {
@@ -207,7 +207,7 @@ fn symptom_frequencies(input: &Input, logs: &[DayLog], today: NaiveDate) -> Vec<
 pub async fn save_cycle_basics(
     app: AppHandle,
     core: State<'_, Core>,
-    last_start: Option<NaiveDate>,
+    last_start: Option<Date>,
     typical_length: Option<i32>,
 ) -> Result<()> {
     let api = &core.api;
@@ -263,7 +263,7 @@ pub async fn save_cycle_basics(
 }
 
 #[tauri::command]
-pub async fn start_period(app: AppHandle, core: State<'_, Core>, start: NaiveDate) -> Result<()> {
+pub async fn start_period(app: AppHandle, core: State<'_, Core>, start: Date) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
     if !state.signed_in(&app)? {
@@ -294,13 +294,15 @@ pub async fn end_period(
     core: State<'_, Core>,
     id: String,
     version: i32,
-    end: Option<NaiveDate>,
+    start: Option<Date>,
+    end: Option<Date>,
 ) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
     if !state.signed_in(&app)? {
         let cache = state.cache(&app)?;
         if let Some(mut cycle) = cache.cycle_by_id(&id)? {
+            cycle.start = start.unwrap_or(cycle.start);
             cycle.end = end;
             cycle.version += 1;
             cache.upsert_cycle(&cycle)?;
@@ -308,6 +310,7 @@ pub async fn end_period(
         return Ok(());
     }
     let body = CyclePatch {
+        start,
         end: Some(end),
         ..CyclePatch::default()
     };
@@ -348,7 +351,7 @@ pub async fn delete_period(
 pub async fn save_day_log(
     app: AppHandle,
     core: State<'_, Core>,
-    date: NaiveDate,
+    date: Date,
     version: i32,
     log: DayLogPut,
 ) -> Result<()> {
@@ -397,7 +400,7 @@ pub async fn save_day_log(
 pub async fn save_bbt(
     app: AppHandle,
     core: State<'_, Core>,
-    date: NaiveDate,
+    date: Date,
     version: i32,
     bbt: Option<BbtLogPut>,
 ) -> Result<()> {
@@ -442,7 +445,7 @@ pub async fn save_bbt(
 pub async fn save_test(
     app: AppHandle,
     core: State<'_, Core>,
-    date: NaiveDate,
+    date: Date,
     kind: TestType,
     version: i32,
     result: Option<TestResult>,
@@ -529,7 +532,7 @@ pub async fn switch_life_stage(
     app: AppHandle,
     core: State<'_, Core>,
     mode: LifeStage,
-    started_on: Option<NaiveDate>,
+    started_on: Option<Date>,
 ) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
@@ -567,9 +570,9 @@ pub async fn switch_life_stage(
 pub async fn start_pregnancy(
     app: AppHandle,
     core: State<'_, Core>,
-    lmp_date: NaiveDate,
-    due_override: Option<NaiveDate>,
-    started_on: Option<NaiveDate>,
+    lmp_date: Date,
+    due_override: Option<Date>,
+    started_on: Option<Date>,
 ) -> Result<()> {
     let api = &core.api;
     let mut state = core.lock().await;
@@ -588,7 +591,7 @@ pub async fn start_pregnancy(
             id: guest_id("guest-preg"),
             life_stage_id: Some(stage_id),
             lmp_date,
-            due_date: due_override.unwrap_or_else(|| lmp_date + chrono::Days::new(280)),
+            due_date: due_override.unwrap_or_else(|| lmp_date + 280.days()),
             due_override,
             outcome: PregnancyOutcome::Ongoing,
             ended_on: None,
@@ -638,9 +641,7 @@ pub async fn update_pregnancy(
             if let Some(due_override) = patch.due_override {
                 p.due_override = due_override;
             }
-            p.due_date = p
-                .due_override
-                .unwrap_or_else(|| p.lmp_date + chrono::Days::new(280));
+            p.due_date = p.due_override.unwrap_or_else(|| p.lmp_date + 280.days());
             if let Some(outcome) = patch.outcome {
                 p.outcome = outcome;
             }
@@ -690,7 +691,7 @@ pub async fn update_pregnancy(
 }
 
 fn guest_id(prefix: &str) -> String {
-    format!("{prefix}-{}", chrono::Utc::now().timestamp_millis())
+    format!("{prefix}-{}", Timestamp::now().as_millisecond())
 }
 
 fn build_engine_stages(life_stages: &[LifeStageEntry], pregnancies: &[Pregnancy]) -> Vec<Stage> {

@@ -1,5 +1,6 @@
 package dev.cyqle.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebView
@@ -9,6 +10,16 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
 class MainActivity : TauriActivity() {
+  private var appView: WebView? = null
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    if (intent.action == Intent.ACTION_VIEW && intent.data?.host == "invite") {
+      appView?.evaluateJavascript("window.dispatchEvent(new Event('cyqle-invite'))", null)
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -28,6 +39,7 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    appView = webView
     // Bind to this activity's WebView, including after Android recreates the activity.
     onBackPressedDispatcher.addCallback(this) {
       webView.evaluateJavascript(

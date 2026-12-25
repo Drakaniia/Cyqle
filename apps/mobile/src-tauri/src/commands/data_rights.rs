@@ -58,7 +58,7 @@ pub async fn export_account_json(app: AppHandle, core: State<'_, Core>) -> Resul
         }
     };
 
-    let today = chrono::Local::now().date_naive();
+    let today = jiff::Zoned::now().date();
     let cache_dir = app.path().app_cache_dir().map_err(Error::internal)?;
     std::fs::create_dir_all(&cache_dir).map_err(Error::internal)?;
     let file_path = cache_dir.join(format!("cyqle-data-export-{today}.json"));

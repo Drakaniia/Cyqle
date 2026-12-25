@@ -1,6 +1,7 @@
 //! The encrypted local cache (spec §8.3, §9): SQLCipher, keyed from the Android Keystore.
 //! Small settings live in `kv`; the synced health data is in [`tracking`].
 
+mod profile;
 mod tracking;
 
 use crate::error::Result;
