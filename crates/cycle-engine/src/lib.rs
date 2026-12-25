@@ -10,16 +10,18 @@ pub use bbt::{BbtShift, detect_bbt_shift};
 pub use insights::{CycleRecord, Insights, LengthStats, Phase, insights, phase_on};
 pub use predict::predict;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 /// One logged period. It also starts the cycle that runs until the next period's start.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Period {
-    pub start: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub start: Date,
     /// Last bleeding day, inclusive. `None` while ongoing or not logged.
-    pub end: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub end: Option<Date>,
     /// User excluded this cycle from predictions and statistics.
     pub excluded: bool,
     /// User confirmed an auto-flagged outlier cycle is real, so it counts again.
@@ -30,7 +32,8 @@ pub struct Period {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct BbtReading {
-    pub date: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub date: Date,
     pub celsius: f64,
     /// Bad sleep, illness, alcohol and so on. Skipped by shift detection.
     pub disturbed: bool,
@@ -43,8 +46,10 @@ pub enum Mode {
     Period,
     TryingToConceive,
     Pregnancy {
-        lmp: NaiveDate,
-        due_override: Option<NaiveDate>,
+        #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+        lmp: Date,
+        #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+        due_override: Option<Date>,
     },
     Perimenopause,
 }
@@ -54,7 +59,8 @@ pub enum Mode {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Stage {
-    pub since: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub since: Date,
     pub mode: Mode,
 }
 
@@ -65,7 +71,8 @@ pub struct Input {
     pub periods: Vec<Period>,
     pub bbt: Vec<BbtReading>,
     /// Dates of positive or peak LH tests.
-    pub lh_positive: Vec<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Vec<String>, format = Date))]
+    pub lh_positive: Vec<Date>,
     /// Dated life-stage history, any order. No stage in effect on a date means `Mode::Period`.
     /// The current mode is the stage in effect today. Each cycle is judged by the stage at its start.
     pub stages: Vec<Stage>,
@@ -79,7 +86,7 @@ pub struct Input {
 
 impl Input {
     /// The mode in effect on `date`: the latest stage that started on or before it.
-    pub fn mode_on(&self, date: NaiveDate) -> Mode {
+    pub fn mode_on(&self, date: Date) -> Mode {
         self.stages
             .iter()
             .filter(|s| s.since <= date)
@@ -111,14 +118,19 @@ pub enum OvulationSource {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Projection {
-    pub start: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub start: Date,
     /// About a 68% interval (±σ·√k).
-    pub range: (NaiveDate, NaiveDate),
+    #[cfg_attr(feature = "openapi", schema(value_type = (String, String)))]
+    pub range: (Date, Date),
     /// Wider "likely" display band (±1.5σ·√k).
-    pub wide: (NaiveDate, NaiveDate),
-    pub ovulation: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = (String, String)))]
+    pub wide: (Date, Date),
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub ovulation: Date,
     pub ovulation_source: OvulationSource,
-    pub fertile: (NaiveDate, NaiveDate),
+    #[cfg_attr(feature = "openapi", schema(value_type = (String, String)))]
+    pub fertile: (Date, Date),
     /// False when irregular and calendar-based: show "possible fertile days", no single ovulation date.
     pub precise: bool,
 }
@@ -139,7 +151,8 @@ pub struct Forecast {
     /// Next 3 cycles, confidence widening with each.
     pub next: Vec<Projection>,
     /// Starts of cycles dropped as outliers, for the UI to flag.
-    pub outliers: Vec<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Vec<String>, format = Date))]
+    pub outliers: Vec<Date>,
     /// Informational "consider talking to a clinician" prompt. No diagnosis.
     pub see_clinician: bool,
 }
@@ -152,7 +165,8 @@ pub enum Prediction {
     Empty,
     /// Pregnancy mode: cycle predictions paused.
     Pregnant {
-        due_date: NaiveDate,
+        #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+        due_date: Date,
         gestational_age_days: i64,
     },
     Cycle(Forecast),

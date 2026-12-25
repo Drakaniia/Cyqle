@@ -5,7 +5,7 @@ use crate::predict::{
     weighted_stats,
 };
 use crate::{Input, Mode};
-use chrono::{Duration, NaiveDate};
+use jiff::{ToSpan, civil::Date};
 
 // Regularity and phase thresholds, pending clinical review (spec §12.5).
 const REGULAR_BAND: f64 = 3.0;
@@ -30,7 +30,8 @@ pub struct LengthStats {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct CycleRecord {
-    pub start: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub start: Date,
     pub length: i64,
     pub excluded: bool,
     /// Auto-flagged outlier, dropped from statistics.
@@ -115,7 +116,7 @@ fn stats(values: &[f64]) -> Option<LengthStats> {
 /// luteal length. The current cycle uses the forecast, up to its predicted end. `None` before the
 /// first period, in excluded cycles, during pregnancy and after the current cycle's predicted end.
 /// Runs a full forecast per call.
-pub fn phase_on(input: &Input, date: NaiveDate, today: NaiveDate) -> Option<Phase> {
+pub fn phase_on(input: &Input, date: Date, today: Date) -> Option<Phase> {
     if matches!(input.mode_on(date), Mode::Pregnancy { .. }) {
         return None;
     }
@@ -130,16 +131,14 @@ pub fn phase_on(input: &Input, date: NaiveDate, today: NaiveDate) -> Option<Phas
         Some(next) => (
             next.start,
             confirmed_ovulation(input, p.start, Some(next.start))
-                .map_or(next.start - Duration::days(f.luteal_length), |(ov, _)| ov),
+                .map_or(next.start - f.luteal_length.days(), |(ov, _)| ov),
         ),
         None => (f.next[0].start, f.next[0].ovulation),
     };
     if date >= cycle_end {
         return None;
     }
-    let bleed_end = p
-        .end
-        .unwrap_or(p.start + Duration::days(f.period_length - 1));
+    let bleed_end = p.end.unwrap_or(p.start + (f.period_length - 1).days());
     Some(match () {
         _ if date <= bleed_end => Phase::Menstrual,
         _ if days(ovulation, date).abs() <= OVULATORY_DAYS => Phase::Ovulatory,

@@ -1,6 +1,6 @@
 //! §6.7 property checks as deterministic sweeps over generated histories.
-use chrono::{Duration, NaiveDate};
 use cycle_engine::*;
+use jiff::{ToSpan, civil::Date};
 
 /// Tiny deterministic generator so failures reproduce exactly.
 struct Lcg(u64);
@@ -15,18 +15,18 @@ impl Lcg {
 }
 
 fn history(lengths: &[i64]) -> Vec<Period> {
-    let mut start: NaiveDate = "2024-01-01".parse().unwrap();
+    let mut start: Date = "2024-01-01".parse().unwrap();
     let mut out = vec![Period {
         start,
-        end: Some(start + Duration::days(4)),
+        end: Some(start + 4.days()),
         excluded: false,
         keep_outlier: false,
     }];
     for &len in lengths {
-        start += Duration::days(len);
+        start += len.days();
         out.push(Period {
             start,
-            end: Some(start + Duration::days(4)),
+            end: Some(start + 4.days()),
             excluded: false,
             keep_outlier: false,
         });
@@ -34,13 +34,13 @@ fn history(lengths: &[i64]) -> Vec<Period> {
     out
 }
 
-fn forecast(periods: Vec<Period>, mode: Mode, today: NaiveDate) -> Forecast {
+fn forecast(periods: Vec<Period>, mode: Mode, today: Date) -> Forecast {
     let input = Input {
         periods,
         bbt: vec![],
         lh_positive: vec![],
         stages: vec![Stage {
-            since: NaiveDate::MIN,
+            since: Date::MIN,
             mode,
         }],
         luteal_override: None,
@@ -65,9 +65,9 @@ fn ranges_contain_the_start_nest_and_widen_with_each_projection() {
     for (lengths, offset) in cases() {
         for mode in [Mode::Period, Mode::Perimenopause] {
             let p = history(&lengths);
-            let today = p.last().unwrap().start + Duration::days(offset);
+            let today = p.last().unwrap().start + offset.days();
             let f = forecast(p, mode, today);
-            let width = |r: (NaiveDate, NaiveDate)| (r.1 - r.0).num_days();
+            let width = |r: (Date, Date)| i64::from((r.1 - r.0).get_days());
             for (k, n) in f.next.iter().enumerate() {
                 assert!(
                     n.range.0 >= today && n.range.0 <= n.start && n.start <= n.range.1,
@@ -116,7 +116,7 @@ fn an_excluded_cycle_never_affects_statistics() {
 fn period_order_does_not_matter() {
     for (lengths, offset) in cases() {
         let p = history(&lengths);
-        let today = p.last().unwrap().start + Duration::days(offset);
+        let today = p.last().unwrap().start + offset.days();
         let mut shuffled = p.clone();
         shuffled.reverse();
         assert_eq!(

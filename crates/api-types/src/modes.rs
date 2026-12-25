@@ -1,7 +1,7 @@
 //! Life-stage modes and pregnancy types (roadmap Epics 5.1, 5.2, spec §3.5, §3.6, §5, §7).
 
 use crate::{LifeStage, tracking::double_option};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 impl LifeStage {
@@ -31,9 +31,11 @@ impl LifeStage {
 pub struct LifeStageEntry {
     pub id: String,
     pub mode: LifeStage,
-    pub started_on: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub started_on: Date,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ended_on: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub ended_on: Option<Date>,
     pub version: i32,
 }
 
@@ -44,7 +46,8 @@ pub struct LifeStageEntry {
 pub struct LifeStageCreate {
     pub mode: LifeStage,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub started_on: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub started_on: Option<Date>,
 }
 
 /// Outcome of a pregnancy record (`pregnancies.outcome`, spec §3.5, §5).
@@ -86,14 +89,18 @@ pub struct Pregnancy {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub life_stage_id: Option<String>,
-    pub lmp_date: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub lmp_date: Date,
     /// Effective due date: `due_override` when set, otherwise `lmp_date + 280 days`.
-    pub due_date: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub due_date: Date,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub due_override: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub due_override: Option<Date>,
     pub outcome: PregnancyOutcome,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ended_on: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub ended_on: Option<Date>,
     pub version: i32,
 }
 
@@ -101,12 +108,15 @@ pub struct Pregnancy {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PregnancyCreate {
-    pub lmp_date: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub lmp_date: Date,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub due_override: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub due_override: Option<Date>,
     /// Date pregnancy mode began (defaults to the user's local today).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub started_on: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub started_on: Option<Date>,
 }
 
 /// `PATCH /v1/pregnancy/{id}`. Updates dates or ends the pregnancy (postpartum / ended transition).
@@ -114,18 +124,20 @@ pub struct PregnancyCreate {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PregnancyPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub lmp_date: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub lmp_date: Option<Date>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         with = "double_option"
     )]
-    #[cfg_attr(feature = "openapi", schema(value_type = Option<NaiveDate>))]
-    pub due_override: Option<Option<NaiveDate>>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub due_override: Option<Option<Date>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<PregnancyOutcome>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ended_on: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub ended_on: Option<Date>,
     /// Mode to switch to when ending a pregnancy (defaults to `period`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_mode: Option<LifeStage>,

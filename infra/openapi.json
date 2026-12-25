@@ -2048,6 +2048,64 @@
         ]
       }
     },
+    "/v1/shares/activity": {
+      "post": {
+        "tags": [
+          "sharing"
+        ],
+        "operationId": "share_activity",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved period, undid partner change or updated check-in"
+          },
+          "404": {
+            "description": "No matching permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale edit, overlap or unavailable check-in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid dates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/v1/shares/invites": {
       "post": {
         "tags": [
@@ -2746,6 +2804,26 @@
               "null"
             ],
             "description": "Optional local reading time, `HH:MM` (24-hour)."
+          }
+        }
+      },
+      "CheckIn": {
+        "type": "object",
+        "required": [
+          "grant_id",
+          "sent_at",
+          "acknowledged"
+        ],
+        "properties": {
+          "acknowledged": {
+            "type": "boolean"
+          },
+          "grant_id": {
+            "type": "string"
+          },
+          "sent_at": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -3507,6 +3585,50 @@
           }
         }
       },
+      "PartnerEdit": {
+        "type": "object",
+        "required": [
+          "id",
+          "period",
+          "created_at",
+          "undone",
+          "can_undo"
+        ],
+        "properties": {
+          "can_undo": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "grant_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PartnerPeriod"
+          },
+          "previous": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerPeriod"
+              }
+            ]
+          },
+          "undone": {
+            "type": "boolean"
+          }
+        }
+      },
       "PartnerFertileWindow": {
         "type": "object",
         "description": "Fertile window summary visible only when `fertile_window` is granted.",
@@ -3534,6 +3656,27 @@
           "start": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "PartnerIdentity": {
+        "type": "object",
+        "description": "Public-to-partner identity projected from a user's profile. Never includes `birth_date`.",
+        "properties": {
+          "avatar": {
+            "$ref": "#/components/schemas/Avatar"
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "photo": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3565,12 +3708,10 @@
             "items": false,
             "prefixItems": [
               {
-                "type": "string",
-                "format": "date"
+                "type": "string"
               },
               {
-                "type": "string",
-                "format": "date"
+                "type": "string"
               }
             ]
           },
@@ -3597,12 +3738,22 @@
           "start": {
             "type": "string",
             "format": "date"
+          },
+          "target": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeriodTarget"
+              }
+            ]
           }
         }
       },
       "PartnerPregnancy": {
         "type": "object",
-        "description": "Pregnancy progress visible when `predictions` is granted during pregnancy mode.",
+        "description": "Pregnancy progress visible with explicit pregnancy permission during pregnancy mode.",
         "required": [
           "due_date",
           "gestational_age_days"
@@ -3624,13 +3775,22 @@
         "required": [
           "owner_id",
           "scopes",
-          "as_of",
-          "mode"
+          "as_of"
         ],
         "properties": {
           "as_of": {
             "type": "string",
             "format": "date"
+          },
+          "check_in": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CheckIn"
+              }
+            ]
           },
           "cycle_day": {
             "type": [
@@ -3638,6 +3798,12 @@
               "null"
             ],
             "format": "int64"
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerEdit"
+            }
           },
           "fertile_window": {
             "oneOf": [
@@ -3649,9 +3815,6 @@
               }
             ]
           },
-          "mode": {
-            "$ref": "#/components/schemas/LifeStage"
-          },
           "next_period": {
             "oneOf": [
               {
@@ -3659,6 +3822,16 @@
               },
               {
                 "$ref": "#/components/schemas/PartnerNextPeriod"
+              }
+            ]
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerIdentity"
               }
             ]
           },
@@ -3718,6 +3891,22 @@
             "items": {
               "$ref": "#/components/schemas/ShareScope"
             }
+          }
+        }
+      },
+      "PeriodTarget": {
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -4005,12 +4194,10 @@
             "items": false,
             "prefixItems": [
               {
-                "type": "string",
-                "format": "date"
+                "type": "string"
               },
               {
-                "type": "string",
-                "format": "date"
+                "type": "string"
               }
             ]
           },
@@ -4030,12 +4217,10 @@
             "items": false,
             "prefixItems": [
               {
-                "type": "string",
-                "format": "date"
+                "type": "string"
               },
               {
-                "type": "string",
-                "format": "date"
+                "type": "string"
               }
             ],
             "description": "About a 68% interval (±σ·√k)."
@@ -4049,12 +4234,10 @@
             "items": false,
             "prefixItems": [
               {
-                "type": "string",
-                "format": "date"
+                "type": "string"
               },
               {
-                "type": "string",
-                "format": "date"
+                "type": "string"
               }
             ],
             "description": "Wider \"likely\" display band (±1.5σ·√k)."
@@ -4247,6 +4430,108 @@
           "unprotected"
         ]
       },
+      "ShareAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "owner_id",
+              "grant_id",
+              "start",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "save_period"
+                ]
+              },
+              "end": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date"
+              },
+              "grant_id": {
+                "type": "string"
+              },
+              "owner_id": {
+                "type": "string"
+              },
+              "start": {
+                "type": "string",
+                "format": "date"
+              },
+              "target": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PeriodTarget"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "edit_id",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "undo"
+                ]
+              },
+              "edit_id": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "grant_id",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "check_in"
+                ]
+              },
+              "grant_id": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "grant_id",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "acknowledge"
+                ]
+              },
+              "grant_id": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "ShareGrant": {
         "type": "object",
         "description": "An active sharing grant between an owner and a partner.",
@@ -4267,6 +4552,17 @@
           },
           "owner_id": {
             "type": "string"
+          },
+          "partner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartnerIdentity",
+                "description": "Display name and avatar of the other participant in this grant."
+              }
+            ]
           },
           "partner_id": {
             "type": "string"
@@ -4360,7 +4656,9 @@
         "enum": [
           "period_dates",
           "predictions",
-          "fertile_window"
+          "fertile_window",
+          "edit_periods",
+          "pregnancy"
         ]
       },
       "SharesList": {
@@ -4372,6 +4670,18 @@
           "pending_invites"
         ],
         "properties": {
+          "check_ins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckIn"
+            }
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerEdit"
+            }
+          },
           "owned": {
             "type": "array",
             "items": {

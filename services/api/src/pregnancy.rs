@@ -12,7 +12,7 @@ use crate::write::{self, Begin, Idempotency, Reply};
 use api_types::{
     ExcludeReason, LifeStage, Pregnancy, PregnancyCreate, PregnancyOutcome, PregnancyPatch,
 };
-use chrono::{Days, NaiveDate};
+use jiff::{ToSpan, civil::Date};
 use tokio_postgres::types::Type;
 use tokio_postgres::{Client, Row, Transaction};
 use uuid::Uuid;
@@ -192,7 +192,7 @@ pub async fn patch(
 async fn exclude_affected_cycle(
     tx: &Transaction<'_>,
     user: Uuid,
-    ended_on: NaiveDate,
+    ended_on: Date,
     reason: ExcludeReason,
 ) -> ApiResult<()> {
     let rows = tx
@@ -219,12 +219,12 @@ async fn exclude_affected_cycle(
     Ok(())
 }
 
-fn effective_due(lmp: NaiveDate, due_override: Option<NaiveDate>) -> ApiResult<NaiveDate> {
+fn effective_due(lmp: Date, due_override: Option<Date>) -> ApiResult<Date> {
     let due = match due_override {
         Some(d) => d,
         None => lmp
-            .checked_add_days(Days::new(GESTATION_DAYS))
-            .ok_or_else(|| ApiError::client(422, "Invalid LMP Date"))?,
+            .checked_add((GESTATION_DAYS as i64).days())
+            .map_err(|_| ApiError::client(422, "Invalid LMP Date"))?,
     };
     if due <= lmp {
         return Err(ApiError::client(422, "Due Date Must Follow LMP"));

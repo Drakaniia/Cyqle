@@ -15,7 +15,7 @@ use api_types::{
     PregnancyCreate, PregnancyPatch, RemindersPut, ShareGrantPatch, ShareInviteCreate,
     ShareRedeemRequest, TestLogPut, TestType,
 };
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 use worker::{Env, Method, Request, Response};
@@ -41,7 +41,7 @@ pub async fn route(req: &mut Request, env: &Env, segments: &[&str]) -> Option<Ap
             | (Method::Get | Method::Put, ["v1", "reminders"])
             | (Method::Post, ["v1", "devices"])
             | (Method::Post, ["v1", "shares", "invites"])
-            | (Method::Post, ["v1", "shares", "redeem"])
+            | (Method::Post, ["v1", "shares", "redeem" | "activity"])
             | (Method::Get, ["v1", "shares"])
             | (Method::Patch | Method::Delete, ["v1", "shares", _])
             | (Method::Get, ["v1", "partner", _, "summary"])
@@ -231,17 +231,22 @@ async fn handle(
             let invite = sharing::create_invite(&mut client, &keys, user, &body).await?;
             return Ok(json(&invite)?.with_status(201));
         }
+        (Method::Post, ["v1", "shares", "activity"]) => {
+            let (body, _) = write_body::<api_types::ShareAction>(req).await?;
+            sharing::act(&mut client, &keys, user, &body).await?;
+            return Ok(Response::empty().map_err(internal)?.with_status(204));
+        }
         (Method::Post, ["v1", "shares", "redeem"]) => {
             let (body, _) = write_body::<ShareRedeemRequest>(req).await?;
             return json(&sharing::redeem_invite(&mut client, &keys, user, &body).await?);
         }
         (Method::Get, ["v1", "shares"]) => {
-            return json(&sharing::list(&mut client, user).await?);
+            return json(&sharing::list(&mut client, &keys, user).await?);
         }
         (Method::Patch, ["v1", "shares", id]) => {
             let id = Uuid::try_parse(id).map_err(|_| ApiError::client(404, "Share Not Found"))?;
             let (body, _) = write_body::<ShareGrantPatch>(req).await?;
-            return json(&sharing::patch_grant(&mut client, user, id, &body).await?);
+            return json(&sharing::patch_grant(&mut client, &keys, user, id, &body).await?);
         }
         (Method::Delete, ["v1", "shares", id]) => {
             let id = Uuid::try_parse(id).map_err(|_| ApiError::client(404, "Share Not Found"))?;
@@ -316,7 +321,7 @@ fn query(req: &Request, name: &str) -> ApiResult<Option<String>> {
         .map(|(_, v)| v.into_owned()))
 }
 
-fn date_query(req: &Request, name: &str) -> ApiResult<NaiveDate> {
+fn date_query(req: &Request, name: &str) -> ApiResult<Date> {
     query(req, name)?
         .and_then(|v| v.parse().ok())
         .ok_or_else(|| ApiError::client(400, "Invalid Date Range"))
@@ -326,7 +331,7 @@ fn cycle_id(id: &str) -> ApiResult<Uuid> {
     Uuid::try_parse(id).map_err(|_| ApiError::client(404, "Cycle Not Found"))
 }
 
-fn log_date(date: &str) -> ApiResult<NaiveDate> {
+fn log_date(date: &str) -> ApiResult<Date> {
     date.parse()
         .map_err(|_| ApiError::client(400, "Invalid Date"))
 }

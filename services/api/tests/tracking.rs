@@ -12,15 +12,15 @@ use api::{cycles, logs, predictions};
 use api_types::{
     Cycle, CycleCreate, CyclePatch, DayData, DayLog, DayLogPut, ExcludeReason, Flow, Prediction,
 };
-use chrono::NaiveDate;
 use common::{connect, keys, unique_email};
 use cycle_engine::{Input, predict};
+use jiff::civil::Date;
 use serde::Deserialize;
 use std::path::Path;
 use tokio_postgres::Client;
 use uuid::Uuid;
 
-fn d(s: &str) -> NaiveDate {
+fn d(s: &str) -> Date {
     s.parse().unwrap()
 }
 
@@ -335,7 +335,7 @@ async fn catalog_has_70_plus_entries_and_answers_not_modified() {
 
 #[derive(Deserialize)]
 struct Fixture {
-    today: NaiveDate,
+    today: Date,
     input: Input,
     expected: Prediction,
 }

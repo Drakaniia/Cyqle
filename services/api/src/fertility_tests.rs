@@ -7,7 +7,7 @@ use crate::db::as_user;
 use crate::error::{ApiError, ApiResult};
 use crate::write::{self, Begin, Idempotency, Reply, read_context};
 use api_types::{TestLog, TestLogPut, TestResult, TestType};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use tokio_postgres::types::Type;
 use tokio_postgres::{Client, Row, Transaction};
 use uuid::Uuid;
@@ -20,10 +20,10 @@ pub async fn range(
     client: &mut Client,
     keys: &ServerKeys,
     user: Uuid,
-    from: NaiveDate,
-    to: NaiveDate,
+    from: Date,
+    to: Date,
 ) -> ApiResult<Vec<TestLog>> {
-    if to < from || (to - from).num_days() >= MAX_RANGE_DAYS {
+    if to < from || i64::from((to - from).get_days()) >= MAX_RANGE_DAYS {
         return Err(ApiError::client(400, "Invalid Date Range"));
     }
     let tx = as_user(client, user).await?;
@@ -45,7 +45,7 @@ pub async fn put(
     client: &mut Client,
     keys: &ServerKeys,
     user: Uuid,
-    date: NaiveDate,
+    date: Date,
     if_match: i32,
     idem: Option<&Idempotency>,
     body: &TestLogPut,
@@ -98,7 +98,7 @@ pub async fn delete(
     client: &mut Client,
     keys: &ServerKeys,
     user: Uuid,
-    date: NaiveDate,
+    date: Date,
     kind: TestType,
     if_match: i32,
     idem: Option<&Idempotency>,
@@ -134,7 +134,7 @@ pub(crate) async fn lh_positives(
     tx: &Transaction<'_>,
     dek: &Dek,
     user: Uuid,
-) -> ApiResult<Vec<NaiveDate>> {
+) -> ApiResult<Vec<Date>> {
     let rows = tx
         .query_typed(
             "select date, test_type, result_enc, version from test_logs \
@@ -155,7 +155,7 @@ pub(crate) async fn lh_positives(
 async fn existing_version(
     tx: &Transaction<'_>,
     user: Uuid,
-    date: NaiveDate,
+    date: Date,
     kind_str: &str,
 ) -> ApiResult<Option<i32>> {
     let rows = tx

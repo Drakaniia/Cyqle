@@ -3,12 +3,71 @@
 use crate::crypto::ServerKeys;
 use crate::db::as_user;
 use crate::error::{ApiError, ApiResult};
-use api_types::{Me, MePatch, Profile, Units};
-use tokio_postgres::Client;
+use api_types::{Me, MePatch, PartnerIdentity, Profile, Units};
 use tokio_postgres::types::Type;
+use tokio_postgres::{Client, Transaction};
 use uuid::Uuid;
 
 const PROFILE_COLUMN: &str = "users.profile_enc";
+
+fn decode_profile(
+    keys: &ServerKeys,
+    user: Uuid,
+    profile_enc: Option<&[u8]>,
+    dek_wrapped: &[u8],
+    key_version: i32,
+) -> ApiResult<Profile> {
+    match profile_enc {
+        Some(ciphertext) => {
+            let dek = keys.unwrap_dek(user, dek_wrapped, key_version)?;
+            let bytes = dek.decrypt(user, PROFILE_COLUMN, ciphertext)?;
+            serde_json::from_slice(&bytes)
+                .map_err(|_| ApiError::Internal("Invalid stored profile".into()))
+        }
+        None => Ok(Profile::default()),
+    }
+}
+
+/// Projects only partner-visible fields (`display_name`, `avatar`, `photo`). Never `birth_date`.
+fn to_partner_identity(profile: Profile) -> PartnerIdentity {
+    PartnerIdentity {
+        display_name: profile.display_name,
+        avatar: profile.avatar,
+        photo: profile.photo,
+    }
+}
+
+/// Reads partner-visible identity inside an RLS transaction already scoped to `user`.
+pub(crate) async fn identity(
+    tx: &Transaction<'_>,
+    keys: &ServerKeys,
+    user: Uuid,
+) -> ApiResult<Option<PartnerIdentity>> {
+    let rows = tx
+        .query_typed(
+            "select profile_enc, dek_wrapped, key_version \
+             from users where id = $1 and deleted_at is null",
+            &[(&user, Type::UUID)],
+        )
+        .await?;
+    let Some(row) = rows.first() else {
+        return Ok(None);
+    };
+    let profile = decode_profile(keys, user, row.get(0), row.get(1), row.get(2))?;
+    Ok(Some(to_partner_identity(profile)))
+}
+
+/// Reads partner-visible identity for a peer already authorized by an active share grant.
+pub(crate) async fn peer_identity(
+    client: &mut Client,
+    keys: &ServerKeys,
+    peer: Uuid,
+) -> ApiResult<Option<PartnerIdentity>> {
+    let tx = as_user(client, peer).await?;
+    let id = identity(&tx, keys, peer).await?;
+    tx.commit().await?;
+    Ok(id)
+}
 
 /// The user's settings and their version.
 pub async fn get(client: &mut Client, keys: &ServerKeys, user: Uuid) -> ApiResult<(Me, i32)> {
@@ -27,15 +86,7 @@ pub async fn get(client: &mut Client, keys: &ServerKeys, user: Uuid) -> ApiResul
         .ok_or_else(|| ApiError::client(404, "Account Not Found"))?;
     let units: Units = serde_json::from_str(row.get(2))
         .map_err(|e| ApiError::Internal(format!("users.units: {e}")))?;
-    let profile = match row.get::<_, Option<&[u8]>>(6) {
-        Some(ciphertext) => {
-            let dek = keys.unwrap_dek(user, row.get(7), row.get(8))?;
-            let bytes = dek.decrypt(user, PROFILE_COLUMN, ciphertext)?;
-            serde_json::from_slice(&bytes)
-                .map_err(|_| ApiError::Internal("Invalid stored profile".into()))?
-        }
-        None => Profile::default(),
-    };
+    let profile = decode_profile(keys, user, row.get(6), row.get(7), row.get(8))?;
     Ok((
         Me {
             profile,

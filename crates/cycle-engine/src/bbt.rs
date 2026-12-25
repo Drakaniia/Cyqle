@@ -1,5 +1,5 @@
 use crate::BbtReading;
-use chrono::{Duration, NaiveDate};
+use jiff::{ToSpan, civil::Date};
 
 const BBT_SHIFT_C: f64 = 0.2;
 
@@ -9,7 +9,8 @@ const BBT_SHIFT_C: f64 = 0.2;
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct BbtShift {
     /// Confirmed ovulation: the day before the first high temp.
-    pub ovulation: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub ovulation: Date,
     /// Max of the 6 undisturbed temps before the shift, in °C.
     pub cover_line: f64,
 }
@@ -25,7 +26,7 @@ pub fn detect_bbt_shift(readings: &[BbtReading]) -> Option<BbtShift> {
         (highs.iter().all(|r| r.celsius > cover_line)
             && highs[2].celsius >= cover_line + BBT_SHIFT_C - 1e-9)
             .then(|| BbtShift {
-                ovulation: highs[0].date - Duration::days(1),
+                ovulation: highs[0].date - 1.days(),
                 cover_line,
             })
     })

@@ -7,7 +7,7 @@
 
 use crate::crypto::{Dek, ServerKeys};
 use crate::error::{ApiError, ApiResult};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tokio_postgres::types::Type;
@@ -75,7 +75,7 @@ pub struct UserTx<'a> {
     pub user: Uuid,
     pub dek: Dek,
     /// The user's local date, from `users.timezone`.
-    pub today: NaiveDate,
+    pub today: Date,
 }
 
 pub enum Begin<'a> {
@@ -175,7 +175,7 @@ pub async fn read_context(
     tx: &Transaction<'_>,
     keys: &ServerKeys,
     user: Uuid,
-) -> ApiResult<(Dek, NaiveDate)> {
+) -> ApiResult<(Dek, Date)> {
     user_context(tx, keys, user, READ_USER).await
 }
 
@@ -186,7 +186,7 @@ pub async fn sync_context(
     tx: &Transaction<'_>,
     keys: &ServerKeys,
     user: Uuid,
-) -> ApiResult<(Dek, NaiveDate)> {
+) -> ApiResult<(Dek, Date)> {
     user_context(tx, keys, user, SHARE_USER).await
 }
 
@@ -195,7 +195,7 @@ async fn user_context(
     keys: &ServerKeys,
     user: Uuid,
     sql: &str,
-) -> ApiResult<(Dek, NaiveDate)> {
+) -> ApiResult<(Dek, Date)> {
     let rows = tx.query_typed(sql, &[(&user, Type::UUID)]).await?;
     let row = rows
         .first()

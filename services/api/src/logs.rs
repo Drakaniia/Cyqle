@@ -9,7 +9,7 @@ use crate::db::as_user;
 use crate::error::{ApiError, ApiResult};
 use crate::write::{self, Begin, Idempotency, Reply, read_context};
 use api_types::{DayData, DayLog, DayLogConflict, DayLogPut, Flow};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use tokio_postgres::types::Type;
 use tokio_postgres::{Client, Row, Transaction};
 use uuid::Uuid;
@@ -27,10 +27,10 @@ pub async fn range(
     client: &mut Client,
     keys: &ServerKeys,
     user: Uuid,
-    from: NaiveDate,
-    to: NaiveDate,
+    from: Date,
+    to: Date,
 ) -> ApiResult<Vec<DayLog>> {
-    if to < from || (to - from).num_days() >= MAX_RANGE_DAYS {
+    if to < from || i64::from((to - from).get_days()) >= MAX_RANGE_DAYS {
         return Err(ApiError::client(400, "Invalid Date Range"));
     }
     let tx = as_user(client, user).await?;
@@ -51,7 +51,7 @@ pub async fn put(
     client: &mut Client,
     keys: &ServerKeys,
     user: Uuid,
-    date: NaiveDate,
+    date: Date,
     if_match: i32,
     idem: Option<&Idempotency>,
     body: &DayLogPut,
@@ -105,7 +105,7 @@ pub async fn delete(
     client: &mut Client,
     keys: &ServerKeys,
     user: Uuid,
-    date: NaiveDate,
+    date: Date,
     if_match: i32,
     idem: Option<&Idempotency>,
 ) -> ApiResult<Reply> {
@@ -135,7 +135,7 @@ async fn load(
     tx: &Transaction<'_>,
     dek: &Dek,
     user: Uuid,
-    date: NaiveDate,
+    date: Date,
 ) -> ApiResult<Option<DayLog>> {
     let rows = tx
         .query_typed(
@@ -254,7 +254,7 @@ mod tests {
         assert!(conflict(&None, 0).unwrap().is_none());
         assert_eq!(conflict(&None, 3).unwrap().unwrap().status, 409);
         let log = DayLog {
-            date: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            date: Date::new(2026, 1, 1).unwrap(),
             flow: None,
             data: DayData::default(),
             version: 2,

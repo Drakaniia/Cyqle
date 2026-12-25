@@ -7,10 +7,10 @@ use api::db::create_user;
 use api::error::ApiError;
 use api::{cycles, logs, me, predictions, snapshot};
 use api_types::{Cycle, CycleCreate, DayLogPut, Flow, MePatch, Prediction};
-use chrono::{Duration, NaiveDate};
 use common::{connect, keys, unique_email};
+use jiff::{ToSpan, civil::Date};
 
-fn d(s: &str) -> NaiveDate {
+fn d(s: &str) -> Date {
     s.parse().unwrap()
 }
 
@@ -97,7 +97,7 @@ async fn snapshot_pages_by_rev() {
     let u = create_user(&c, &keys, &unique_email()).await.unwrap();
     let total = snapshot::PAGE + 5;
     for i in 0..total {
-        let day = d("2025-01-01") + Duration::days(i64::try_from(i).unwrap());
+        let day = d("2025-01-01") + i64::try_from(i).unwrap().days();
         logs::put(&mut c, &keys, u, day, 0, None, &flow(Flow::Light))
             .await
             .unwrap();
@@ -108,10 +108,7 @@ async fn snapshot_pages_by_rev() {
     let rest = snapshot::get(&mut c, &keys, u, page.rev).await.unwrap();
     assert_eq!(rest.logs.len(), 5);
     assert!(!rest.more);
-    assert_eq!(
-        rest.logs.last().unwrap().date,
-        d("2025-01-01") + Duration::days(104)
-    );
+    assert_eq!(rest.logs.last().unwrap().date, d("2025-01-01") + 104.days());
 }
 
 #[tokio::test]

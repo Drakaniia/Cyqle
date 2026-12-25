@@ -60,7 +60,7 @@ pub async fn build_bundle(
     let life_stages = life_stages::list(client, user).await?;
     let pregnancies = pregnancy::list(client, user).await?;
     let reminders = reminders::list(client, keys, user).await?;
-    let shares = sharing::list(client, user).await?;
+    let shares = sharing::list(client, keys, user).await?;
 
     let tx = as_user(client, user).await?;
     tx.execute_typed(

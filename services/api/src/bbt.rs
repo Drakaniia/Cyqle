@@ -8,8 +8,8 @@ use crate::db::as_user;
 use crate::error::{ApiError, ApiResult};
 use crate::write::{self, Begin, Idempotency, Reply, read_context};
 use api_types::{BbtLog, BbtLogPut};
-use chrono::NaiveDate;
 use cycle_engine::BbtReading;
+use jiff::civil::Date;
 use tokio_postgres::types::Type;
 use tokio_postgres::{Client, Row, Transaction};
 use uuid::Uuid;
@@ -26,10 +26,10 @@ pub async fn range(
     client: &mut Client,
     keys: &ServerKeys,
     user: Uuid,
-    from: NaiveDate,
-    to: NaiveDate,
+    from: Date,
+    to: Date,
 ) -> ApiResult<Vec<BbtLog>> {
-    if to < from || (to - from).num_days() >= MAX_RANGE_DAYS {
+    if to < from || i64::from((to - from).get_days()) >= MAX_RANGE_DAYS {
         return Err(ApiError::client(400, "Invalid Date Range"));
     }
     let tx = as_user(client, user).await?;
@@ -50,7 +50,7 @@ pub async fn put(
     client: &mut Client,
     keys: &ServerKeys,
     user: Uuid,
-    date: NaiveDate,
+    date: Date,
     if_match: i32,
     idem: Option<&Idempotency>,
     body: &BbtLogPut,
@@ -110,7 +110,7 @@ pub async fn delete(
     client: &mut Client,
     keys: &ServerKeys,
     user: Uuid,
-    date: NaiveDate,
+    date: Date,
     if_match: i32,
     idem: Option<&Idempotency>,
 ) -> ApiResult<Reply> {
@@ -160,11 +160,7 @@ pub(crate) async fn readings(
         .collect()
 }
 
-async fn existing_version(
-    tx: &Transaction<'_>,
-    user: Uuid,
-    date: NaiveDate,
-) -> ApiResult<Option<i32>> {
+async fn existing_version(tx: &Transaction<'_>, user: Uuid, date: Date) -> ApiResult<Option<i32>> {
     let rows = tx
         .query_typed(
             "select version from bbt_logs where user_id = $1 and date = $2 and deleted_at is null",

@@ -8,8 +8,8 @@ use api::crypto::{ServerKeys, random_uuid};
 use api::key_rotation::rewrap_stale_deks;
 use api::{db, logs};
 use api_types::{DayData, DayLogPut, Flow};
-use chrono::NaiveDate;
 use common::connect;
+use jiff::civil::Date;
 
 #[tokio::test]
 #[ignore]
@@ -27,7 +27,7 @@ async fn rotation_drill_rewraps_user_dek_and_preserves_encrypted_logs() {
     // 1. Create user and write an encrypted day log under master key v1.
     let code = otp::request(&client, &keys_v1, &email).await.unwrap();
     let user_id = otp::verify(&client, &keys_v1, &email, &code).await.unwrap();
-    let day = NaiveDate::from_ymd_opt(2026, 6, 1).unwrap();
+    let day = Date::new(2026, 6, 1).unwrap();
     let put = DayLogPut {
         flow: Some(Flow::Medium),
         data: DayData {

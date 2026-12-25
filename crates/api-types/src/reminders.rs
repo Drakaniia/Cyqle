@@ -1,7 +1,7 @@
 //! Reminders and push device registration types (roadmap Epics 5.3–5.5, spec §3.8, §5, §7).
 
 use crate::Platform;
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 /// Reminder categories (spec §3.8).
@@ -59,7 +59,8 @@ pub struct ReminderSchedule {
     pub days_before: Option<i32>,
     /// Target calendar date for one-off `appointment` reminders.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub date: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub date: Option<Date>,
 }
 
 /// One reminder rule (`GET /v1/reminders`).
@@ -127,7 +128,7 @@ pub struct DeviceInfo {
 /// Deterministic positive 32-bit notification ID for `(kind, date)`.
 /// Shared by `services/notifier` (FCM payload) and `apps/mobile` (local alarm) so Android
 /// cancels any matching local alarm and posts under the same ID with zero duplicates (Epic 5.5).
-pub fn notification_id(kind: ReminderType, date: NaiveDate) -> i32 {
+pub fn notification_id(kind: ReminderType, date: Date) -> i32 {
     let mut hash: u32 = 2_166_136_261;
     for byte in kind
         .as_str()
@@ -159,8 +160,8 @@ mod tests {
 
     #[test]
     fn notification_id_is_deterministic_positive_and_distinct() {
-        let d1 = NaiveDate::from_ymd_opt(2026, 5, 10).unwrap();
-        let d2 = NaiveDate::from_ymd_opt(2026, 5, 11).unwrap();
+        let d1 = Date::new(2026, 5, 10).unwrap();
+        let d2 = Date::new(2026, 5, 11).unwrap();
         let a = notification_id(ReminderType::PeriodApproaching, d1);
         let b = notification_id(ReminderType::PeriodApproaching, d1);
         let c = notification_id(ReminderType::PeriodApproaching, d2);

@@ -10,8 +10,8 @@ use api::data_rights::{self, ExportObjectStore};
 use api::error::{ApiError, ApiResult};
 use api::{cycles, db, me};
 use api_types::{CycleCreate, ExportStorage, Platform};
-use chrono::NaiveDate;
 use common::{connect, jwt, keys};
+use jiff::civil::Date;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use tokio_postgres::types::Type;
@@ -58,8 +58,8 @@ async fn export_soft_delete_and_30_day_purge_work_end_to_end() {
         user,
         None,
         &CycleCreate {
-            start: NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),
-            end: Some(NaiveDate::from_ymd_opt(2026, 10, 5).unwrap()),
+            start: Date::new(2026, 10, 1).unwrap(),
+            end: Some(Date::new(2026, 10, 5).unwrap()),
         },
     )
     .await

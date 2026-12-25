@@ -7,6 +7,6 @@ description = "On-device clinician PDF summary generator (roadmap Epic 6.2, spec
 
 [dependencies]
 api-types = { path = "../api-types" }
-chrono = { version = "0.4", default-features = false, features = ["std"] }
+jiff = { version = "0.2", default-features = false, features = ["std"] }
 cycle-engine = { path = "../cycle-engine" }
 printpdf = { version = "0.13", default-features = false }

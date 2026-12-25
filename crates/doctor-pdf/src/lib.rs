@@ -4,8 +4,8 @@
 //! without bundling font assets or touching the network.
 
 use api_types::{BbtLog, Cycle, DayLog, LifeStage, Temperature};
-use chrono::NaiveDate;
 use cycle_engine::{BbtShift, Insights};
+use jiff::civil::Date;
 use printpdf::{
     BuiltinFont, Color, Line, LinePoint, Mm, Op, PdfDocument, PdfFontHandle, PdfPage,
     PdfSaveOptions, Point, Pt, Rgb, TextItem,
@@ -15,7 +15,7 @@ use std::fmt;
 
 /// All data needed to render a clinician summary PDF from the local cache.
 pub struct DoctorReport<'a> {
-    pub generated_on: NaiveDate,
+    pub generated_on: Date,
     pub mode: LifeStage,
     pub temperature_unit: Temperature,
     pub insights: &'a Insights,
@@ -124,7 +124,7 @@ pub fn render(report: &DoctorReport<'_>) -> Result<Vec<u8>, PdfError> {
                 .map_or_else(|| "Ongoing   ".to_string(), |d| d.to_string());
             let dur = cy
                 .end
-                .map(|e| format!("{} d", (e - cy.start).num_days() + 1))
+                .map(|e| format!("{} d", (e - cy.start).get_days() + 1))
                 .unwrap_or_else(|| "-".to_string());
             let status = if cy.excluded {
                 match cy.exclude_reason {
@@ -424,8 +424,8 @@ mod tests {
         let cycles = vec![
             Cycle {
                 id: "c1".into(),
-                start: NaiveDate::from_ymd_opt(2026, 9, 1).unwrap(),
-                end: Some(NaiveDate::from_ymd_opt(2026, 9, 5).unwrap()),
+                start: Date::new(2026, 9, 1).unwrap(),
+                end: Some(Date::new(2026, 9, 5).unwrap()),
                 excluded: false,
                 exclude_reason: None,
                 keep_outlier: false,
@@ -433,8 +433,8 @@ mod tests {
             },
             Cycle {
                 id: "c2".into(),
-                start: NaiveDate::from_ymd_opt(2026, 9, 29).unwrap(),
-                end: Some(NaiveDate::from_ymd_opt(2026, 10, 3).unwrap()),
+                start: Date::new(2026, 9, 29).unwrap(),
+                end: Some(Date::new(2026, 10, 3).unwrap()),
                 excluded: true,
                 exclude_reason: Some(ExcludeReason::Illness),
                 keep_outlier: false,
@@ -442,7 +442,7 @@ mod tests {
             },
         ];
         let logs = vec![DayLog {
-            date: NaiveDate::from_ymd_opt(2026, 9, 1).unwrap(),
+            date: Date::new(2026, 9, 1).unwrap(),
             flow: Some(Flow::Medium),
             data: DayData {
                 symptoms: vec!["cramps".into(), "fatigue".into()],
@@ -452,7 +452,7 @@ mod tests {
         }];
         let bbt: Vec<BbtLog> = (0..10)
             .map(|i| BbtLog {
-                date: NaiveDate::from_ymd_opt(2026, 10, 1 + i).unwrap(),
+                date: Date::new(2026, 10, 1 + i as i8).unwrap(),
                 celsius: if i < 6 { 36.25 } else { 36.65 },
                 time: Some("07:00".into()),
                 disturbed: false,
@@ -486,7 +486,7 @@ mod tests {
         let shift = detect_bbt_shift(&engine_input.bbt);
 
         let bytes = render(&DoctorReport {
-            generated_on: NaiveDate::from_ymd_opt(2026, 12, 18).unwrap(),
+            generated_on: Date::new(2026, 12, 18).unwrap(),
             mode: LifeStage::Period,
             temperature_unit: Temperature::C,
             insights: &ins,

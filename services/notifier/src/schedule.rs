@@ -3,8 +3,8 @@
 //! Notification payloads never carry health data, cycle dates, symptoms, notes, or custom labels.
 
 use api_types::{Reminder, ReminderType, notification_id, parse_hhmm};
-use chrono::{Days, NaiveDate};
 use cycle_engine::Prediction;
+use jiff::{ToSpan, civil::Date};
 use serde::{Deserialize, Serialize};
 
 /// One reminder event ready to enqueue for delivery.
@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 pub struct DueEvent {
     pub reminder_id: String,
     pub kind: ReminderType,
-    pub event_date: NaiveDate,
+    pub event_date: Date,
     pub notification_id: i32,
     pub discreet: bool,
 }
@@ -22,7 +22,7 @@ pub struct DueEvent {
 pub fn due_events(
     reminders: &[Reminder],
     prediction: &Prediction,
-    local_date: NaiveDate,
+    local_date: Date,
     local_hour: u32,
     local_minute: u32,
     window_minutes: u32,
@@ -58,25 +58,21 @@ pub fn due_events(
 }
 
 /// Returns the calendar date on which `rem` should fire, if any.
-pub fn target_date(
-    rem: &Reminder,
-    prediction: &Prediction,
-    local_date: NaiveDate,
-) -> Option<NaiveDate> {
-    let lead = u64::try_from(rem.schedule.days_before.unwrap_or(0).max(0)).ok()?;
+pub fn target_date(rem: &Reminder, prediction: &Prediction, local_date: Date) -> Option<Date> {
+    let lead = rem.schedule.days_before.unwrap_or(0).max(0);
     match rem.kind {
         ReminderType::PeriodApproaching => {
-            let lead = u64::try_from(rem.schedule.days_before.unwrap_or(2).max(0)).ok()?;
+            let lead = rem.schedule.days_before.unwrap_or(2).max(0);
             let Prediction::Cycle(f) = prediction else {
                 return None;
             };
-            f.next.first()?.start.checked_sub_days(Days::new(lead))
+            f.next.first()?.start.checked_sub(lead.days()).ok()
         }
         ReminderType::FertileWindow => {
             let Prediction::Cycle(f) = prediction else {
                 return None;
             };
-            f.next.first()?.fertile.0.checked_sub_days(Days::new(lead))
+            f.next.first()?.fertile.0.checked_sub(lead.days()).ok()
         }
         ReminderType::Ovulation => {
             let Prediction::Cycle(f) = prediction else {
@@ -86,7 +82,7 @@ pub fn target_date(
             if !proj.precise {
                 return None;
             }
-            proj.ovulation.checked_sub_days(Days::new(lead))
+            proj.ovulation.checked_sub(lead.days()).ok()
         }
         ReminderType::LogBbt
         | ReminderType::LogSymptoms
@@ -119,7 +115,7 @@ mod tests {
     use api_types::ReminderSchedule;
     use cycle_engine::{Confidence, Forecast, OvulationSource, Projection};
 
-    fn d(s: &str) -> NaiveDate {
+    fn d(s: &str) -> Date {
         s.parse().unwrap()
     }
 

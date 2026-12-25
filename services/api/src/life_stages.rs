@@ -5,8 +5,8 @@ use crate::db::as_user;
 use crate::error::{ApiError, ApiResult};
 use crate::write::{self, Begin, Idempotency, Reply};
 use api_types::{LifeStage, LifeStageCreate, LifeStageEntry};
-use chrono::NaiveDate;
 use cycle_engine::{Mode, Stage};
+use jiff::civil::Date;
 use tokio_postgres::types::Type;
 use tokio_postgres::{Client, Row, Transaction};
 use uuid::Uuid;
@@ -77,7 +77,7 @@ pub(crate) async fn transition(
     tx: &Transaction<'_>,
     user: Uuid,
     mode: LifeStage,
-    started_on: NaiveDate,
+    started_on: Date,
     preserve_previous: bool,
 ) -> ApiResult<LifeStageEntry> {
     let latest = tx
@@ -148,9 +148,9 @@ pub async fn engine_stages(tx: &Transaction<'_>, user: Uuid) -> ApiResult<Vec<St
     let mut out = Vec::with_capacity(rows.len());
     for row in &rows {
         let mode_str: String = row.get(0);
-        let since: NaiveDate = row.get(1);
-        let lmp: Option<NaiveDate> = row.get(2);
-        let due_override: Option<NaiveDate> = row.get(3);
+        let since: Date = row.get(1);
+        let lmp: Option<Date> = row.get(2);
+        let due_override: Option<Date> = row.get(3);
         let mode = match LifeStage::parse(&mode_str) {
             Some(LifeStage::Period) => Mode::Period,
             Some(LifeStage::Ttc) => Mode::TryingToConceive,

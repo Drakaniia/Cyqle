@@ -2,7 +2,7 @@ use crate::{
     BbtReading, Confidence, Forecast, Input, Mode, OvulationSource, Period, Prediction, Projection,
     detect_bbt_shift,
 };
-use chrono::{Duration, NaiveDate};
+use jiff::{ToSpan, civil::Date};
 
 const DECAY: f64 = 0.85;
 const PREGNANCY_DAYS: i64 = 280;
@@ -70,10 +70,10 @@ pub(crate) fn completed<'a>(input: &Input, periods: &'a [Period]) -> Vec<Cycle<'
 /// an LH surge, which implies ovulation the day after the first positive.
 pub(crate) fn confirmed_ovulation(
     input: &Input,
-    start: NaiveDate,
-    end: Option<NaiveDate>,
-) -> Option<(NaiveDate, OvulationSource)> {
-    let within = |d: NaiveDate| d >= start && end.is_none_or(|e| d < e);
+    start: Date,
+    end: Option<Date>,
+) -> Option<(Date, OvulationSource)> {
+    let within = |d: Date| d >= start && end.is_none_or(|e| d < e);
     let bbt: Vec<BbtReading> = input
         .bbt
         .iter()
@@ -88,13 +88,13 @@ pub(crate) fn confirmed_ovulation(
                 .iter()
                 .filter(|&&lh| within(lh))
                 .min()
-                .map(|&lh| (lh + Duration::days(1), OvulationSource::Lh))
+                .map(|&lh| (lh + 1.days(), OvulationSource::Lh))
         })
 }
 
-pub fn predict(input: &Input, today: NaiveDate) -> Prediction {
+pub fn predict(input: &Input, today: Date) -> Prediction {
     if let Mode::Pregnancy { lmp, due_override } = input.mode_on(today) {
-        let due_date = due_override.unwrap_or(lmp + Duration::days(PREGNANCY_DAYS));
+        let due_date = due_override.unwrap_or(lmp + PREGNANCY_DAYS.days());
         return Prediction::Pregnant {
             due_date,
             gestational_age_days: PREGNANCY_DAYS - days(today, due_date),
@@ -104,7 +104,7 @@ pub fn predict(input: &Input, today: NaiveDate) -> Prediction {
 }
 
 /// The cycle forecast regardless of pregnancy mode. `None` when no periods are logged.
-pub(crate) fn forecast(input: &Input, today: NaiveDate) -> Option<Forecast> {
+pub(crate) fn forecast(input: &Input, today: Date) -> Option<Forecast> {
     let periods = sorted_periods(input);
     let last = periods.last()?;
 
@@ -160,7 +160,7 @@ pub(crate) fn forecast(input: &Input, today: NaiveDate) -> Option<Forecast> {
     let learned: Vec<i64> = cycles
         .iter()
         .filter_map(|c| {
-            let next_start = c.period.start + Duration::days(c.length);
+            let next_start = c.period.start + c.length.days();
             confirmed_ovulation(input, c.period.start, Some(next_start))
                 .filter(|&(_, source)| source == OvulationSource::Bbt)
                 .map(|(ov, _)| days(ov, next_start))
@@ -184,43 +184,34 @@ pub(crate) fn forecast(input: &Input, today: NaiveDate) -> Option<Forecast> {
         .count();
     let see_clinician = atypical >= 3 || days(last.start, today) > MISSED_DAYS;
 
-    let expected = last.start + Duration::days(mean.round() as i64);
+    let expected = last.start + (mean.round() as i64).days();
     let late_by = (today > expected).then(|| days(expected, today));
-    let shift = Duration::days(late_by.unwrap_or(0));
+    let shift = late_by.unwrap_or(0).days();
 
     let next = (1..=PROJECTIONS)
         .map(|k| {
-            let start = last.start + Duration::days((k as f64 * mean).round() as i64) + shift;
+            let start = last.start + ((k as f64 * mean).round() as i64).days() + shift;
             let spread = widen * sigma * (k as f64).sqrt();
             let half = spread.round().clamp(1.0, max_range) as i64;
             let wide = (1.5 * spread).round().clamp(1.0, max_range) as i64;
             // No new period logged yet, so it cannot start before today.
-            let range = (
-                (start - Duration::days(half)).max(today),
-                start + Duration::days(half),
-            );
-            let calendar = (start - Duration::days(luteal), OvulationSource::Calendar);
+            let range = ((start - half.days()).max(today), start + half.days());
+            let calendar = (start - luteal.days(), OvulationSource::Calendar);
             let (ovulation, ovulation_source) = confirmed.filter(|_| k == 1).unwrap_or(calendar);
             let precise = !irregular || ovulation_source != OvulationSource::Calendar;
             // Not precise: no single ovulation date, so the window spans the whole start range.
             let (early, late) = if precise {
                 (ovulation, ovulation)
             } else {
-                (
-                    range.0 - Duration::days(luteal),
-                    range.1 - Duration::days(luteal),
-                )
+                (range.0 - luteal.days(), range.1 - luteal.days())
             };
             Projection {
                 start,
                 range,
-                wide: (
-                    (start - Duration::days(wide)).max(today),
-                    start + Duration::days(wide),
-                ),
+                wide: ((start - wide.days()).max(today), start + wide.days()),
                 ovulation,
                 ovulation_source,
-                fertile: (early - Duration::days(5), late + Duration::days(1)),
+                fertile: (early - 5.days(), late + 1.days()),
                 precise,
             }
         })
@@ -255,8 +246,8 @@ pub(crate) fn period_lengths(periods: &[Period]) -> Vec<f64> {
         .collect()
 }
 
-pub(crate) fn days(from: NaiveDate, to: NaiveDate) -> i64 {
-    (to - from).num_days()
+pub(crate) fn days(from: Date, to: Date) -> i64 {
+    i64::from((to - from).get_days())
 }
 
 /// Exponentially decayed mean and unbiased (reliability-weighted) standard deviation.

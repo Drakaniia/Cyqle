@@ -1,7 +1,7 @@
-use chrono::{Duration, NaiveDate};
 use cycle_engine::*;
+use jiff::{ToSpan, civil::Date};
 
-fn d(s: &str) -> NaiveDate {
+fn d(s: &str) -> Date {
     s.parse().unwrap()
 }
 
@@ -12,12 +12,12 @@ fn history(first: &str, lengths: &[i64]) -> Vec<Period> {
     for i in 0..=lengths.len() {
         out.push(Period {
             start,
-            end: Some(start + Duration::days(4)),
+            end: Some(start + 4.days()),
             excluded: false,
             keep_outlier: false,
         });
         if i < lengths.len() {
-            start += Duration::days(lengths[i]);
+            start += lengths[i].days();
         }
     }
     out
@@ -36,7 +36,7 @@ fn input(periods: Vec<Period>) -> Input {
 
 fn always(mode: Mode) -> Vec<Stage> {
     vec![Stage {
-        since: NaiveDate::MIN,
+        since: Date::MIN,
         mode,
     }]
 }
@@ -176,10 +176,7 @@ fn range_is_capped_at_10_days() {
         "2026-07-01",
     );
     let n = &f.next[2];
-    assert_eq!(
-        n.range,
-        (n.start - Duration::days(10), n.start + Duration::days(10))
-    );
+    assert_eq!(n.range, (n.start - 10.days(), n.start + 10.days()));
     assert_eq!(n.wide, n.range);
 }
 
@@ -314,7 +311,7 @@ fn bbt_shift_at(ovulation: &str) -> Vec<BbtReading> {
     let ov = d(ovulation);
     (-5..=3)
         .map(|i| BbtReading {
-            date: ov + Duration::days(i),
+            date: ov + i.days(),
             celsius: if i <= 0 { 36.4 } else { 36.9 },
             disturbed: false,
         })
@@ -403,7 +400,7 @@ fn clinician_prompt_after_more_than_90_days_without_a_period() {
 fn period_length_ignores_implausible_and_ongoing_periods() {
     let mut p = history("2026-01-01", &[28; 4]);
     for (period, len) in p.iter_mut().zip([3, 3, 30, 0]) {
-        period.end = Some(period.start + Duration::days(len - 1)); // 30 days and an end before start are both invalid
+        period.end = Some(period.start + (len - 1).days()); // 30 days and an end before start are both invalid
     }
     p[4].end = None; // ongoing
     assert_eq!(forecast(&input(p.clone()), "2026-05-01").period_length, 3);

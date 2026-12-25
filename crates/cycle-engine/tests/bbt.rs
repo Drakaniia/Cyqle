@@ -1,7 +1,7 @@
-use chrono::{Duration, NaiveDate};
 use cycle_engine::{BbtReading, detect_bbt_shift};
+use jiff::{ToSpan, civil::Date};
 
-fn d(s: &str) -> NaiveDate {
+fn d(s: &str) -> Date {
     s.parse().unwrap()
 }
 
@@ -10,7 +10,7 @@ fn temps(t: &[f64]) -> Vec<BbtReading> {
     t.iter()
         .enumerate()
         .map(|(i, &c)| BbtReading {
-            date: d("2026-03-01") + Duration::days(i as i64),
+            date: d("2026-03-01") + (i as i64).days(),
             celsius: c.abs(),
             disturbed: c < 0.0,
         })

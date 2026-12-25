@@ -1,7 +1,7 @@
 //! Phase 4 fertility & health types (roadmap Epics 4.1 to 4.5, spec §3.4, §3.9, §7): BBT logs,
 //! LH and pregnancy test logs, and engine insight re-exports.
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 pub use cycle_engine::{BbtShift, CycleRecord, Insights, LengthStats, Phase};
@@ -24,7 +24,8 @@ pub struct BbtLogPut {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct BbtLog {
-    pub date: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub date: Date,
     pub celsius: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time: Option<String>,
@@ -120,7 +121,8 @@ pub struct TestLogPut {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TestLog {
-    pub date: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub date: Date,
     #[serde(rename = "type")]
     pub kind: TestType,
     pub result: TestResult,
@@ -131,7 +133,8 @@ pub struct TestLog {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct DeletedTest {
-    pub date: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub date: Date,
     #[serde(rename = "type")]
     pub kind: TestType,
 }

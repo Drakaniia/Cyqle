@@ -7,7 +7,7 @@
 //! service-account JWT exchange via WebCrypto once the Firebase project is created.
 
 use api_types::ReminderType;
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -17,7 +17,7 @@ pub struct QueueMessage {
     pub user_id: Uuid,
     pub reminder_id: Uuid,
     pub kind: ReminderType,
-    pub event_date: NaiveDate,
+    pub event_date: Date,
     pub notification_id: i32,
     pub discreet: bool,
 }
@@ -30,7 +30,7 @@ pub struct PushMessage {
     pub token: String,
     pub notification_id: i32,
     pub kind: ReminderType,
-    pub event_date: NaiveDate,
+    pub event_date: Date,
     pub title: String,
     pub body: String,
 }
@@ -85,7 +85,7 @@ mod tests {
             token: "tok_123".into(),
             notification_id: 4242,
             kind: ReminderType::LogBbt,
-            event_date: NaiveDate::from_ymd_opt(2026, 6, 10).unwrap(),
+            event_date: Date::new(2026, 6, 10).unwrap(),
             title: "Reminder".into(),
             body: "You have a scheduled check-in.".into(),
         };

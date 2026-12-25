@@ -1,7 +1,7 @@
-use chrono::{Duration, NaiveDate};
 use cycle_engine::*;
+use jiff::{ToSpan, civil::Date};
 
-fn d(s: &str) -> NaiveDate {
+fn d(s: &str) -> Date {
     s.parse().unwrap()
 }
 
@@ -12,12 +12,12 @@ fn input(lengths: &[i64]) -> Input {
     for i in 0..=lengths.len() {
         periods.push(Period {
             start,
-            end: Some(start + Duration::days(4)),
+            end: Some(start + 4.days()),
             excluded: false,
             keep_outlier: false,
         });
         if i < lengths.len() {
-            start += Duration::days(lengths[i]);
+            start += lengths[i].days();
         }
     }
     Input {
@@ -117,7 +117,7 @@ fn confirmed_ovulation_moves_a_past_cycles_phases() {
     // Six lows ending Jun 8, then three highs: BBT ovulation Jun 8 instead of the calendar Jun 4.
     i.bbt = (-5..=3)
         .map(|k| BbtReading {
-            date: d("2026-06-08") + Duration::days(k),
+            date: d("2026-06-08") + k.days(),
             celsius: if k <= 0 { 36.4 } else { 36.9 },
             disturbed: false,
         })

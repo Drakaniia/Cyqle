@@ -1,7 +1,7 @@
 //! Core tracking types (roadmap Phase 3, spec §3.1, §3.2, §7): periods, day logs, the symptom
 //! catalog and predictions. Dates are local calendar dates, `YYYY-MM-DD`.
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 pub use cycle_engine::{Confidence, Forecast, OvulationSource, Prediction, Projection};
@@ -49,10 +49,12 @@ impl ExcludeReason {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Cycle {
     pub id: String,
-    pub start: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub start: Date,
     /// Last bleeding day, inclusive. Absent while the period is ongoing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub end: Option<Date>,
     pub excluded: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exclude_reason: Option<ExcludeReason>,
@@ -65,9 +67,11 @@ pub struct Cycle {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct CycleCreate {
-    pub start: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub start: Date,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub end: Option<Date>,
 }
 
 /// `PATCH /v1/cycles/{id}`. Absent fields stay as they are. `end: null` reopens the period.
@@ -75,14 +79,15 @@ pub struct CycleCreate {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct CyclePatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub start: Option<Date>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         with = "double_option"
     )]
-    #[cfg_attr(feature = "openapi", schema(value_type = Option<NaiveDate>))]
-    pub end: Option<Option<NaiveDate>>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub end: Option<Option<Date>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub excluded: Option<bool>,
     /// Only kept while `excluded` is true; cleared when the cycle is included again.
@@ -199,7 +204,8 @@ pub struct DayLogPut {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct DayLog {
-    pub date: NaiveDate,
+    #[cfg_attr(feature = "openapi", schema(value_type = String, format = Date))]
+    pub date: Date,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flow: Option<Flow>,
     #[serde(flatten)]
@@ -304,11 +310,13 @@ pub struct Snapshot {
     pub deleted_cycles: Vec<String>,
     pub logs: Vec<DayLog>,
     /// Dates whose log was deleted.
-    pub deleted_logs: Vec<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Vec<String>, format = Date))]
+    pub deleted_logs: Vec<Date>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bbt: Vec<crate::BbtLog>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub deleted_bbt: Vec<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Vec<String>, format = Date))]
+    pub deleted_bbt: Vec<Date>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tests: Vec<crate::TestLog>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -341,7 +349,7 @@ mod tests {
         let p: CyclePatch = serde_json::from_str("{}").unwrap();
         assert_eq!(p.end, None);
         let p: CyclePatch = serde_json::from_str(r#"{"end":"2026-01-05"}"#).unwrap();
-        assert_eq!(p.end, Some(NaiveDate::from_ymd_opt(2026, 1, 5)));
+        assert_eq!(p.end, Some(Date::new(2026, 1, 5).ok()));
         assert_eq!(
             serde_json::to_string(&CyclePatch {
                 end: Some(None),

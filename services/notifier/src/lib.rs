@@ -15,8 +15,8 @@ mod worker_entry {
     use api::crypto::ServerKeys;
     use api_types::{Reminder, ReminderSchedule, ReminderType};
     use base64::{Engine, engine::general_purpose::STANDARD};
-    use chrono::NaiveDate;
     use cycle_engine::predict;
+    use jiff::civil::Date;
     use tokio_postgres::types::Type;
     use tokio_postgres::{Client, NoTls};
     use uuid::Uuid;
@@ -133,7 +133,7 @@ mod worker_entry {
         let mut enqueued = 0usize;
         for row in users {
             let user_id: Uuid = row.get(0);
-            let local_date: NaiveDate = row.get(1);
+            let local_date: Date = row.get(1);
             let hour = u32::try_from(row.get::<_, i32>(2)).unwrap_or(0);
             let minute = u32::try_from(row.get::<_, i32>(3)).unwrap_or(0);
 

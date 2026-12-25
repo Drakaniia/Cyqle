@@ -9,7 +9,7 @@ use crate::db::as_user;
 use crate::error::{ApiError, ApiResult};
 use crate::write::{self, Begin, Idempotency, Reply};
 use api_types::{Cycle, CycleCreate, CyclePatch, ExcludeReason, Page};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use tokio_postgres::types::Type;
 use tokio_postgres::{Client, Row, Transaction};
 use uuid::Uuid;
@@ -28,7 +28,7 @@ pub async fn list(
     let limit = limit.unwrap_or(MAX_PAGE).clamp(1, MAX_PAGE);
     let (after_start, after_id) = match cursor {
         Some(c) => parse_cursor(c).ok_or_else(|| ApiError::client(400, "Invalid Cursor"))?,
-        None => (NaiveDate::MAX, Uuid::max()),
+        None => (Date::MAX, Uuid::max()),
     };
     let tx = as_user(client, user).await?;
     let rows = tx
@@ -199,13 +199,13 @@ async fn current(tx: &Transaction<'_>, id: Uuid, if_match: i32) -> ApiResult<Cyc
 }
 
 /// Date rules for a period `[start, end]`, ignoring the cycle `except` (the one being edited).
-async fn check(
+pub(crate) async fn check(
     tx: &Transaction<'_>,
     user: Uuid,
     except: Option<Uuid>,
-    start: NaiveDate,
-    end: Option<NaiveDate>,
-    today: NaiveDate,
+    start: Date,
+    end: Option<Date>,
+    today: Date,
 ) -> ApiResult<()> {
     if end.is_some_and(|e| e < start) {
         return Err(ApiError::client(422, "End Before Start"));
@@ -257,7 +257,7 @@ fn first(rows: &[Row]) -> ApiResult<&Row> {
         .ok_or_else(|| ApiError::Internal("no row returned".into()))
 }
 
-fn parse_cursor(c: &str) -> Option<(NaiveDate, Uuid)> {
+fn parse_cursor(c: &str) -> Option<(Date, Uuid)> {
     let (date, id) = c.split_once('.')?;
     Some((date.parse().ok()?, Uuid::try_parse(id).ok()?))
 }
@@ -270,10 +270,7 @@ mod tests {
     fn cursor_round_trips_and_rejects_junk() {
         let id = Uuid::nil();
         let c = format!("2026-01-05.{id}");
-        assert_eq!(
-            parse_cursor(&c),
-            Some((NaiveDate::from_ymd_opt(2026, 1, 5).unwrap(), id))
-        );
+        assert_eq!(parse_cursor(&c), Some((Date::new(2026, 1, 5).unwrap(), id)));
         assert_eq!(parse_cursor("2026-01-05"), None);
         assert_eq!(parse_cursor("x.y"), None);
     }

@@ -1,6 +1,6 @@
 use crate::MePatch;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use chrono::{Datelike, NaiveDate};
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,7 +19,8 @@ pub enum Avatar {
 #[serde(default)]
 pub struct Profile {
     pub display_name: Option<String>,
-    pub birth_date: Option<NaiveDate>,
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>, format = Date))]
+    pub birth_date: Option<Date>,
     pub avatar: Avatar,
     /// Square JPEG thumbnail, base64 without a data URL prefix. At most 64 KiB encoded.
     pub photo: Option<String>,
@@ -27,7 +28,7 @@ pub struct Profile {
 
 impl MePatch {
     /// Shared by the API and local-only guest writes. Each checks its own time zone database.
-    pub fn validate(&self, today: NaiveDate) -> Result<(), &'static str> {
+    pub fn validate(&self, today: Date) -> Result<(), &'static str> {
         if let Some(locale) = &self.locale
             && (!(2..=35).contains(&locale.len())
                 || !locale
@@ -103,7 +104,7 @@ mod tests {
 
     #[test]
     fn rejects_bad_personal_details_and_out_of_range_defaults() {
-        let today = NaiveDate::from_ymd_opt(2026, 12, 25).unwrap();
+        let today = Date::new(2026, 12, 25).unwrap();
         for value in [
             json!({"profile":{"birth_date":"2026-12-26"}}),
             json!({"profile":{"birth_date":"1899-12-31"}}),

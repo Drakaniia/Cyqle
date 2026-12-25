@@ -8,15 +8,17 @@
 use utoipa::OpenApi;
 
 use crate::{
-    AccountDeleteResponse, AccountExportBundle, ExportResponse, ExportStorage,
-    PartnerFertileWindow, PartnerNextPeriod, PartnerPeriod, PartnerPregnancy, PartnerSummary,
-    PendingInvite, Problem, ShareGrant, ShareGrantPatch, ShareInviteCreate, ShareInviteResponse,
-    ShareRedeemRequest, ShareScope, SharesList,
+    AccountDeleteResponse, AccountExportBundle, CheckIn, ExportResponse, ExportStorage,
+    PartnerEdit, PartnerFertileWindow, PartnerIdentity, PartnerNextPeriod, PartnerPeriod,
+    PartnerPregnancy, PartnerSummary, PendingInvite, PeriodTarget, Problem, ShareAction,
+    ShareGrant, ShareGrantPatch, ShareInviteCreate, ShareInviteResponse, ShareRedeemRequest,
+    ShareScope, SharesList,
 };
 
 #[derive(OpenApi)]
 #[openapi(
     paths(
+        share_activity,
         create_share_invite,
         redeem_share_invite,
         list_shares,
@@ -28,6 +30,11 @@ use crate::{
         delete_account,
     ),
     components(schemas(
+        CheckIn,
+        PartnerEdit,
+        PartnerIdentity,
+        PeriodTarget,
+        ShareAction,
         ShareScope,
         ShareInviteCreate,
         ShareInviteResponse,
@@ -48,6 +55,18 @@ use crate::{
     ))
 )]
 pub struct Phase6Doc;
+
+#[utoipa::path(
+    post, path = "/v1/shares/activity", tag = "sharing", security(("bearerAuth" = [])),
+    request_body = ShareAction,
+    responses(
+        (status = 204, description = "Saved period, undid partner change or updated check-in"),
+        (status = 404, description = "No matching permission", body = Problem),
+        (status = 409, description = "Stale edit, overlap or unavailable check-in", body = Problem),
+        (status = 422, description = "Invalid dates", body = Problem)
+    )
+)]
+fn share_activity() {}
 
 #[utoipa::path(
     post, path = "/v1/shares/invites", tag = "sharing", security(("bearerAuth" = [])),

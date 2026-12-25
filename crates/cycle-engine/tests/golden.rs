@@ -3,14 +3,14 @@
 //! Regenerate after an intended engine change: `UPDATE_GOLDEN=1 cargo test -p cycle-engine --features serde --test golden`,
 //! then review the diff.
 
-use chrono::NaiveDate;
 use cycle_engine::{Input, Prediction, predict};
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
 #[derive(Serialize, Deserialize)]
 struct Fixture {
-    today: NaiveDate,
+    today: Date,
     input: Input,
     expected: Option<Prediction>,
 }

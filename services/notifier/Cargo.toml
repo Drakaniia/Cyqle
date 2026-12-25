@@ -10,7 +10,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 api-types = { path = "../../crates/api-types" }
-chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "serde"] }
 cycle-engine = { path = "../../crates/cycle-engine", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -20,5 +20,5 @@ uuid = { version = "1", default-features = false, features = ["std", "serde"] }
 api = { path = "../api" }
 base64 = "0.22"
 worker = { version = "0.9", features = ["queue", "tokio-postgres"] }
-tokio-postgres = { version = "0.7", default-features = false, features = ["js", "with-uuid-1", "with-chrono-0_4"] }
+tokio-postgres = { version = "0.7", default-features = false, features = ["js", "with-uuid-1", "with-jiff-0_2"] }
 wasm-bindgen-futures = "0.4"
