@@ -2,8 +2,7 @@
 //! `entry.rs` to keep that file to the Worker plumbing and auth routes.
 
 use crate::entry::{
-    authenticate, connect, if_match, internal, json, json_body_bytes, keys, resolve_user,
-    with_etag,
+    authenticate, connect, if_match, internal, json, json_body_bytes, keys, resolve_user, with_etag,
 };
 use crate::error::{ApiError, ApiResult};
 use crate::write::{Idempotency, Reply};
