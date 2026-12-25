@@ -60,6 +60,8 @@
     "allow-list-sessions",
     "allow-revoke-session",
     "allow-export-account-json",
-    "allow-delete-account"
+    "allow-delete-account",
+    "allow-check-for-update",
+    "allow-download-and-install-update"
   ]
 }

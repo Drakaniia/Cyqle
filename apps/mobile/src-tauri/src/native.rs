@@ -198,6 +198,33 @@ pub fn share_file<R: Runtime>(
     }
 }
 
+/// Result of launching Android's package installer for a verified update APK.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallApkResult {
+    pub started: bool,
+    pub needs_permission: bool,
+}
+
+/// Launches Android's system package installer for a verified APK in the app cache dir.
+pub fn install_apk<R: Runtime>(app: &AppHandle<R>, path: &str) -> Result<InstallApkResult> {
+    #[cfg(target_os = "android")]
+    {
+        app.state::<Privacy<R>>()
+            .0
+            .run_mobile_plugin("installApk", serde_json::json!({ "path": path }))
+            .map_err(Error::internal)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, path);
+        Ok(InstallApkResult {
+            started: false,
+            needs_permission: false,
+        })
+    }
+}
+
 /// One local alarm scheduled via `NotificationsPlugin.syncSchedule` (Epic 5.5).
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]

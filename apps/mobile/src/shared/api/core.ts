@@ -59,6 +59,30 @@ export interface AccountDeleteResponse {
 	purge_after: number;
 }
 
+export interface UpdateInfo {
+	currentVersion: string;
+	latestVersion: string;
+	available: boolean;
+	releaseNotes: string;
+	publishedAt: string | null;
+	downloadUrl: string | null;
+	checksumUrl: string | null;
+	assetName: string | null;
+	sizeBytes: number | null;
+}
+
+export interface UpdateProgress {
+	downloaded: number;
+	total: number | null;
+	percent: number | null;
+}
+
+export interface InstallResult {
+	started: boolean;
+	needsPermission: boolean;
+	path: string;
+}
+
 export type AppIcon = 'default' | 'discreet';
 
 export interface GooglePhoto {
@@ -151,6 +175,8 @@ export const core = {
 	revokeShare: (id: string) => invoke<void>('revoke_share', { id }),
 	getPartnerSummary: (ownerId: string) =>
 		invoke<PartnerSummary>('get_partner_summary', { ownerId }),
+	setPartnerControl: (ownerId: string | null) =>
+		invoke<void>('set_partner_control', { ownerId }),
 	exportDoctorPdf: () => invoke<string>('export_doctor_pdf'),
 	getLockStatus: () => invoke<LockStatus>('get_lock_status'),
 	configureAppLock: (
@@ -174,7 +200,14 @@ export const core = {
 	listSessions: () => invoke<SessionInfo[]>('list_sessions'),
 	revokeSession: (id: string) => invoke<void>('revoke_session', { id }),
 	exportAccountJson: () => invoke<string>('export_account_json'),
-	deleteAccount: () => invoke<AccountDeleteResponse>('delete_account')
+	deleteAccount: () => invoke<AccountDeleteResponse>('delete_account'),
+	checkForUpdate: () => invoke<UpdateInfo>('check_for_update'),
+	downloadAndInstallUpdate: (downloadUrl: string, checksumUrl: string, assetName: string) =>
+		invoke<InstallResult>('download_and_install_update', {
+			downloadUrl,
+			checksumUrl,
+			assetName
+		})
 };
 
 export function isCoreError(e: unknown): e is CoreError {
@@ -257,5 +290,12 @@ const apiText: Record<string, string> = {
 	'Cannot Redeem Own Invite': 'You cannot redeem your own invite link.',
 	'Share Not Found': 'That shared view is no longer active.',
 	'Wrong PIN': 'That PIN is incorrect. Try again.',
-	'Export Not Found Or Expired': 'That export link expired. Request a new export.'
+	'Export Not Found Or Expired': 'That export link expired. Request a new export.',
+	'Invalid Update Asset': 'The update package name is invalid.',
+	'Untrusted Update Source': 'The update URL is not from the official Cyqle release repository.',
+	'Update Check Failed': 'Could not check for updates right now.',
+	'Update Checksum Failed': 'Could not download the verification checksum.',
+	'Update Checksum Missing': 'The release is missing a checksum for this APK.',
+	'Update Download Failed': 'The update download failed. Please try again.',
+	'Update Checksum Mismatch': 'The downloaded file failed verification and was discarded.'
 };

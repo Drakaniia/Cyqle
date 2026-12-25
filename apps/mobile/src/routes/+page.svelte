@@ -11,6 +11,8 @@
 	import TrackingTabs from './TrackingTabs.svelte';
 	import { useBack } from './back.svelte.ts';
 	import LockScreen from '#features/app-lock/LockScreen.svelte';
+	import UpdateSheet from '#features/updater/UpdateSheet.svelte';
+	import { updater } from '#features/updater/updater.svelte.ts';
 
 	type View = 'loading' | 'locked' | 'signin' | 'onboarding' | 'home' | 'partner';
 	let view = $state<View>('loading');
@@ -21,6 +23,7 @@
 	let invite = $state('');
 	let received = $state<ShareGrant[]>([]);
 	let inviteGeneration = $state(0);
+	let partnerControl = $state<{ ownerId: string; name: string | null; fromPartnerHome: boolean } | null>(null);
 	let onboarding = $state<Onboarding>();
 	let signIn = $state<SignIn>();
 	let tracking = $state<TrackingTabs>();
@@ -44,6 +47,7 @@
 
 	function signedOut() {
 		partner = false;
+		partnerControl = null;
 		invite = '';
 		received = [];
 		signedIn = false;
@@ -65,6 +69,7 @@
 		}
 		void trackingStore.syncNow();
 		void loadMe();
+		void updater.check({ manual: false });
 	}
 
 	function joinPartner(token = '') {
@@ -79,6 +84,37 @@
 		if (document.hidden || !['home', 'signin', 'onboarding', 'partner'].includes(view)) return;
 		const token = await core.takePartnerInvite();
 		if (token && view !== 'locked') joinPartner(token);
+	}
+
+	async function enterPartnerControl(ownerId: string, name: string | null, fromPartnerHome: boolean) {
+		error = null;
+		view = 'loading';
+		try {
+			await core.setPartnerControl(ownerId);
+			partnerControl = { ownerId, name, fromPartnerHome };
+			trackingStore.reset();
+			trackingStore.partnerMode = true;
+			view = 'home';
+			await trackingStore.loadCache();
+			void loadMe();
+		} catch (e) {
+			error = errorText(e);
+			partnerControl = null;
+			trackingStore.partnerMode = false;
+			view = fromPartnerHome ? 'partner' : 'home';
+		}
+	}
+
+	async function exitPartnerControl() {
+		const returnToPartner = partnerControl?.fromPartnerHome ?? false;
+		partnerControl = null;
+		await core.setPartnerControl(null);
+		trackingStore.reset();
+		if (returnToPartner) {
+			view = 'partner';
+			return;
+		}
+		await enterHome();
 	}
 
 	async function exitPartner() {
@@ -279,6 +315,7 @@
 				void openInvite();
 				if (view === 'home') {
 					void trackingStore.syncNow();
+					void updater.check({ manual: false });
 				}
 			}
 		};
@@ -316,6 +353,7 @@
 {:else if view === 'partner'}
 	{#key inviteGeneration}
 		<PartnerHome bind:this={partnerHome} {invite} initial={received} onAccepted={() => (invite = '')}
+			onOpenFullControl={(ownerId, name) => void enterPartnerControl(ownerId, name, true)}
 			onExit={exitPartner} onSignOut={signOut} onExpired={signedOut}/>
 	{/key}
 {:else if view === 'signin'}
@@ -346,9 +384,14 @@
 				lockStatus = null;
 				signedOut();
 			}}
+			partnerControlName={partnerControl ? partnerControl.name : null}
+			onOpenFullControl={(ownerId, name) => void enterPartnerControl(ownerId, name, false)}
+			onExitPartnerControl={partnerControl ? () => void exitPartnerControl() : undefined}
 		/>
 	</div>
 {/if}
+
+<UpdateSheet locale={trackingStore.data?.me?.locale ?? me?.locale ?? 'en'} />
 
 <style>
 	@media (prefers-reduced-motion: no-preference) {

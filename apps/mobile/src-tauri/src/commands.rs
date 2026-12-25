@@ -9,6 +9,7 @@ pub mod reminders;
 pub mod settings;
 pub mod sharing;
 pub mod tracking;
+pub mod updater;
 
 use crate::cache;
 use crate::error::{Error, Result};
@@ -144,8 +145,12 @@ pub async fn get_me(app: AppHandle, core: State<'_, Core>) -> Result<Me> {
     if !state.signed_in(&app)? {
         return state.cache(&app)?.guest_me();
     }
+    let scoped = state.partner_api(api);
     let (me, _) = state
-        .authed(&app, api, |t| async move { api.me(&t).await })
+        .authed(&app, &scoped, |t| {
+            let scoped = &scoped;
+            async move { scoped.me(&t).await }
+        })
         .await?;
     Ok(me)
 }

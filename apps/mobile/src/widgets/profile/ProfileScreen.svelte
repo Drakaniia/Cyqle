@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Bell from '@lucide/svelte/icons/bell';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Download from '@lucide/svelte/icons/download';
 	import Globe from '@lucide/svelte/icons/globe';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import LogOut from '@lucide/svelte/icons/log-out';
@@ -12,6 +13,7 @@
 	import ProfileAvatar from '#entities/tracking/ProfileAvatar.svelte';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
 	import type { Me } from '#entities/tracking/types.ts';
+	import { updater } from '#features/updater/updater.svelte.ts';
 	import { t } from '#shared/i18n/index.ts';
 	import { regionSummary } from '#shared/i18n/regions.ts';
 
@@ -79,7 +81,16 @@
 					open: onOpenSharing,
 					color: 'blush'
 				},
-				{ icon: ShieldCheck, name: t('profile.privacy', undefined, locale), hint: t(signedIn ? 'profile.controls' : 'profile.guestControls', undefined, locale), open: onOpenPrivacy, color: 'lilac' }
+				{ icon: ShieldCheck, name: t('profile.privacy', undefined, locale), hint: t(signedIn ? 'profile.controls' : 'profile.guestControls', undefined, locale), open: onOpenPrivacy, color: 'lilac' },
+				{
+					icon: Download,
+					name: t('update.rowTitle', undefined, locale),
+					hint: updater.info?.available
+						? t('update.rowAvailable', { version: updater.info.latestVersion }, locale)
+						: t('update.rowHint', undefined, locale),
+					open: () => void updater.check({ manual: true }),
+					color: 'ice'
+				}
 			]
 		}
 	]);

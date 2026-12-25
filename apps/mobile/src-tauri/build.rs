@@ -53,6 +53,8 @@ const COMMANDS: &[&str] = &[
     "revoke_session",
     "export_account_json",
     "delete_account",
+    "check_for_update",
+    "download_and_install_update",
 ];
 
 fn main() {

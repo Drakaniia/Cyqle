@@ -68,6 +68,7 @@ pub fn run() {
                     commands::sharing::update_share_scopes,
                     commands::sharing::revoke_share,
                     commands::sharing::get_partner_summary,
+                    commands::sharing::set_partner_control,
                     commands::sharing::share_action,
                     commands::sharing::take_partner_invite,
                     commands::sharing::partner_reminder,
@@ -84,6 +85,8 @@ pub fn run() {
                     commands::data_rights::revoke_session,
                     commands::data_rights::export_account_json,
                     commands::data_rights::delete_account,
+                    commands::updater::check_for_update,
+                    commands::updater::download_and_install_update,
                 ])
                 .run(tauri::generate_context!())
                 .map_err(|e| e.to_string())

@@ -5,6 +5,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.view.WindowManager
 import android.webkit.WebView
 import androidx.core.content.FileProvider
@@ -32,6 +35,11 @@ class ShareFileArgs {
     lateinit var path: String
     var mimeType: String = "application/pdf"
     var title: String = "Share file"
+}
+
+@InvokeArg
+class InstallApkArgs {
+    lateinit var path: String
 }
 
 /**
@@ -135,6 +143,53 @@ class PrivacyPlugin(private val activity: Activity) : Plugin(activity) {
             }
         } catch (e: Exception) {
             invoke.reject(e.message ?: "share failed")
+        }
+    }
+
+    /** Launches the Android package installer for a verified APK inside the app cache dir. */
+    @Command
+    fun installApk(invoke: Invoke) {
+        val args = invoke.parseArgs(InstallApkArgs::class.java)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                !activity.packageManager.canRequestPackageInstalls()
+            ) {
+                val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                    data = Uri.parse("package:${activity.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                activity.runOnUiThread {
+                    activity.startActivity(settings)
+                    invoke.resolve(JSObject().apply {
+                        put("started", false)
+                        put("needsPermission", true)
+                    })
+                }
+                return
+            }
+            val file = File(args.path)
+            if (!file.exists()) {
+                invoke.reject("APK file not found")
+                return
+            }
+            val uri = FileProvider.getUriForFile(
+                activity,
+                "${activity.packageName}.fileprovider",
+                file
+            )
+            val install = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            activity.runOnUiThread {
+                activity.startActivity(install)
+                invoke.resolve(JSObject().apply {
+                    put("started", true)
+                    put("needsPermission", false)
+                })
+            }
+        } catch (e: Exception) {
+            invoke.reject(e.message ?: "install failed")
         }
     }
 
