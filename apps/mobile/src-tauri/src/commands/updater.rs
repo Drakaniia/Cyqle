@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
+const LATEST_MANIFEST_URL: &str =
+    "https://github.com/Drakaniia/Cyqle/releases/latest/download/latest.json";
 const LATEST_RELEASE_URL: &str = "https://api.github.com/repos/Drakaniia/Cyqle/releases/latest";
 const TRUSTED_RELEASE_PREFIX: &str = "https://github.com/Drakaniia/Cyqle/releases/download/";
 const CHECKSUM_ASSET: &str = "SHA256SUMS.txt";
@@ -44,6 +46,21 @@ pub struct InstallResult {
     pub started: bool,
     pub needs_permission: bool,
     pub path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReleaseManifest {
+    version: String,
+    #[serde(default)]
+    release_notes: String,
+    #[serde(default)]
+    published_at: Option<String>,
+    asset_name: String,
+    download_url: String,
+    checksum_url: String,
+    #[serde(default)]
+    size_bytes: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -174,10 +191,89 @@ fn update_cache_path(app: &AppHandle, asset_name: &str) -> Result<PathBuf> {
     Ok(dir.join(asset_name))
 }
 
+fn no_update(current_version: String, latest_version: String, published_at: Option<String>) -> UpdateInfo {
+    UpdateInfo {
+        current_version,
+        latest_version,
+        available: false,
+        release_notes: String::new(),
+        published_at,
+        download_url: None,
+        checksum_url: None,
+        asset_name: None,
+        size_bytes: None,
+    }
+}
+
+fn manifest_to_update_info(manifest: ReleaseManifest, current_version: String) -> Result<UpdateInfo> {
+    let latest_version = manifest.version.trim().trim_start_matches(['v', 'V']).to_string();
+    if !is_newer(&latest_version, &current_version) {
+        return Ok(no_update(current_version, latest_version, manifest.published_at));
+    }
+
+    let asset = safe_asset_name(&manifest.asset_name)?;
+    if !manifest.download_url.starts_with(TRUSTED_RELEASE_PREFIX)
+        || !manifest.checksum_url.starts_with(TRUSTED_RELEASE_PREFIX)
+    {
+        return Err(Error::Api("Untrusted Update Source".into()));
+    }
+
+    Ok(UpdateInfo {
+        current_version,
+        latest_version,
+        available: true,
+        release_notes: manifest.release_notes,
+        published_at: manifest.published_at,
+        download_url: Some(manifest.download_url),
+        checksum_url: Some(manifest.checksum_url),
+        asset_name: Some(asset.to_owned()),
+        size_bytes: manifest.size_bytes,
+    })
+}
+
+fn classify_check_status(status: reqwest::StatusCode, rate_limit_remaining: Option<&str>) -> Error {
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS
+        || (status == reqwest::StatusCode::FORBIDDEN && rate_limit_remaining == Some("0"))
+    {
+        return Error::Api("Update Rate Limited".into());
+    }
+    if status == reqwest::StatusCode::FORBIDDEN {
+        return Error::Api("Update Rate Limited".into());
+    }
+    Error::Api("Update Check Failed".into())
+}
+
+async fn check_manifest(
+    client: &reqwest::Client,
+    current_version: &str,
+) -> Result<Option<UpdateInfo>> {
+    let resp = client
+        .get(LATEST_MANIFEST_URL)
+        .header("Accept", "application/json")
+        .header("User-Agent", format!("Cyqle/{current_version}"))
+        .send()
+        .await?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !resp.status().is_success() {
+        return Err(Error::Api("Update Check Failed".into()));
+    }
+    let manifest: ReleaseManifest = resp.json().await?;
+    Ok(Some(manifest_to_update_info(manifest, current_version.to_owned())?))
+}
+
 #[tauri::command]
 pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo> {
     let current_version = app.package_info().version.to_string();
     let client = updater_client(Duration::from_secs(15))?;
+
+    // Primary: static latest.json on GitHub Releases (no REST API rate limit).
+    if let Ok(Some(info)) = check_manifest(&client, &current_version).await {
+        return Ok(info);
+    }
+
+    // Fallback: GitHub REST API (handles older releases without latest.json).
     let resp = client
         .get(LATEST_RELEASE_URL)
         .header("Accept", "application/vnd.github+json")
@@ -186,37 +282,21 @@ pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo> {
         .await?;
 
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
-        return Ok(UpdateInfo {
-            current_version: current_version.clone(),
-            latest_version: current_version,
-            available: false,
-            release_notes: String::new(),
-            published_at: None,
-            download_url: None,
-            checksum_url: None,
-            asset_name: None,
-            size_bytes: None,
-        });
+        return Ok(no_update(current_version.clone(), current_version, None));
     }
     if !resp.status().is_success() {
-        return Err(Error::Api("Update Check Failed".into()));
+        let remaining = resp
+            .headers()
+            .get("x-ratelimit-remaining")
+            .and_then(|v| v.to_str().ok());
+        return Err(classify_check_status(resp.status(), remaining));
     }
 
     let release: GithubRelease = resp.json().await?;
     let latest_version = release.tag_name.trim_start_matches(['v', 'V']).to_string();
 
     if release.draft || release.prerelease || !is_newer(&latest_version, &current_version) {
-        return Ok(UpdateInfo {
-            current_version,
-            latest_version,
-            available: false,
-            release_notes: String::new(),
-            published_at: release.published_at,
-            download_url: None,
-            checksum_url: None,
-            asset_name: None,
-            size_bytes: None,
-        });
+        return Ok(no_update(current_version, latest_version, release.published_at));
     }
 
     let apk = release
@@ -227,17 +307,7 @@ pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo> {
     let checksum = release.assets.iter().find(|a| a.name == CHECKSUM_ASSET);
 
     let (Some(apk), Some(checksum)) = (apk, checksum) else {
-        return Ok(UpdateInfo {
-            current_version,
-            latest_version,
-            available: false,
-            release_notes: String::new(),
-            published_at: release.published_at,
-            download_url: None,
-            checksum_url: None,
-            asset_name: None,
-            size_bytes: None,
-        });
+        return Ok(no_update(current_version, latest_version, release.published_at));
     };
 
     Ok(UpdateInfo {
@@ -391,5 +461,43 @@ mod tests {
         assert!(safe_asset_name("dir/app.apk").is_err());
         assert!(safe_asset_name("app.zip").is_err());
         assert!(safe_asset_name("cyqle-v0.2.0-android-arm64.apk").is_ok());
+    }
+
+    #[test]
+    fn converts_manifest_and_validates_source() {
+        let valid = ReleaseManifest {
+            version: "0.1.13".into(),
+            release_notes: "Fixes updater".into(),
+            published_at: Some("2026-12-26T15:00:00Z".into()),
+            asset_name: "cyqle-v0.1.13-android-arm64.apk".into(),
+            download_url: format!("{TRUSTED_RELEASE_PREFIX}v0.1.13/cyqle-v0.1.13-android-arm64.apk"),
+            checksum_url: format!("{TRUSTED_RELEASE_PREFIX}v0.1.13/SHA256SUMS.txt"),
+            size_bytes: Some(12345),
+        };
+        let info = manifest_to_update_info(valid, "0.1.11".into()).unwrap();
+        assert!(info.available);
+        assert_eq!(info.latest_version, "0.1.13");
+        assert_eq!(info.size_bytes, Some(12345));
+
+        let untrusted = ReleaseManifest {
+            version: "0.1.13".into(),
+            release_notes: String::new(),
+            published_at: None,
+            asset_name: "cyqle-v0.1.13-android-arm64.apk".into(),
+            download_url: "https://evil.example/app.apk".into(),
+            checksum_url: format!("{TRUSTED_RELEASE_PREFIX}v0.1.13/SHA256SUMS.txt"),
+            size_bytes: None,
+        };
+        assert!(manifest_to_update_info(untrusted, "0.1.11".into()).is_err());
+    }
+
+    #[test]
+    fn classifies_rate_limit_statuses() {
+        let err = classify_check_status(reqwest::StatusCode::FORBIDDEN, Some("0"));
+        assert!(matches!(err, Error::Api(m) if m == "Update Rate Limited"));
+        let err = classify_check_status(reqwest::StatusCode::TOO_MANY_REQUESTS, None);
+        assert!(matches!(err, Error::Api(m) if m == "Update Rate Limited"));
+        let err = classify_check_status(reqwest::StatusCode::INTERNAL_SERVER_ERROR, None);
+        assert!(matches!(err, Error::Api(m) if m == "Update Check Failed"));
     }
 }

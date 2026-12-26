@@ -96,10 +96,12 @@ jobs:
         env:
           CYQLE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
-      - name: Package APK and SHA-256 checksum
+      - name: Package APK, SHA-256 checksum, and update manifest
+        env:
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          TAG="${GITHUB_REF_NAME}"
           OUT_DIR="$RUNNER_TEMP/release-assets"
           mkdir -p "$OUT_DIR"
           APK=$(find src-tauri/gen/android/app/build/outputs/apk/universal/release -name '*.apk' | head -n 1)
@@ -107,10 +109,75 @@ jobs:
             APK=$(find src-tauri/gen/android/app/build/outputs/apk -path '*/release/*' -name '*.apk' | head -n 1)
           fi
           test -n "$APK" || { echo "Release APK not found"; exit 1; }
-          TARGET="$OUT_DIR/cyqle-${TAG}-android-arm64.apk"
+          ASSET_NAME="cyqle-${TAG}-android-arm64.apk"
+          TARGET="$OUT_DIR/$ASSET_NAME"
           cp "$APK" "$TARGET"
-          (cd "$OUT_DIR" && sha256sum "cyqle-${TAG}-android-arm64.apk" > SHA256SUMS.txt)
+          (cd "$OUT_DIR" && sha256sum "$ASSET_NAME" > SHA256SUMS.txt)
           cat "$OUT_DIR/SHA256SUMS.txt"
+
+          ASSET_NAME="$ASSET_NAME" TARGET="$TARGET" OUT_DIR="$OUT_DIR" node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const tag = process.env.TAG;
+            const repo = process.env.REPO;
+            const assetName = process.env.ASSET_NAME;
+            const version = tag.replace(/^[vV]/, "");
+            const sizeBytes = fs.statSync(process.env.TARGET).size;
+            const base = `https://github.com/${repo}/releases/download/${tag}`;
+            const manifest = {
+              version,
+              tagName: tag,
+              publishedAt: new Date().toISOString(),
+              releaseNotes: `Release ${tag}`,
+              assetName,
+              downloadUrl: `${base}/${assetName}`,
+              checksumUrl: `${base}/SHA256SUMS.txt`,
+              sizeBytes
+            };
+            fs.writeFileSync(
+              path.join(process.env.OUT_DIR, "latest.json"),
+              JSON.stringify(manifest, null, 2) + "\n"
+            );
+          '
+          cat "$OUT_DIR/latest.json"
+
+      - name: Verify release assets
+        env:
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="$RUNNER_TEMP/release-assets"
+          ASSET_NAME="cyqle-${TAG}-android-arm64.apk"
+          test -s "$OUT_DIR/$ASSET_NAME" || { echo "Missing or empty APK"; exit 1; }
+          (cd "$OUT_DIR" && sha256sum -c SHA256SUMS.txt)
+
+          ASSET_NAME="$ASSET_NAME" OUT_DIR="$OUT_DIR" node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const tag = process.env.TAG;
+            const repo = process.env.REPO;
+            const assetName = process.env.ASSET_NAME;
+            const version = tag.replace(/^[vV]/, "");
+            const apkSize = fs.statSync(path.join(process.env.OUT_DIR, assetName)).size;
+            const prefix = `https://github.com/${repo}/releases/download/${tag}/`;
+            const manifest = JSON.parse(fs.readFileSync(path.join(process.env.OUT_DIR, "latest.json"), "utf8"));
+            const checks = [
+              [manifest.version === version, `version mismatch: ${manifest.version}`],
+              [manifest.tagName === tag, `tagName mismatch: ${manifest.tagName}`],
+              [manifest.assetName === assetName, `assetName mismatch: ${manifest.assetName}`],
+              [manifest.downloadUrl === prefix + assetName, `downloadUrl invalid: ${manifest.downloadUrl}`],
+              [manifest.checksumUrl === prefix + "SHA256SUMS.txt", `checksumUrl invalid: ${manifest.checksumUrl}`],
+              [manifest.sizeBytes === apkSize, `sizeBytes mismatch: ${manifest.sizeBytes} !== ${apkSize}`],
+            ];
+            for (const [ok, msg] of checks) {
+              if (!ok) {
+                console.error("Release verification failed:", msg);
+                process.exit(1);
+              }
+            }
+            console.log("Verified APK, SHA256SUMS.txt, and latest.json");
+          '
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -127,3 +194,4 @@ jobs:
           files: |
             ${{ runner.temp }}/release-assets/*.apk
             ${{ runner.temp }}/release-assets/SHA256SUMS.txt
+            ${{ runner.temp }}/release-assets/latest.json

@@ -294,6 +294,7 @@ const apiText: Record<string, string> = {
 	'Invalid Update Asset': 'The update package name is invalid.',
 	'Untrusted Update Source': 'The update URL is not from the official Cyqle release repository.',
 	'Update Check Failed': 'Could not check for updates right now.',
+	'Update Rate Limited': 'GitHub is rate-limiting update checks on this network. Try again in a bit.',
 	'Update Checksum Failed': 'Could not download the verification checksum.',
 	'Update Checksum Missing': 'The release is missing a checksum for this APK.',
 	'Update Download Failed': 'The update download failed. Please try again.',
