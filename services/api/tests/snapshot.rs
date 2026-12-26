@@ -98,7 +98,7 @@ async fn snapshot_pages_by_rev() {
     let total = snapshot::PAGE + 5;
     for i in 0..total {
         let day = d("2025-01-01") + i64::try_from(i).unwrap().days();
-        logs::put(&mut c, &keys, u, day, 0, None, &flow(Flow::Light))
+        logs::put(&mut c, &keys, u, day, 0, None, &flow(Flow::Spotting))
             .await
             .unwrap();
     }

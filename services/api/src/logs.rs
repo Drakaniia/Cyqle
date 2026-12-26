@@ -95,6 +95,7 @@ pub async fn put(
         .first()
         .ok_or_else(|| ApiError::Internal("no row returned".into()))?;
     let log = day_log(row, &utx.dek, user)?;
+    crate::cycles::sync_from_flow(&utx.tx, user, date, body.flow).await?;
     let status = if existing.is_some() { 200 } else { 201 };
     let reply = Reply::json(status, &log, Some(log.version))?;
     write::finish(utx, idem, reply).await
@@ -188,6 +189,34 @@ fn is_catalog_key(k: &str) -> bool {
     k.len() <= 64
         && chars.next().is_some_and(|c| c.is_ascii_lowercase())
         && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+}
+
+/// Dates with fertile cervical mucus (`watery` or `egg_white`) on or after `since`.
+pub(crate) async fn fertile_mucus(
+    tx: &Transaction<'_>,
+    dek: &Dek,
+    user: Uuid,
+    since: Option<Date>,
+) -> ApiResult<Vec<Date>> {
+    let Some(since) = since else {
+        return Ok(Vec::new());
+    };
+    let rows = tx
+        .query_typed(
+            "select date, flow, data_enc, version from day_logs \
+             where user_id = $1 and deleted_at is null and data_enc is not null and date >= $2 \
+             order by date",
+            &[(&user, Type::UUID), (&since, Type::DATE)],
+        )
+        .await?;
+    let mut dates = Vec::new();
+    for row in &rows {
+        let log = day_log(row, dek, user)?;
+        if log.data.mucus.is_some_and(api_types::Mucus::is_fertile) {
+            dates.push(log.date);
+        }
+    }
+    Ok(dates)
 }
 
 pub(crate) fn day_log(row: &Row, dek: &Dek, user: Uuid) -> ApiResult<DayLog> {

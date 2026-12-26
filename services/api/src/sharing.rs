@@ -567,6 +567,7 @@ mod tests {
                 disturbed: false,
             }],
             lh_positive: vec![Date::new(2026, 12, 7).unwrap()],
+            fertile_mucus: vec![Date::new(2026, 12, 6).unwrap()],
             stages: vec![],
             luteal_override: None,
             typical_length: Some(28),
@@ -625,7 +626,7 @@ mod tests {
         assert!(summary.fertile_window.is_some());
 
         let json = serde_json::to_string(&summary).unwrap();
-        for forbidden in ["bbt", "celsius", "36.8", "ovulation_source", "lh"] {
+        for forbidden in ["bbt", "celsius", "36.8", "ovulation_source", "lh", "mucus"] {
             assert!(!json.contains(forbidden), "leaked {forbidden} in {json}");
         }
     }

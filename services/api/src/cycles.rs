@@ -160,6 +160,59 @@ pub async fn delete(
     write::finish(utx, idem, Reply::no_content()).await
 }
 
+/// Creates or extends a period when a daily log records bleeding flow (light/medium/heavy).
+pub(crate) async fn sync_from_flow(
+    tx: &Transaction<'_>,
+    user: Uuid,
+    date: Date,
+    flow: Option<api_types::Flow>,
+) -> ApiResult<()> {
+    if !flow.is_some_and(api_types::Flow::is_bleeding) {
+        return Ok(());
+    }
+    let rows = tx
+        .query_typed(
+            &format!(
+                "select {COLS} from cycles where user_id = $1 and deleted_at is null \
+                 order by start_date"
+            ),
+            &[(&user, Type::UUID)],
+        )
+        .await?;
+    let existing = rows.iter().map(cycle).collect::<ApiResult<Vec<_>>>()?;
+    match api_types::flow_cycle_action(&existing, date, flow) {
+        api_types::FlowCycleAction::None => Ok(()),
+        api_types::FlowCycleAction::Create { start, end } => {
+            tx.execute_typed(
+                "insert into cycles (user_id, start_date, end_date) values ($1, $2, $3)",
+                &[
+                    (&user, Type::UUID),
+                    (&start, Type::DATE),
+                    (&Some(end), Type::DATE),
+                ],
+            )
+            .await?;
+            Ok(())
+        }
+        api_types::FlowCycleAction::Update { id, start, end } => {
+            let cid = Uuid::try_parse(&id)
+                .map_err(|e| ApiError::Internal(format!("cycles.id: {e}")))?;
+            tx.execute_typed(
+                "update cycles set start_date = $2, end_date = $3, version = version + 1 \
+                 where id = $1 and user_id = $4 and deleted_at is null",
+                &[
+                    (&cid, Type::UUID),
+                    (&start, Type::DATE),
+                    (&end, Type::DATE),
+                    (&user, Type::UUID),
+                ],
+            )
+            .await?;
+            Ok(())
+        }
+    }
+}
+
 /// Every live period of the user, oldest first, as the engine reads them.
 pub async fn periods(tx: &Transaction<'_>, user: Uuid) -> ApiResult<Vec<cycle_engine::Period>> {
     let rows = tx

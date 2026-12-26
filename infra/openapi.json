@@ -3514,6 +3514,7 @@
         "type": "string",
         "enum": [
           "Calendar",
+          "Mucus",
           "Lh",
           "Bbt"
         ]

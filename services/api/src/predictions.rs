@@ -36,10 +36,13 @@ pub async fn input(tx: &Transaction<'_>, dek: &Dek, user: Uuid) -> ApiResult<Inp
         .first()
         .and_then(|r| r.get::<_, Option<i32>>(1))
         .map(i64::from);
+    let periods = cycles::periods(tx, user).await?;
+    let last_start = periods.iter().map(|p| p.start).max();
     Ok(Input {
-        periods: cycles::periods(tx, user).await?,
+        periods,
         bbt: bbt::readings(tx, dek, user).await?,
         lh_positive: fertility_tests::lh_positives(tx, dek, user).await?,
+        fertile_mucus: crate::logs::fertile_mucus(tx, dek, user, last_start).await?,
         stages: life_stages::engine_stages(tx, user).await?,
         luteal_override,
         typical_length,

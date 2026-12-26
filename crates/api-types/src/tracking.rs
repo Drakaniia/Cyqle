@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 
 pub use cycle_engine::{Confidence, Forecast, OvulationSource, Prediction, Projection};
 
+const MAX_AUTO_PERIOD_DAYS: i64 = 15;
+const MAX_FLOW_LINK_GAP_DAYS: i64 = 2;
+
 /// Why a cycle is excluded from predictions and statistics (spec §3.7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -123,6 +126,10 @@ pub enum Flow {
 }
 
 impl Flow {
+    pub fn is_bleeding(self) -> bool {
+        matches!(self, Self::Light | Self::Medium | Self::Heavy)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Spotting => "spotting",
@@ -153,6 +160,103 @@ pub enum Mucus {
     Creamy,
     Watery,
     EggWhite,
+}
+
+impl Mucus {
+    pub fn is_fertile(self) -> bool {
+        matches!(self, Self::Watery | Self::EggWhite)
+    }
+}
+
+/// Period update derived from saving a day log's bleeding flow.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FlowCycleAction {
+    None,
+    Create {
+        start: Date,
+        end: Date,
+    },
+    Update {
+        id: String,
+        start: Date,
+        end: Option<Date>,
+    },
+}
+
+/// Plans how a logged `flow` on `date` should link into existing `cycles`.
+/// Spotting and empty flow are ignored; light/medium/heavy flow starts or extends a period.
+pub fn flow_cycle_action(cycles: &[Cycle], date: Date, flow: Option<Flow>) -> FlowCycleAction {
+    if !flow.is_some_and(Flow::is_bleeding) {
+        return FlowCycleAction::None;
+    }
+    let mut sorted: Vec<&Cycle> = cycles.iter().collect();
+    sorted.sort_by_key(|c| c.start);
+
+    for (i, c) in sorted.iter().enumerate() {
+        let next_start = sorted.get(i + 1).map(|n| n.start);
+        let covered = match c.end {
+            Some(end) => c.start <= date && date <= end,
+            None => {
+                date >= c.start
+                    && i64::from((date - c.start).get_days()) < MAX_AUTO_PERIOD_DAYS
+                    && next_start.is_none_or(|ns| date < ns)
+            }
+        };
+        if covered {
+            return FlowCycleAction::None;
+        }
+    }
+
+    let prev = sorted.iter().rev().find(|c| c.start < date).copied();
+    let next = sorted.iter().find(|c| c.start > date).copied();
+
+    let extend_right = prev.and_then(|c| {
+        let end = c.end?;
+        let gap = i64::from((date - end).get_days());
+        let span = i64::from((date - c.start).get_days()) + 1;
+        ((1..=MAX_FLOW_LINK_GAP_DAYS).contains(&gap) && span <= MAX_AUTO_PERIOD_DAYS).then(|| {
+            (
+                gap,
+                FlowCycleAction::Update {
+                    id: c.id.clone(),
+                    start: c.start,
+                    end: Some(date),
+                },
+            )
+        })
+    });
+
+    let extend_left = next.and_then(|c| {
+        let gap = i64::from((c.start - date).get_days());
+        let eff_end = c.end.unwrap_or(c.start);
+        let span = i64::from((eff_end - date).get_days()) + 1;
+        ((1..=MAX_FLOW_LINK_GAP_DAYS).contains(&gap) && span <= MAX_AUTO_PERIOD_DAYS).then(|| {
+            (
+                gap,
+                FlowCycleAction::Update {
+                    id: c.id.clone(),
+                    start: date,
+                    end: c.end,
+                },
+            )
+        })
+    });
+
+    match (extend_right, extend_left) {
+        (Some((rg, ra)), Some((lg, la))) => {
+            if rg <= lg {
+                ra
+            } else {
+                la
+            }
+        }
+        (Some((_, ra)), None) => ra,
+        (None, Some((_, la))) => la,
+        (None, None) => FlowCycleAction::Create {
+            start: date,
+            end: date,
+        },
+    }
 }
 
 /// Sexual activity on a day.
@@ -369,5 +473,79 @@ mod tests {
         assert_eq!(p.data.symptoms, ["cramps"]);
         assert_eq!(p.data.mucus, Some(Mucus::EggWhite));
         assert!(DayData::default().is_empty());
+    }
+
+    #[test]
+    fn flow_cycle_action_links_bleeding_and_ignores_spotting() {
+        let d = |s: &str| s.parse::<Date>().unwrap();
+        let cy = |id: &str, start: &str, end: Option<&str>| Cycle {
+            id: id.into(),
+            start: d(start),
+            end: end.map(d),
+            excluded: false,
+            exclude_reason: None,
+            keep_outlier: false,
+            version: 1,
+        };
+
+        assert_eq!(
+            flow_cycle_action(&[], d("2026-05-01"), Some(Flow::Spotting)),
+            FlowCycleAction::None
+        );
+        assert_eq!(
+            flow_cycle_action(&[], d("2026-05-01"), None),
+            FlowCycleAction::None
+        );
+        assert_eq!(
+            flow_cycle_action(&[], d("2026-05-01"), Some(Flow::Light)),
+            FlowCycleAction::Create {
+                start: d("2026-05-01"),
+                end: d("2026-05-01"),
+            }
+        );
+
+        let closed = vec![cy("c1", "2026-05-01", Some("2026-05-03"))];
+        assert_eq!(
+            flow_cycle_action(&closed, d("2026-05-02"), Some(Flow::Heavy)),
+            FlowCycleAction::None
+        );
+        assert_eq!(
+            flow_cycle_action(&closed, d("2026-05-05"), Some(Flow::Medium)),
+            FlowCycleAction::Update {
+                id: "c1".into(),
+                start: d("2026-05-01"),
+                end: Some(d("2026-05-05")),
+            }
+        );
+        assert_eq!(
+            flow_cycle_action(&closed, d("2026-04-30"), Some(Flow::Light)),
+            FlowCycleAction::Update {
+                id: "c1".into(),
+                start: d("2026-04-30"),
+                end: Some(d("2026-05-03")),
+            }
+        );
+        // 3-day gap starts a new period instead of extending.
+        assert_eq!(
+            flow_cycle_action(&closed, d("2026-05-06"), Some(Flow::Light)),
+            FlowCycleAction::Create {
+                start: d("2026-05-06"),
+                end: d("2026-05-06"),
+            }
+        );
+
+        // Ongoing cycle covers days within 15 days without mutating it, then allows a new cycle.
+        let ongoing = vec![cy("c2", "2026-05-01", None)];
+        assert_eq!(
+            flow_cycle_action(&ongoing, d("2026-05-02"), Some(Flow::Heavy)),
+            FlowCycleAction::None
+        );
+        assert_eq!(
+            flow_cycle_action(&ongoing, d("2026-05-20"), Some(Flow::Heavy)),
+            FlowCycleAction::Create {
+                start: d("2026-05-20"),
+                end: d("2026-05-20"),
+            }
+        );
     }
 }
