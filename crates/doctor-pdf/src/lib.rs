@@ -478,6 +478,7 @@ mod tests {
                 })
                 .collect(),
             lh_positive: vec![],
+            fertile_mucus: vec![],
             stages: vec![],
             luteal_override: None,
             typical_length: Some(28),

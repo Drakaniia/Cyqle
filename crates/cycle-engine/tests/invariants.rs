@@ -39,6 +39,7 @@ fn forecast(periods: Vec<Period>, mode: Mode, today: Date) -> Forecast {
         periods,
         bbt: vec![],
         lh_positive: vec![],
+        fertile_mucus: vec![],
         stages: vec![Stage {
             since: Date::MIN,
             mode,

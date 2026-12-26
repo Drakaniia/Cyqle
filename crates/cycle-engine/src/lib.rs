@@ -73,6 +73,10 @@ pub struct Input {
     /// Dates of positive or peak LH tests.
     #[cfg_attr(feature = "openapi", schema(value_type = Vec<String>, format = Date))]
     pub lh_positive: Vec<Date>,
+    /// Dates with fertile cervical mucus (`watery` or `egg_white`).
+    #[cfg_attr(feature = "serde", serde(default))]
+    #[cfg_attr(feature = "openapi", schema(value_type = Vec<String>, format = Date))]
+    pub fertile_mucus: Vec<Date>,
     /// Dated life-stage history, any order. No stage in effect on a date means `Mode::Period`.
     /// The current mode is the stage in effect today. Each cycle is judged by the stage at its start.
     pub stages: Vec<Stage>,
@@ -109,6 +113,7 @@ pub enum Confidence {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub enum OvulationSource {
     Calendar,
+    Mucus,
     Lh,
     Bbt,
 }

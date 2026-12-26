@@ -24,6 +24,7 @@ fn input(lengths: &[i64]) -> Input {
         periods,
         bbt: vec![],
         lh_positive: vec![],
+        fertile_mucus: vec![],
         stages: vec![],
         luteal_override: None,
         typical_length: None,

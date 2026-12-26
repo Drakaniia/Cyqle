@@ -92,6 +92,19 @@ pub(crate) fn confirmed_ovulation(
         })
 }
 
+/// Earliest and latest (peak) fertile mucus dates between `start` and `end` (exclusive).
+fn mucus_window(input: &Input, start: Date, end: Option<Date>) -> Option<(Date, Date)> {
+    let within = |d: Date| d >= start && end.is_none_or(|e| d < e);
+    let mut dates = input.fertile_mucus.iter().copied().filter(|&d| within(d));
+    let first = dates.next()?;
+    let (mut min_d, mut max_d) = (first, first);
+    for d in dates {
+        min_d = min_d.min(d);
+        max_d = max_d.max(d);
+    }
+    Some((min_d, max_d))
+}
+
 pub fn predict(input: &Input, today: Date) -> Prediction {
     if let Mode::Pregnancy { lmp, due_override } = input.mode_on(today) {
         let due_date = due_override.unwrap_or(lmp + PREGNANCY_DAYS.days());
@@ -176,6 +189,10 @@ pub(crate) fn forecast(input: &Input, today: Date) -> Option<Forecast> {
         .unwrap_or(DEFAULT_LUTEAL)
         .clamp(MIN_LUTEAL, MAX_LUTEAL);
     let confirmed = confirmed_ovulation(input, last.start, None);
+    let mucus = confirmed
+        .is_none()
+        .then(|| mucus_window(input, last.start, None))
+        .flatten();
 
     let atypical = cycles
         .iter()
@@ -184,34 +201,54 @@ pub(crate) fn forecast(input: &Input, today: Date) -> Option<Forecast> {
         .count();
     let see_clinician = atypical >= 3 || days(last.start, today) > MISSED_DAYS;
 
-    let expected = last.start + (mean.round() as i64).days();
+    let expected = match confirmed {
+        Some((ov, _)) => ov + luteal.days(),
+        None => last.start + (mean.round() as i64).days(),
+    };
     let late_by = (today > expected).then(|| days(expected, today));
     let shift = late_by.unwrap_or(0).days();
 
     let next = (1..=PROJECTIONS)
         .map(|k| {
-            let start = last.start + ((k as f64 * mean).round() as i64).days() + shift;
+            let start = if confirmed.is_some() {
+                expected + (((k - 1) as f64 * mean).round() as i64).days() + shift
+            } else {
+                last.start + ((k as f64 * mean).round() as i64).days() + shift
+            };
             let spread = widen * sigma * (k as f64).sqrt();
             let half = spread.round().clamp(1.0, max_range) as i64;
             let wide = (1.5 * spread).round().clamp(1.0, max_range) as i64;
             // No new period logged yet, so it cannot start before today.
             let range = ((start - half.days()).max(today), start + half.days());
             let calendar = (start - luteal.days(), OvulationSource::Calendar);
-            let (ovulation, ovulation_source) = confirmed.filter(|_| k == 1).unwrap_or(calendar);
-            let precise = !irregular || ovulation_source != OvulationSource::Calendar;
-            // Not precise: no single ovulation date, so the window spans the whole start range.
-            let (early, late) = if precise {
-                (ovulation, ovulation)
-            } else {
-                (range.0 - luteal.days(), range.1 - luteal.days())
-            };
+            let (ovulation, ovulation_source, fertile, precise) =
+                if let Some((ov, src)) = confirmed.filter(|_| k == 1) {
+                    (ov, src, (ov - 5.days(), ov + 1.days()), true)
+                } else if let Some((first_mucus, peak_mucus)) = mucus.filter(|_| k == 1) {
+                    (
+                        peak_mucus,
+                        OvulationSource::Mucus,
+                        ((peak_mucus - 5.days()).min(first_mucus), peak_mucus + 1.days()),
+                        true,
+                    )
+                } else {
+                    let (ov, src) = calendar;
+                    let precise = !irregular;
+                    // Not precise: no single ovulation date, so the window spans the whole start range.
+                    let (early, late) = if precise {
+                        (ov, ov)
+                    } else {
+                        (range.0 - luteal.days(), range.1 - luteal.days())
+                    };
+                    (ov, src, (early - 5.days(), late + 1.days()), precise)
+                };
             Projection {
                 start,
                 range,
                 wide: ((start - wide.days()).max(today), start + wide.days()),
                 ovulation,
                 ovulation_source,
-                fertile: (early - 5.days(), late + 1.days()),
+                fertile,
                 precise,
             }
         })

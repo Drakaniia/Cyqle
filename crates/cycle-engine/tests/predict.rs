@@ -28,6 +28,7 @@ fn input(periods: Vec<Period>) -> Input {
         periods,
         bbt: vec![],
         lh_positive: vec![],
+        fertile_mucus: vec![],
         stages: vec![],
         luteal_override: None,
         typical_length: None,
@@ -319,16 +320,27 @@ fn bbt_shift_at(ovulation: &str) -> Vec<BbtReading> {
 }
 
 #[test]
-fn current_cycle_ovulation_prefers_bbt_then_lh_then_calendar() {
-    // Regular 28s, last start Jun 18; calendar ovulation would be Jul 2.
+fn current_cycle_ovulation_prefers_bbt_then_lh_then_mucus_then_calendar() {
+    // Regular 28s, last start Jun 18; calendar ovulation would be Jul 2, next start Jul 16.
     let mut i = input(history("2026-01-01", &[28; 6]));
-    i.lh_positive = vec![d("2026-06-27")];
-    let n = forecast(&i, "2026-07-05").next[0].clone();
+    i.fertile_mucus = vec![d("2026-06-25"), d("2026-06-29")];
+    let f = forecast(&i, "2026-07-05");
     assert_eq!(
-        (n.ovulation, n.ovulation_source),
+        (f.next[0].ovulation, f.next[0].ovulation_source),
+        (d("2026-06-29"), OvulationSource::Mucus)
+    );
+    assert_eq!(f.next[0].fertile, (d("2026-06-24"), d("2026-06-30")));
+    assert_eq!(f.next[0].start, d("2026-07-16")); // mucus does not shift period start
+
+    i.lh_positive = vec![d("2026-06-27")];
+    let f = forecast(&i, "2026-07-05");
+    assert_eq!(
+        (f.next[0].ovulation, f.next[0].ovulation_source),
         (d("2026-06-28"), OvulationSource::Lh)
     );
-    assert_eq!(n.fertile, (d("2026-06-23"), d("2026-06-29")));
+    assert_eq!(f.next[0].fertile, (d("2026-06-23"), d("2026-06-29")));
+    assert_eq!(f.next[0].start, d("2026-07-12")); // LH ovulation + 14-day luteal
+    assert_eq!(f.next[1].start, d("2026-08-09"));
 
     i.bbt = bbt_shift_at("2026-06-30");
     let f = forecast(&i, "2026-07-05");
@@ -337,7 +349,43 @@ fn current_cycle_ovulation_prefers_bbt_then_lh_then_calendar() {
         (d("2026-06-30"), OvulationSource::Bbt)
     );
     assert_eq!(f.next[1].ovulation_source, OvulationSource::Calendar);
-    assert_eq!(f.next[0].start, d("2026-07-16")); // start stays calendar-based
+    assert_eq!(f.next[0].start, d("2026-07-14")); // BBT ovulation + 14-day luteal
+    assert_eq!(f.next[1].start, d("2026-08-11"));
+}
+
+#[test]
+fn late_confirmed_ovulation_shifts_next_start_and_prevents_false_late_flag() {
+    // Regular 28s, last start Jun 18 (calendar start Jul 16). Late BBT ovulation on Jul 10
+    // shifts expected start to Jul 24 with 14-day luteal, so Jul 20 is not late.
+    let mut i = input(history("2026-01-01", &[28; 6]));
+    i.bbt = bbt_shift_at("2026-07-10");
+    let f = forecast(&i, "2026-07-20");
+    assert_eq!(f.late_by, None);
+    assert_eq!(f.next[0].start, d("2026-07-24"));
+    assert_eq!(f.next[1].start, d("2026-08-21"));
+
+    // Past the shifted expected start: reports late_by from ov + luteal and reanchors on today.
+    let f_late = forecast(&i, "2026-07-27");
+    assert_eq!(f_late.late_by, Some(3));
+    assert_eq!(f_late.next[0].start, d("2026-07-27"));
+    assert_eq!(f_late.next[0].range.0, d("2026-07-27"));
+}
+
+#[test]
+fn fertile_mucus_spans_long_patch_ignores_past_cycles_and_helps_irregular_cycles() {
+    let mut i = input(history("2026-01-01", &[25, 35, 25, 35, 25, 35])); // last start Jun 30
+    i.fertile_mucus = vec![d("2026-06-10")]; // previous cycle -> ignored
+    let before = forecast(&i, "2026-07-12");
+    assert_eq!(before.next[0].ovulation_source, OvulationSource::Calendar);
+    assert!(!before.next[0].precise);
+
+    // 7-day fertile mucus patch in current cycle extends fertile start back to first mucus day.
+    i.fertile_mucus.extend([d("2026-07-08"), d("2026-07-15")]);
+    let after = forecast(&i, "2026-07-16");
+    assert_eq!(after.next[0].ovulation_source, OvulationSource::Mucus);
+    assert_eq!(after.next[0].ovulation, d("2026-07-15"));
+    assert_eq!(after.next[0].fertile, (d("2026-07-08"), d("2026-07-16")));
+    assert!(after.next[0].precise);
 }
 
 #[test]
