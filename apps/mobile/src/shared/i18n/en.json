@@ -150,9 +150,11 @@
 	"calendar.day.openLog": "Log for {date}",
 	"calendar.day.startPeriod": "Start period here",
 	"calendar.day.endPeriod": "End period here",
-	"calendar.day.deletePeriod": "Delete period",
+	"calendar.day.removeDay": "Remove this day",
+	"calendar.day.middleDayHint": "To remove a middle day, edit the period dates or delete the entire period.",
+	"calendar.day.deletePeriod": "Delete entire period",
 	"calendar.day.editPeriod": "Edit period dates",
-	"calendar.day.confirmDelete": "Delete this period ({start})?",
+	"calendar.day.confirmDelete": "Delete entire period ({start})?",
 
 	"log.title": "Daily log",
 	"log.date": "Log for {date}",

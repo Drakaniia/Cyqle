@@ -2,6 +2,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { t } from '#shared/i18n/index.ts';
 	import {
+		addDays,
 		formatIso,
 		formatShortDate,
 		parseIso,
@@ -204,6 +205,24 @@
 		busy = false;
 	}
 
+	async function removeDay(c: Cycle, iso: string) {
+		if (trackingStore.offline) return;
+		const effectiveEnd = c.end ?? todayIso;
+		if (iso === c.start && c.start === effectiveEnd) {
+			await removeCycle(c);
+			return;
+		}
+		busy = true;
+		let ok = false;
+		if (iso === c.start) {
+			ok = await trackingStore.endPeriod(c.id, c.version, c.end ?? null, addDays(c.start, 1));
+		} else if (iso === effectiveEnd) {
+			ok = await trackingStore.endPeriod(c.id, c.version, addDays(effectiveEnd, -1));
+		}
+		if (ok) closeDetail();
+		busy = false;
+	}
+
 	async function removeCycle(c: Cycle) {
 		if (trackingStore.offline) return;
 		busy = true;
@@ -276,6 +295,10 @@
 				{/if}
 				{#if selectedCycle}
 					{@const cycle = selectedCycle}
+					{@const effectiveEnd = cycle.end ?? todayIso}
+					{@const isMultiDay = effectiveEnd > cycle.start}
+					{@const isStart = selectedIso === cycle.start}
+					{@const isEnd = selectedIso === effectiveEnd}
 					{#if editing}
 						{@const original = editing}
 						<PeriodDates initial={original} today={todayIso} {locale} {busy} onCancel={() => editing = null}
@@ -285,6 +308,16 @@
 								busy = false;
 							}}/>
 					{:else}
+						{#if isMultiDay && (isStart || isEnd)}
+							<button
+								type="button"
+								class="btn"
+								disabled={busy || trackingStore.offline}
+								onclick={() => removeDay(cycle, selectedIso)}
+							>
+								{t('calendar.day.removeDay', undefined, locale)}
+							</button>
+						{/if}
 						<button type="button" class="btn" disabled={busy || trackingStore.offline} onclick={() => editing = cycle}>
 							{t('calendar.day.editPeriod', undefined, locale)}
 						</button>
@@ -299,6 +332,9 @@
 							? t('calendar.day.confirmDelete', { start: formatShortDate(cycle.start, locale) }, locale)
 							: t('calendar.day.deletePeriod')}
 					</button>
+					{#if !editing && isMultiDay && !isStart && !isEnd}
+						<p class="muted middle-hint">{t('calendar.day.middleDayHint', undefined, locale)}</p>
+					{/if}
 				{/if}
 			{:else}
 				<p class="muted">{t('calendar.future')}</p>
@@ -326,5 +362,6 @@
 	.detail-meta { font-weight: 600; color: var(--muted); font-size: .95rem; }
 	p { font-size: .87rem; }
 	.actions { flex-wrap: wrap; gap: 8px; }
+	.middle-hint { flex: 1 0 100%; }
 	.btn { min-height: 44px; flex: 1 auto; padding: 9px 12px; font-size: .91rem; }
 </style>
