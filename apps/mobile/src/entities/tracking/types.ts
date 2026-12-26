@@ -59,7 +59,7 @@ export interface SymptomCatalog {
 
 export type Confidence = 'Low' | 'Medium' | 'High';
 
-export type OvulationSource = 'Calendar' | 'Lh' | 'Bbt';
+export type OvulationSource = 'Calendar' | 'Mucus' | 'Lh' | 'Bbt';
 
 export type Phase = 'Menstrual' | 'Follicular' | 'Ovulatory' | 'Luteal';
 

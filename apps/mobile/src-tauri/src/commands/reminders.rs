@@ -184,6 +184,7 @@ fn reschedule_from_cache(
 ) -> Result<()> {
     let reminders = cache.reminders()?;
     let cycles = cache.cycles()?;
+    let logs = cache.day_logs()?;
     let bbt = cache.bbt_logs()?;
     let tests = cache.test_logs()?;
     let life_stages = cache.life_stages()?;
@@ -247,6 +248,11 @@ fn reschedule_from_cache(
                     )
             })
             .map(|t| t.date)
+            .collect(),
+        fertile_mucus: logs
+            .iter()
+            .filter(|l| l.data.mucus.is_some_and(api_types::Mucus::is_fertile))
+            .map(|l| l.date)
             .collect(),
         stages,
         luteal_override: me.as_ref().and_then(|m| m.luteal_length).map(i64::from),

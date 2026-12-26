@@ -12,7 +12,9 @@
 	} = $props();
 
 	const proj = $derived(forecast.next[0] ?? null);
-	const confirmed = $derived(proj ? proj.ovulation_source !== 'Calendar' : false);
+	const confirmed = $derived(
+		proj ? proj.ovulation_source === 'Bbt' || proj.ovulation_source === 'Lh' : false
+	);
 </script>
 
 {#if proj}

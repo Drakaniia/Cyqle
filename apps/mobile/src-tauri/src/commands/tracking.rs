@@ -6,9 +6,10 @@ use crate::error::Result;
 use crate::session::Core;
 use crate::sync;
 use api_types::{
-    BbtLog, BbtLogPut, Cycle, CycleCreate, CyclePatch, DayLog, DayLogPut, ExcludeReason, LifeStage,
-    LifeStageCreate, LifeStageEntry, Me, MePatch, Pregnancy, PregnancyCreate, PregnancyOutcome,
-    PregnancyPatch, SymptomCatalog, TestLog, TestLogPut, TestResult, TestType,
+    BbtLog, BbtLogPut, Cycle, CycleCreate, CyclePatch, DayLog, DayLogPut, ExcludeReason, Flow,
+    FlowCycleAction, LifeStage, LifeStageCreate, LifeStageEntry, Me, MePatch, Mucus, Pregnancy,
+    PregnancyCreate, PregnancyOutcome, PregnancyPatch, SymptomCatalog, TestLog, TestLogPut,
+    TestResult, TestType, flow_cycle_action,
 };
 use cycle_engine::{BbtReading, BbtShift, Input, Insights, Mode, Period, Phase, Prediction, Stage};
 use jiff::{Timestamp, ToSpan, civil::Date};
@@ -127,6 +128,11 @@ pub async fn get_tracking(app: AppHandle, core: State<'_, Core>) -> Result<Track
         })
         .map(|t| t.date)
         .collect();
+    let fertile_mucus: Vec<Date> = logs
+        .iter()
+        .filter(|l| l.data.mucus.is_some_and(Mucus::is_fertile))
+        .map(|l| l.date)
+        .collect();
     let input = Input {
         periods: cycles
             .iter()
@@ -139,6 +145,7 @@ pub async fn get_tracking(app: AppHandle, core: State<'_, Core>) -> Result<Track
             .collect(),
         bbt: bbt_readings.clone(),
         lh_positive,
+        fertile_mucus,
         stages,
         luteal_override: me.as_ref().and_then(|m| m.luteal_length).map(i64::from),
         typical_length: me
@@ -396,12 +403,14 @@ pub async fn save_day_log(
         if empty {
             return cache.delete_day_log_local(date);
         }
-        return cache.upsert_day_log(&DayLog {
+        let flow = log.flow;
+        cache.upsert_day_log(&DayLog {
             date,
-            flow: log.flow,
+            flow,
             data: log.data,
             version: version.max(1),
-        });
+        })?;
+        return apply_guest_flow_cycle_link(cache, date, flow);
     }
     let scoped = state.partner_api(api);
     let result = if empty && version == 0 {
@@ -766,6 +775,38 @@ fn apply_confirmed_cycle(
         upsert_if_newer(&partner.cache, cycle)
     } else {
         upsert_if_newer(state.cache(app)?, cycle)
+    }
+}
+
+fn apply_guest_flow_cycle_link(
+    cache: &cache::Cache,
+    date: Date,
+    flow: Option<Flow>,
+) -> Result<()> {
+    if !flow.is_some_and(Flow::is_bleeding) {
+        return Ok(());
+    }
+    let existing = cache.cycles()?;
+    match flow_cycle_action(&existing, date, flow) {
+        FlowCycleAction::None => Ok(()),
+        FlowCycleAction::Create { start, end } => cache.upsert_cycle(&Cycle {
+            id: guest_id("guest-cycle"),
+            start,
+            end: Some(end),
+            excluded: false,
+            exclude_reason: None,
+            keep_outlier: false,
+            version: 1,
+        }),
+        FlowCycleAction::Update { id, start, end } => {
+            if let Some(mut cycle) = cache.cycle_by_id(&id)? {
+                cycle.start = start;
+                cycle.end = end;
+                cycle.version += 1;
+                cache.upsert_cycle(&cycle)?;
+            }
+            Ok(())
+        }
     }
 }
 

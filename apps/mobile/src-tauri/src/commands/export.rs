@@ -78,6 +78,11 @@ pub async fn export_doctor_pdf(app: AppHandle, core: State<'_, Core>) -> Result<
             })
             .collect(),
         lh_positive: vec![],
+        fertile_mucus: logs
+            .iter()
+            .filter(|l| l.data.mucus.is_some_and(api_types::Mucus::is_fertile))
+            .map(|l| l.date)
+            .collect(),
         stages,
         luteal_override: me.as_ref().and_then(|m| m.luteal_length).map(i64::from),
         typical_length: me

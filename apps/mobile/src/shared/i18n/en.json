@@ -199,6 +199,7 @@
 	"fertility.state.estimated": "Estimated",
 	"fertility.state.confirmed": "Confirmed",
 	"fertility.source.Calendar": "Calendar estimate",
+	"fertility.source.Mucus": "Estimated via cervical mucus",
 	"fertility.source.Lh": "Confirmed via LH test",
 	"fertility.source.Bbt": "Confirmed via BBT shift",
 	"fertility.irregularNote": "Cycles vary widely, so no single ovulation date is shown.",
