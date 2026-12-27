@@ -1,27 +1,21 @@
 <script lang="ts">
-	import CalendarDays from '@lucide/svelte/icons/calendar-days';
-	import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
-	import CirclePlus from '@lucide/svelte/icons/circle-plus';
-	import House from '@lucide/svelte/icons/house';
-	import UserRound from '@lucide/svelte/icons/user-round';
 	import { t } from '#shared/i18n/index.ts';
+	import NavIcon from './NavIcon.svelte';
 	import { tabs, type Tab } from './tabs.ts';
 
 	let { active, onSelect }: { active: Tab; onSelect: (tab: Tab) => void } = $props();
-	const icons = { home: House, calendar: CalendarDays, log: CirclePlus, insights: ChartNoAxesColumn, profile: UserRound };
 </script>
 
 <nav aria-label={t('nav.ariaLabel')}>
 	<div class="rail" style:--index={tabs.indexOf(active)}>
 		{#each tabs as tab (tab)}
-			{@const Icon = icons[tab]}
 			<button
 				type="button"
 				aria-label={t(`nav.${tab}`)}
 				aria-current={active === tab ? 'page' : undefined}
 				onclick={() => onSelect(tab)}
 			>
-				<Icon size={22} strokeWidth={2} aria-hidden="true" />
+				<NavIcon {tab} active={active === tab} />
 				<span aria-hidden="true">{t(`nav.${tab}`)}</span>
 			</button>
 		{/each}
@@ -75,7 +69,7 @@
 		transition: flex-basis var(--slide), color 150ms;
 	}
 	button[aria-current] { flex-basis: var(--extra); color: var(--accent); }
-	button:active { background: var(--surface); }
+	button:active { background: var(--surface); transform: scale(.96); }
 	button :global(svg) { flex: none; }
 	span {
 		overflow: hidden;
@@ -87,7 +81,6 @@
 	button[aria-current] span {
 		max-width: calc(100% - 28px);
 		opacity: 1;
-		transition-delay: 0s, 70ms;
 	}
 	span::before { content: ''; display: inline-block; width: 7px; }
 	@container (width < 292px) or (width < 18rem) {
