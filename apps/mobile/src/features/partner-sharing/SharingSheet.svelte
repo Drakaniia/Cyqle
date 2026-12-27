@@ -451,7 +451,7 @@
 		background: var(--surface);
 		border-radius: 16px;
 	}
-	.invite-url { word-break: break-all; font-size: 0.85rem; user-select: text; }
+	.invite-url { word-break: break-all; font-size: 0.85rem; user-select: text; -webkit-user-select: text; }
 	.grant-card {
 		background: var(--surface);
 		border-radius: 16px;

@@ -40,6 +40,9 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     appView = webView
+    webView.settings.setSupportZoom(false)
+    webView.settings.builtInZoomControls = false
+    webView.settings.displayZoomControls = false
     // Bind to this activity's WebView, including after Android recreates the activity.
     onBackPressedDispatcher.addCallback(this) {
       webView.evaluateJavascript(

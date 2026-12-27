@@ -53,6 +53,9 @@
 html {
 	-webkit-tap-highlight-color: transparent;
 	-webkit-text-size-adjust: 100%;
+	touch-action: manipulation;
+	user-select: none;
+	-webkit-user-select: none;
 	overscroll-behavior: none;
 	background: var(--bg);
 	color: var(--text);
@@ -81,6 +84,10 @@ input, textarea, select {
 	accent-color: var(--accent);
 	font-size: max(1rem, 16px);
 	max-width: 100%;
+}
+input, textarea, [contenteditable] {
+	user-select: text;
+	-webkit-user-select: text;
 }
 input:not([type=checkbox],[type=radio]), textarea, select {
 	min-height: 50px;

@@ -133,7 +133,7 @@
 		background: linear-gradient(transparent, var(--bg) 80%);
 	}
 	.panel {
-		touch-action: pan-y pinch-zoom;
+		touch-action: pan-y;
 		position: absolute;
 		inset: 0;
 		background: var(--bg);
