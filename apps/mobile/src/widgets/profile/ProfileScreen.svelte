@@ -6,10 +6,13 @@
 	import Globe from '@lucide/svelte/icons/globe';
 	import LogIn from '@lucide/svelte/icons/log-in';
 	import LogOut from '@lucide/svelte/icons/log-out';
+	import Monitor from '@lucide/svelte/icons/monitor';
+	import Moon from '@lucide/svelte/icons/moon';
 	import Orbit from '@lucide/svelte/icons/orbit';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+	import Sun from '@lucide/svelte/icons/sun';
 	import UsersRound from '@lucide/svelte/icons/users-round';
 	import ProfileAvatar from '#entities/tracking/ProfileAvatar.svelte';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
@@ -17,6 +20,7 @@
 	import { updater } from '#features/updater/updater.svelte.ts';
 	import { t } from '#shared/i18n/index.ts';
 	import { regionSummary } from '#shared/i18n/regions.ts';
+	import { appearance, type Appearance } from '#shared/lib/appearance.svelte.ts';
 
 	let {
 		me,
@@ -62,6 +66,15 @@
 	);
 	const subtitle = $derived(
 		signedIn ? t('profile.signedIn', undefined, locale) : t('profile.local', undefined, locale)
+	);
+
+	const appearanceOptions = $derived<{ value: Appearance; label: string; icon: typeof Sun }[]>([
+		{ value: 'light', label: t('profile.appearanceLight', undefined, locale), icon: Sun },
+		{ value: 'dark', label: t('profile.appearanceDark', undefined, locale), icon: Moon },
+		{ value: 'system', label: t('profile.appearanceSystem', undefined, locale), icon: Monitor }
+	]);
+	const activeAppearance = $derived(
+		appearanceOptions.find((option) => option.value === appearance.mode) ?? appearanceOptions[0]
 	);
 
 	const groups = $derived([
@@ -116,6 +129,32 @@
 		<div class="group">
 			<h2 class="group-title">{group.label}</h2>
 			<div class="rows">
+				{#if group.label === t('profile.preferences', undefined, locale)}
+					<div class="row appearance-row">
+						<span class="icon" style:background="var(--lilac)">
+							<activeAppearance.icon size={20} aria-hidden="true" />
+						</span>
+						<span class="copy">
+							<strong>{t('profile.appearance', undefined, locale)}</strong>
+							<small>{activeAppearance.label}</small>
+						</span>
+						<div class="theme-segment" role="radiogroup" aria-label={t('profile.appearance', undefined, locale)}>
+							{#each appearanceOptions as option (option.value)}
+								<button
+									type="button"
+									class="theme-option"
+									class:active={appearance.mode === option.value}
+									role="radio"
+									aria-checked={appearance.mode === option.value}
+									onclick={() => appearance.set(option.value)}
+								>
+									<option.icon size={16} aria-hidden="true" />
+									<span>{option.label}</span>
+								</button>
+							{/each}
+						</div>
+					</div>
+				{/if}
 				{#each group.items as item (item.name)}
 					<button type="button" class="row" onclick={item.open}>
 						<span class="icon" style:background="var(--{item.color})"><item.icon size={20} aria-hidden="true" /></span>
@@ -193,6 +232,37 @@
 	.row:focus-visible { outline-offset: -4px; }
 	.row:last-child { border-bottom: 0; }
 	.row:active { background: color-mix(in srgb, var(--line) 65%, var(--surface)); }
+	.appearance-row {
+		grid-template-columns: auto minmax(0, 1fr);
+		row-gap: 12px;
+	}
+	.appearance-row:active { background: transparent; }
+	.theme-segment {
+		grid-column: 1 / -1;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 4px;
+		padding: 4px;
+		border-radius: 16px;
+		background: var(--bg);
+	}
+	.theme-option {
+		min-height: 44px;
+		border-radius: 12px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		font-size: .92rem;
+		font-weight: 600;
+		color: var(--muted);
+		transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
+	}
+	.theme-option.active {
+		background: var(--text);
+		color: var(--bg);
+	}
+	.theme-option:focus-visible { outline-offset: -2px; }
 	.copy { min-width: 0; }
 	.copy small { overflow-wrap: anywhere; }
 	.icon {

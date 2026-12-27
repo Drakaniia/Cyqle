@@ -2,7 +2,7 @@
 @import './shared/ui/motion.css';
 
 :root {
-	color-scheme: light dark;
+	color-scheme: light;
 	--bg: #fff;
 	--surface: #f5f4f8;
 	--line: #ebe9f0;
@@ -34,20 +34,19 @@
 		--spring: linear(0, .074 4%, .234 8%, .431 12%, .627 16%, .795 20%, .922 24%, 1.008 28%, 1.056 32%, 1.076 36%, 1.077 40%, 1.056 48%, 1.026 56%, 1.005 64%, .996 72%, .994 80%, 1);
 	}
 }
-@media (prefers-color-scheme: dark) {
-	:root {
-		--bg: #15131c;
-		--surface: #26232e;
-		--line: #393643;
-		--text: #faf8ff;
-		--muted: #bcb7c9;
-		--accent: #ff91b5;
-		--accent-text: #211d2b;
-		--danger: #ff9b9f;
-		--blush: #472435;
-		--ice: #19394a;
-		--lilac: #342d50;
-	}
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--bg: #15131c;
+	--surface: #26232e;
+	--line: #393643;
+	--text: #faf8ff;
+	--muted: #bcb7c9;
+	--accent: #ff91b5;
+	--accent-text: #211d2b;
+	--danger: #ff9b9f;
+	--blush: #472435;
+	--ice: #19394a;
+	--lilac: #342d50;
 }
 * { box-sizing: border-box; }
 html {
@@ -76,8 +75,10 @@ button {
 	background: none;
 	border: 0;
 	padding: 0;
-	transition: background-color 150ms, color 150ms;
+	transition: background-color 120ms, color 120ms, opacity 90ms, transform 90ms var(--ease-out);
 }
+button:not(:disabled):active { opacity: .8; transition-duration: 0ms; }
+.btn:not(:disabled):active, .icon-btn:not(:disabled):active { transform: scale(.97); }
 select, label:has(input:is([type=checkbox],[type=radio])) { cursor: pointer; }
 button:disabled, select:disabled, input:disabled { opacity: .5; cursor: not-allowed; }
 input, textarea, select {

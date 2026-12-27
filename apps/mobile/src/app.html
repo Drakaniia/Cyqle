@@ -6,17 +6,33 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="color-scheme" content="light dark" />
-    <meta
-      name="theme-color"
-      media="(prefers-color-scheme: light)"
-      content="#ffffff"
-    />
-    <meta
-      name="theme-color"
-      media="(prefers-color-scheme: dark)"
-      content="#15131c"
-    />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      (function () {
+        var mode = 'light';
+        try {
+          var saved = localStorage.getItem('cyqle.appearance');
+          if (saved === 'light' || saved === 'dark' || saved === 'system') mode = saved;
+        } catch (e) {}
+        var resolved =
+          mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : mode === 'dark'
+              ? 'dark'
+              : 'light';
+        var root = document.documentElement;
+        root.dataset.theme = resolved;
+        root.style.colorScheme = resolved;
+        var scheme = document.querySelector('meta[name="color-scheme"]');
+        if (scheme) scheme.setAttribute('content', mode === 'system' ? 'light dark' : resolved);
+        var theme = document.querySelector('meta[name="theme-color"]');
+        if (theme) theme.setAttribute('content', resolved === 'dark' ? '#15131c' : '#ffffff');
+        if (window.CyqleAppearance && window.CyqleAppearance.setTheme) {
+          window.CyqleAppearance.setTheme(resolved, mode);
+        }
+      })();
+    </script>
     <meta name="text-scale" content="scale" />
     %sveltekit.head%
   </head>
