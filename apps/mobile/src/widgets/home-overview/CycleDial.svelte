@@ -1,4 +1,10 @@
+<script module lang="ts">
+	// A fresh WebView gets one entrance, even if Home is remounted later.
+	let hasOpened = false;
+</script>
+
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
 	import type { Forecast } from '#entities/tracking/types.ts';
 	import { addDays, diffDays } from '#shared/lib/dates.ts';
@@ -13,6 +19,20 @@
 		onInsights: () => void;
 		onCalendar: () => void;
 	} = $props();
+
+	const maskId = $props.id();
+	let dial: HTMLDivElement;
+	let opening = $state(!hasOpened);
+
+	onMount(() => {
+		hasOpened = true;
+		if (!opening) return;
+		// Drop the mask and stagger styles so synced data appears immediately.
+		const intro = dial.getAnimations({ subtree: true });
+		void Promise.allSettled(intro.map(animation => animation.finished)).then(() => {
+			opening = false;
+		});
+	});
 
 	const next = $derived(forecast?.next[0]);
 	const day = $derived(forecast?.cycle_day ?? 1);
@@ -44,11 +64,18 @@
 	const marker = $derived(point(Math.min(count, day) - 1));
 	const blueStart = $derived(fertile ? Math.max(0, diffDays(start, fertile[0])) : 0);
 	const blueEnd = $derived(fertile ? Math.min(count - 1, diffDays(start, fertile[1])) : -1);
+	const ovulationDay = $derived(fertile && next?.precise ? diffDays(start, next.ovulation) : -1);
 </script>
 
-<div class="dial">
+<div class="dial" bind:this={dial} class:opening>
 	<svg viewBox="0 0 320 320" class="wheel" aria-hidden="true">
-		<g fill="none" stroke-width="24" stroke-linecap="round">
+		{#if opening}
+			<mask id={maskId}>
+				<circle class="sweep" cx="160" cy="160" r="134" transform="rotate(-90 160 160)"
+					fill="none" stroke="white" stroke-width="26" stroke-linecap="round" pathLength="1" />
+			</mask>
+		{/if}
+		<g mask={opening ? `url(#${maskId})` : undefined} fill="none" stroke-width="24" stroke-linecap="round">
 			<circle cx="160" cy="160" r="134" stroke="var(--line)" />
 			{#if forecast}
 				<path d={arc(0, Math.min(count - 1, Math.max(.01, forecast.period_length - 1)))} stroke="var(--rose)"/>
@@ -59,14 +86,19 @@
 		</g>
 		{#each Array(count).keys() as i (i)}
 			{@const dot = point(i, 111)}
-			<circle cx={dot.x} cy={dot.y} r={i === day - 1 && forecast ? 3 : 1.65}
+			<circle class="dot" style:--position={i / count} cx={dot.x} cy={dot.y} r={i === day - 1 && forecast ? 3 : 1.65}
 				fill={forecast && i < forecast.period_length ? 'var(--rose)' : i >= blueStart && i <= blueEnd ? 'var(--sky)' : 'var(--line)'}/>
 		{/each}
 		{#if forecast}
-			{#if fertile && next?.precise && diffDays(start, next.ovulation) >= 0 && diffDays(start, next.ovulation) < count}
-				{@const ovulation = point(diffDays(start, next.ovulation))}
-				<circle cx={ovulation.x} cy={ovulation.y} r="12" fill="var(--sky)" stroke="var(--bg)" stroke-width="3" />
-				<circle cx={ovulation.x} cy={ovulation.y} r="4" fill="#fff"/>
+			{#if ovulationDay >= 0 && ovulationDay < count}
+				{@const ovulation = point(ovulationDay)}
+				<g class="ovulation" style:--position={ovulationDay / count}>
+					<circle cx={ovulation.x} cy={ovulation.y} r="12" fill="var(--sky)" stroke="var(--bg)" stroke-width="3" />
+					<circle cx={ovulation.x} cy={ovulation.y} r="4" fill="#fff"/>
+				</g>
+			{/if}
+			{#if opening}
+				<circle class="pulse" cx={marker.x} cy={marker.y} r="19" fill="none" stroke="var(--accent)" stroke-width="2" opacity="0" />
 			{/if}
 			<g class="marker">
 				<circle cx={marker.x} cy={marker.y} r="19" fill="var(--bg)" stroke="var(--line)" stroke-width="1" />
@@ -102,7 +134,43 @@
 	strong.empty { font-size: 8cqi; margin: 4px 0; }
 	button { position: relative; display: flex; align-items: center; gap: 5px; font-size: .88em; font-weight: 580; background: var(--surface); padding: 7px 14px; border-radius: 24px; margin-top: 3.4cqi; }
 	button::after { content: ''; position: absolute; inset: -6px 0; }
-	@keyframes turn { from { transform: rotate(-18deg) scale(.84); opacity: .35; } }
-	.wheel { animation: turn 680ms var(--spring); }
 	.readout { padding-inline: 3%; }
+
+	@media (prefers-reduced-motion: no-preference) {
+		.opening { --sweep: 720ms; }
+		.sweep {
+			stroke-dasharray: 1 1;
+			animation: draw var(--sweep) linear;
+		}
+		.opening .dot {
+			transform-origin: center;
+			animation: chase 240ms var(--ease-out) calc(var(--position) * var(--sweep) + 40ms) backwards;
+		}
+		.opening .ovulation, .opening .marker, .pulse {
+			transform-box: fill-box;
+			transform-origin: center;
+		}
+		.opening .ovulation { animation: land 240ms var(--spring) calc(var(--position) * var(--sweep)) backwards; }
+		.opening .marker { animation: land 300ms var(--spring) var(--sweep) backwards; }
+		.pulse { animation: ripple 300ms var(--ease-out) calc(var(--sweep) + 60ms); }
+
+		.opening .readout > :global(*) { animation: rise 280ms var(--ease-out) 100ms backwards; }
+		.opening .readout > :nth-child(2) { animation-delay: 200ms; }
+		.opening .readout > :nth-child(3) { animation-delay: 280ms; }
+		.opening .readout > button:last-child { animation-delay: 380ms; }
+	}
+	@keyframes draw { from { stroke-dashoffset: 1; } }
+	@keyframes chase {
+		from { opacity: 0; transform: rotate(-24deg) scale(.94); }
+		30% { opacity: 1; }
+	}
+	@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+	@keyframes land {
+		from { opacity: 0; transform: scale(.9); }
+		40% { opacity: 1; transform: scale(1.07); }
+	}
+	@keyframes ripple {
+		from { opacity: .42; }
+		to { opacity: 0; transform: scale(1.55); }
+	}
 </style>
