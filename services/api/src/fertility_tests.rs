@@ -12,7 +12,7 @@ use tokio_postgres::types::Type;
 use tokio_postgres::{Client, Row, Transaction};
 use uuid::Uuid;
 
-const RESULT_COL: &str = "test_logs.result_enc";
+pub(crate) const RESULT_COL: &str = "test_logs.result_enc";
 const MAX_RANGE_DAYS: i64 = 400;
 
 /// Live test logs with `from <= date <= to`, oldest first.

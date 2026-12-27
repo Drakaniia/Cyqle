@@ -14,7 +14,7 @@ use tokio_postgres::types::Type;
 use tokio_postgres::{Client, Row, Transaction};
 use uuid::Uuid;
 
-const COLUMN: &str = "day_logs.data_enc";
+pub(crate) const COLUMN: &str = "day_logs.data_enc";
 /// The widest range one `GET` serves: about 13 months of logs.
 const MAX_RANGE_DAYS: i64 = 400;
 const MAX_SYMPTOMS: usize = 100;

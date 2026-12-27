@@ -14,9 +14,9 @@ use tokio_postgres::types::Type;
 use tokio_postgres::{Client, Row, Transaction};
 use uuid::Uuid;
 
-const TEMP_COL: &str = "bbt_logs.temp_enc";
-const TIME_COL: &str = "bbt_logs.time_enc";
-const DISTURBED_COL: &str = "bbt_logs.disturbed_enc";
+pub(crate) const TEMP_COL: &str = "bbt_logs.temp_enc";
+pub(crate) const TIME_COL: &str = "bbt_logs.time_enc";
+pub(crate) const DISTURBED_COL: &str = "bbt_logs.disturbed_enc";
 const MAX_RANGE_DAYS: i64 = 400;
 const MIN_CELSIUS: f64 = 34.0;
 const MAX_CELSIUS: f64 = 42.0;

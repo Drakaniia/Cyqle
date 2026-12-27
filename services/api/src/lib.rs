@@ -2,6 +2,7 @@
 //! builds on the host so tests run against a real Postgres in CI.
 
 pub mod auth;
+pub mod backup;
 pub mod bbt;
 pub mod catalog;
 pub mod crypto;

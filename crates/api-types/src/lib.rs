@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+mod backup;
 mod data_rights;
 mod fertility;
 mod modes;
@@ -12,6 +13,7 @@ mod reminders;
 mod sharing;
 mod tracking;
 
+pub use backup::*;
 pub use data_rights::*;
 pub use fertility::*;
 pub use modes::*;

@@ -48,6 +48,7 @@ pub async fn route(req: &mut Request, env: &Env, segments: &[&str]) -> Option<Ap
             | (Method::Get, ["v1", "catalog", "symptoms"])
             | (Method::Get, ["v1", "predictions"])
             | (Method::Get, ["v1", "snapshot"])
+            | (Method::Put, ["v1", "tracking-backup"])
     ) || is_partner_proxy(&method, segments);
     if !known {
         return None;
@@ -114,6 +115,16 @@ async fn handle(
         (user, segments.to_vec())
     };
     let reply = match (&method, effective.as_slice()) {
+        (Method::Put, ["v1", "tracking-backup"]) => {
+            let bytes = json_body_bytes(req).await?;
+            if bytes.len() > api_types::MAX_BACKUP_BYTES {
+                return Err(ApiError::client(413, "Backup Too Large"));
+            }
+            let body = serde_json::from_slice(&bytes)
+                .map_err(|_| ApiError::client(400, "Invalid Backup"))?;
+            let idem = idempotency(req, &bytes)?;
+            crate::backup::replace(&mut client, &keys, user, idem.as_ref(), body).await?
+        }
         (Method::Get, ["v1", "me"]) => {
             let (profile, version) = me::get(&mut client, &keys, user).await?;
             return with_etag(json(&profile)?, version);

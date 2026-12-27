@@ -195,8 +195,8 @@ pub(crate) async fn sync_from_flow(
             Ok(())
         }
         api_types::FlowCycleAction::Update { id, start, end } => {
-            let cid = Uuid::try_parse(&id)
-                .map_err(|e| ApiError::Internal(format!("cycles.id: {e}")))?;
+            let cid =
+                Uuid::try_parse(&id).map_err(|e| ApiError::Internal(format!("cycles.id: {e}")))?;
             tx.execute_typed(
                 "update cycles set start_date = $2, end_date = $3, version = version + 1 \
                  where id = $1 and user_id = $4 and deleted_at is null",
