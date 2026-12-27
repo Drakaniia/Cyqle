@@ -131,6 +131,7 @@
 		inset: auto 0 0;
 		height: var(--nav-height);
 		background: linear-gradient(transparent, var(--bg) 80%);
+		pointer-events: none;
 	}
 	.panel {
 		touch-action: pan-y;
