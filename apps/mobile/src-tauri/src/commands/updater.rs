@@ -137,8 +137,10 @@ fn is_newer(remote: &str, current: &str) -> bool {
 fn parse_sha256_sum(contents: &str, asset_name: &str) -> Option<String> {
     for line in contents.lines() {
         let mut cols = line.split_whitespace();
-        let hash = cols.next()?;
-        let name = cols.next()?.trim_start_matches('*');
+        let (Some(hash), Some(name)) = (cols.next(), cols.next()) else {
+            continue;
+        };
+        let name = name.trim_start_matches('*');
         if name == asset_name && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Some(hash.to_ascii_lowercase());
         }
@@ -191,7 +193,11 @@ fn update_cache_path(app: &AppHandle, asset_name: &str) -> Result<PathBuf> {
     Ok(dir.join(asset_name))
 }
 
-fn no_update(current_version: String, latest_version: String, published_at: Option<String>) -> UpdateInfo {
+fn no_update(
+    current_version: String,
+    latest_version: String,
+    published_at: Option<String>,
+) -> UpdateInfo {
     UpdateInfo {
         current_version,
         latest_version,
@@ -205,10 +211,21 @@ fn no_update(current_version: String, latest_version: String, published_at: Opti
     }
 }
 
-fn manifest_to_update_info(manifest: ReleaseManifest, current_version: String) -> Result<UpdateInfo> {
-    let latest_version = manifest.version.trim().trim_start_matches(['v', 'V']).to_string();
+fn manifest_to_update_info(
+    manifest: ReleaseManifest,
+    current_version: String,
+) -> Result<UpdateInfo> {
+    let latest_version = manifest
+        .version
+        .trim()
+        .trim_start_matches(['v', 'V'])
+        .to_string();
     if !is_newer(&latest_version, &current_version) {
-        return Ok(no_update(current_version, latest_version, manifest.published_at));
+        return Ok(no_update(
+            current_version,
+            latest_version,
+            manifest.published_at,
+        ));
     }
 
     let asset = safe_asset_name(&manifest.asset_name)?;
@@ -237,9 +254,6 @@ fn classify_check_status(status: reqwest::StatusCode, rate_limit_remaining: Opti
     {
         return Error::Api("Update Rate Limited".into());
     }
-    if status == reqwest::StatusCode::FORBIDDEN {
-        return Error::Api("Update Rate Limited".into());
-    }
     Error::Api("Update Check Failed".into())
 }
 
@@ -260,7 +274,10 @@ async fn check_manifest(
         return Err(Error::Api("Update Check Failed".into()));
     }
     let manifest: ReleaseManifest = resp.json().await?;
-    Ok(Some(manifest_to_update_info(manifest, current_version.to_owned())?))
+    Ok(Some(manifest_to_update_info(
+        manifest,
+        current_version.to_owned(),
+    )?))
 }
 
 #[tauri::command]
@@ -296,7 +313,11 @@ pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo> {
     let latest_version = release.tag_name.trim_start_matches(['v', 'V']).to_string();
 
     if release.draft || release.prerelease || !is_newer(&latest_version, &current_version) {
-        return Ok(no_update(current_version, latest_version, release.published_at));
+        return Ok(no_update(
+            current_version,
+            latest_version,
+            release.published_at,
+        ));
     }
 
     let apk = release
@@ -307,7 +328,11 @@ pub async fn check_for_update(app: AppHandle) -> Result<UpdateInfo> {
     let checksum = release.assets.iter().find(|a| a.name == CHECKSUM_ASSET);
 
     let (Some(apk), Some(checksum)) = (apk, checksum) else {
-        return Ok(no_update(current_version, latest_version, release.published_at));
+        return Ok(no_update(
+            current_version,
+            latest_version,
+            release.published_at,
+        ));
     };
 
     Ok(UpdateInfo {
@@ -447,7 +472,7 @@ mod tests {
     #[test]
     fn parses_sha256_manifest() {
         let hash = "a".repeat(64);
-        let text = format!("{hash}  cyqle-v0.2.0-android-arm64.apk\n");
+        let text = format!("\nmalformed\n{hash}  cyqle-v0.2.0-android-arm64.apk\n");
         assert_eq!(
             parse_sha256_sum(&text, "cyqle-v0.2.0-android-arm64.apk").as_deref(),
             Some(hash.as_str())
@@ -470,7 +495,9 @@ mod tests {
             release_notes: "Fixes updater".into(),
             published_at: Some("2026-12-26T15:00:00Z".into()),
             asset_name: "cyqle-v0.1.13-android-arm64.apk".into(),
-            download_url: format!("{TRUSTED_RELEASE_PREFIX}v0.1.13/cyqle-v0.1.13-android-arm64.apk"),
+            download_url: format!(
+                "{TRUSTED_RELEASE_PREFIX}v0.1.13/cyqle-v0.1.13-android-arm64.apk"
+            ),
             checksum_url: format!("{TRUSTED_RELEASE_PREFIX}v0.1.13/SHA256SUMS.txt"),
             size_bytes: Some(12345),
         };
@@ -495,6 +522,8 @@ mod tests {
     fn classifies_rate_limit_statuses() {
         let err = classify_check_status(reqwest::StatusCode::FORBIDDEN, Some("0"));
         assert!(matches!(err, Error::Api(m) if m == "Update Rate Limited"));
+        let err = classify_check_status(reqwest::StatusCode::FORBIDDEN, Some("10"));
+        assert!(matches!(err, Error::Api(m) if m == "Update Check Failed"));
         let err = classify_check_status(reqwest::StatusCode::TOO_MANY_REQUESTS, None);
         assert!(matches!(err, Error::Api(m) if m == "Update Rate Limited"));
         let err = classify_check_status(reqwest::StatusCode::INTERNAL_SERVER_ERROR, None);
