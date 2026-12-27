@@ -228,7 +228,10 @@ pub(crate) fn forecast(input: &Input, today: Date) -> Option<Forecast> {
                     (
                         peak_mucus,
                         OvulationSource::Mucus,
-                        ((peak_mucus - 5.days()).min(first_mucus), peak_mucus + 1.days()),
+                        (
+                            (peak_mucus - 5.days()).min(first_mucus),
+                            peak_mucus + 1.days(),
+                        ),
                         true,
                     )
                 } else {
