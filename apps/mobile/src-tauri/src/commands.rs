@@ -1,6 +1,7 @@
 //! Typed IPC commands, the webview's only way out (spec §4.2, §8.3). Each is listed in
 //! `build.rs` and granted in `capabilities/default.json`.
 
+pub mod backup;
 pub mod data_rights;
 pub mod export;
 pub mod google_photo;

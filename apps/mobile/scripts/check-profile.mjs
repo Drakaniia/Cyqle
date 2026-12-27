@@ -22,6 +22,17 @@ function mockCore({ signedIn, offline }) {
 				case 'get_discreet_status': return { secureScreen: false, icon: 'default' };
 				case 'launch_state': return { signedIn, guest: !signedIn, lifeStage: 'period' };
 				case 'get_me': return structuredClone(me);
+				case 'pick_backup': return 'CYQLE/1/plain\nexample';
+				case 'export_backup': return args.password === null;
+				case 'import_backup':
+					if (args.confirmOwner !== null) {
+						if (args.confirmOwner !== me.id) throw new Error('Wrong backup owner');
+						window.restored = true;
+					}
+					return {
+						owner: me.id, created_at: '2025-04-01T00:00:00Z', periods: 2, daily_logs: 3,
+						temperatures: 0, tests: 1, stages: 1, pregnancies: 0, typical_length: 28
+					};
 				case 'get_tracking': return {
 					me: structuredClone(me), today: '2026-12-25', current_mode: 'period', prediction: 'Empty',
 					cycles: [], logs: [], bbt: [], tests: [], life_stages: [], symptom_by_phase: [],
@@ -84,6 +95,30 @@ async function run(browser, url, options) {
 	await button('Profile').tap();
 	await button('Edit profile').waitFor();
 	await fits();
+	await open(/Backup and restore/);
+	await button('Export backup').tap();
+	assert.ok(await button('Save protected backup').isDisabled());
+	await dialog.getByLabel('Backup password').fill('test password');
+	await dialog.getByLabel('Confirm password').fill('test password');
+	assert.ok(await button('Save protected backup').isEnabled());
+	await dialog.getByRole('checkbox').uncheck();
+	await dialog.getByRole('alert').waitFor();
+	await button('Save without encryption').tap();
+	await dialog.getByText('Backup saved.').waitFor();
+	if (options.signedIn && options.offline) {
+		assert.ok(await button('Import .cyqle file').isDisabled());
+	} else {
+		await button('Import .cyqle file').tap();
+		await dialog.getByText('28 days').waitFor();
+		await fits();
+		await button('Cancel').tap();
+		assert.ok(!await page.evaluate(() => window.restored));
+		await button('Import .cyqle file').tap();
+		await button('Replace all tracking data').tap();
+		await dialog.getByText('Tracking data restored.').waitFor();
+		assert.ok(await page.evaluate(() => window.restored));
+	}
+	await back();
 	await open(/Privacy and data/);
 	await dialog.getByText('Diagnostics').waitFor();
 	assert.equal(await dialog.getByText('Delete account', { exact: true }).count(), +options.signedIn);

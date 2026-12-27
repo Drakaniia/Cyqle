@@ -100,7 +100,24 @@ export type CoreError =
 	| { kind: 'unsupported'; message: string }
 	| { kind: 'internal'; message: string };
 
+export interface BackupPreview {
+	owner: string;
+	created_at: string;
+	periods: number;
+	daily_logs: number;
+	temperatures: number;
+	tests: number;
+	stages: number;
+	pregnancies: number;
+	typical_length: number | null;
+	sync_pending: boolean;
+}
+
 export const core = {
+	exportBackup: (password: string | null) => invoke<boolean>('export_backup', { password }),
+	pickBackup: () => invoke<string | null>('pick_backup'),
+	importBackup: (file: string, password: string | null, confirmOwner: string | null) =>
+		invoke<BackupPreview>('import_backup', { file, password, confirmOwner }),
 	launchState: () => invoke<Launch>('launch_state'),
 	enterGuestMode: () => invoke<void>('enter_guest_mode'),
 	requestCode: (email: string) => invoke<void>('request_code', { email }),

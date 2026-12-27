@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.provider.OpenableColumns
 import android.view.WindowManager
 import android.webkit.WebView
 import androidx.activity.result.ActivityResult
@@ -20,6 +21,14 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import java.io.File
+import java.io.ByteArrayOutputStream
+import kotlin.concurrent.thread
+
+@InvokeArg
+class BackupArgs {
+    lateinit var content: String
+    lateinit var name: String
+}
 
 @InvokeArg
 class SecureArgs {
@@ -131,6 +140,85 @@ class PrivacyPlugin(private val activity: Activity) : Plugin(activity) {
             put("secureScreen", prefs.getBoolean(SECURE, false))
             put("icon", prefs.getString(ICON, "default") ?: "default")
         })
+    }
+
+    @Command
+    fun saveBackup(invoke: Invoke) {
+        val args = invoke.parseArgs(BackupArgs::class.java)
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE, args.name)
+        }
+        launchPicker(invoke, intent, "onSaveBackup")
+    }
+
+    @Command
+    fun openBackup(invoke: Invoke) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        launchPicker(invoke, intent, "onOpenBackup")
+    }
+
+    private fun launchPicker(invoke: Invoke, intent: Intent, callback: String) {
+        activity.runOnUiThread {
+            try {
+                startActivityForResult(invoke, intent, callback)
+            } catch (_: Exception) {
+                invoke.reject("Document picker unavailable")
+            }
+        }
+    }
+
+    @ActivityCallback
+    fun onSaveBackup(invoke: Invoke, result: ActivityResult) {
+        withDocument(invoke, result) { uri ->
+            val args = invoke.parseArgs(BackupArgs::class.java)
+            checkNotNull(activity.contentResolver.openOutputStream(uri, "wt")).use {
+                it.write(args.content.toByteArray())
+            }
+            ""
+        }
+    }
+
+    @ActivityCallback
+    fun onOpenBackup(invoke: Invoke, result: ActivityResult) {
+        withDocument(invoke, result) { uri ->
+            val output = ByteArrayOutputStream()
+            checkNotNull(activity.contentResolver.openInputStream(uri)).use { input ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    require(output.size() + count <= 12 * 1024 * 1024)
+                    output.write(buffer, 0, count)
+                }
+            }
+            output.toString("UTF-8")
+        }
+    }
+
+    private fun withDocument(invoke: Invoke, result: ActivityResult, action: (Uri) -> String) {
+        val uri = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || uri == null) {
+            invoke.resolve(JSObject())
+            return
+        }
+        thread {
+            try {
+                require(uri.scheme == "content")
+                val name = activity.contentResolver.query(
+                    uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                )?.use { if (it.moveToFirst()) it.getString(0) else null }
+                require(name?.endsWith(".cyqle", ignoreCase = true) == true)
+                val content = action(uri)
+                invoke.resolve(JSObject().apply { put("content", content) })
+            } catch (_: Exception) {
+                invoke.reject("Backup file unavailable")
+            }
+        }
     }
 
     /** Opens the Android share sheet for a file inside the app cache dir (Epic 6.2, spec §3.9). */

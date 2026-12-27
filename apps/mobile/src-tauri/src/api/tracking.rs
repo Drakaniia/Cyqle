@@ -13,6 +13,18 @@ use jiff::civil::Date;
 use reqwest::{Response, StatusCode};
 
 impl Api {
+    pub async fn replace_tracking(
+        &self,
+        token: &str,
+        data: &api_types::TrackingBackup,
+    ) -> Result<Option<()>> {
+        let req = self.0.put(super::url("/v1/tracking-backup")).json(data);
+        match self.send(req, token).await? {
+            Some(resp) => ok(resp).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
     pub async fn snapshot(&self, token: &str, since: i64) -> Result<Option<Snapshot>> {
         let req = self
             .0

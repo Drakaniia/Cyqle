@@ -26,6 +26,11 @@ pub const GOOGLE_PICTURE: &str = "google_picture";
 pub const DISCREET_NOTIF_KEY: &str = "discreet_notifications";
 
 impl Cache {
+    #[cfg(test)]
+    pub(crate) fn connection(&self) -> &Connection {
+        &self.0
+    }
+
     /// Opens or creates the cache at `path`. A wrong key fails here, not on a later read.
     pub fn open(path: &Path, key: &[u8; 32]) -> Result<Self> {
         let conn = Connection::open(path)?;

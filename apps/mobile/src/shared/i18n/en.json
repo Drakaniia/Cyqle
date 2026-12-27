@@ -55,6 +55,8 @@
 	"profile.signedIn": "Signed in to Cyqle",
 	"profile.sync": "Sign in to sync across devices.",
 	"profile.settings": "Cycle settings",
+	"profile.backup": "Backup and restore",
+	"profile.backupHint": "Export or import a .cyqle file",
 	"profile.units": "Cycle length and temperature",
 	"profile.edit": "Edit profile",
 	"profile.local": "Saved on this device",

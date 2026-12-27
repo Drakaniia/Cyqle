@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Archive from '@lucide/svelte/icons/archive';
 	import Bell from '@lucide/svelte/icons/bell';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Download from '@lucide/svelte/icons/download';
@@ -24,6 +25,7 @@
 		onOpenMode,
 		onOpenReminders,
 		onOpenSettings,
+		onOpenBackup,
 		onOpenRegion,
 		onOpenSharing,
 		onOpenPrivacy,
@@ -36,6 +38,7 @@
 		onOpenMode: () => void;
 		onOpenReminders: () => void;
 		onOpenSettings: () => void;
+		onOpenBackup?: () => void;
 		onOpenRegion: () => void;
 		onOpenSharing: () => void;
 		onOpenPrivacy: () => void;
@@ -82,6 +85,7 @@
 					color: 'blush'
 				},
 				{ icon: ShieldCheck, name: t('profile.privacy', undefined, locale), hint: t(signedIn ? 'profile.controls' : 'profile.guestControls', undefined, locale), open: onOpenPrivacy, color: 'lilac' },
+				...(onOpenBackup ? [{ icon: Archive, name: t('profile.backup', undefined, locale), hint: t('profile.backupHint', undefined, locale), open: onOpenBackup, color: 'blush' }] : []),
 				{
 					icon: Download,
 					name: t('update.rowTitle', undefined, locale),

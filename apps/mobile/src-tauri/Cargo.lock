@@ -600,6 +600,7 @@ dependencies = [
  "jiff",
  "log",
  "reqwest",
+ "ring",
  "rusqlite",
  "rustls",
  "serde",

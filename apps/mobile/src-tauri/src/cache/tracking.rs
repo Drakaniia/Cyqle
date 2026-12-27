@@ -52,6 +52,12 @@ impl Cache {
     /// whatever was cached.
     pub fn apply(&self, since: i64, snap: &Snapshot) -> Result<()> {
         let tx = self.0.unchecked_transaction()?;
+        Self::apply_page(&tx, since, snap)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn apply_page(tx: &rusqlite::Transaction<'_>, since: i64, snap: &Snapshot) -> Result<()> {
         if since == 0 {
             tx.execute_batch(
                 "delete from cycles; delete from day_logs; delete from bbt_logs; \
@@ -129,6 +135,35 @@ impl Cache {
             "insert or replace into kv (key, value) values (?1, ?2)",
             params![SYNC_REV, snap.rev.to_string()],
         )?;
+        Ok(())
+    }
+
+    pub fn restore_guest(&self, data: api_types::TrackingBackup) -> Result<()> {
+        let tx = self.0.unchecked_transaction()?;
+        if self.get(super::GUEST_MODE)?.is_none() || self.get(super::REFRESH_TOKEN)?.is_some() {
+            return Err(Error::SignedOut);
+        }
+        let today = crate::commands::settings::today(Some(&self.guest_me()?));
+        data.validate(today)
+            .map_err(|message| Error::Api(message.into()))?;
+        self.patch_guest_me(&api_types::MePatch {
+            units: Some(data.units),
+            typical_cycle_length: Some(data.typical_cycle_length),
+            luteal_length: Some(data.luteal_length),
+            ..Default::default()
+        })?;
+        self.set(super::LIFE_STAGE, &to_json(&data.mode(today))?)?;
+        let snap = Snapshot {
+            cycles: data.cycles,
+            logs: data.logs,
+            bbt: data.bbt,
+            tests: data.tests,
+            life_stages: data.life_stages,
+            pregnancies: data.pregnancies,
+            reminders: self.reminders()?,
+            ..Default::default()
+        };
+        Self::apply_page(&tx, 0, &snap)?;
         tx.commit()?;
         Ok(())
     }

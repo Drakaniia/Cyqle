@@ -169,6 +169,40 @@ pub fn set_app_icon<R: Runtime>(app: &AppHandle<R>, icon: AppIcon) -> Result<()>
     }
 }
 
+/// A save returns an empty string, an open returns the file, and cancellation returns None.
+pub async fn backup_document<R: Runtime>(
+    app: &AppHandle<R>,
+    content: Option<String>,
+) -> Result<Option<String>> {
+    #[cfg(target_os = "android")]
+    {
+        #[derive(serde::Deserialize)]
+        struct Document {
+            content: Option<String>,
+        }
+        let handle = &app.state::<Privacy<R>>().0;
+        let (command, args) = match content {
+            Some(file) => (
+                "saveBackup",
+                serde_json::json!({"content":file,"name":format!("Cyqle-{}.cyqle",jiff::Zoned::now().date())}),
+            ),
+            None => ("openBackup", serde_json::json!({})),
+        };
+        handle
+            .run_mobile_plugin_async::<Document>(command, args)
+            .await
+            .map(|r| r.content)
+            .map_err(|_| {
+                Error::Api("Could not access the file. Choose a .cyqle backup under 12 MB.".into())
+            })
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, content);
+        Err(Error::Unsupported("Backup files require Android.".into()))
+    }
+}
+
 /// Opens the native Android share sheet for a file in the app cache dir (Epic 6.2).
 pub fn share_file<R: Runtime>(
     app: &AppHandle<R>,

@@ -19,6 +19,7 @@
 	import SharingSheet from '#features/partner-sharing/SharingSheet.svelte';
 	import PartnerBanner from '#features/partner-sharing/PartnerBanner.svelte';
 	import PrivacySheet from '#features/privacy/PrivacySheet.svelte';
+	import BackupSheet from '#features/backup/BackupSheet.svelte';
 	import EditProfileSheet from '#features/profile-settings/EditProfileSheet.svelte';
 	import RegionSheet from '#features/profile-settings/RegionSheet.svelte';
 	import TransferProfileSheet from '#features/profile-settings/TransferProfileSheet.svelte';
@@ -54,7 +55,7 @@
 		onExitPartnerControl?: () => void;
 	} = $props();
 
-	type ActiveSheet = 'edit' | 'mode' | 'settings' | 'region' | 'reminders' | 'sharing' | 'privacy';
+	type ActiveSheet = 'edit' | 'mode' | 'settings' | 'region' | 'reminders' | 'sharing' | 'privacy' | 'backup';
 	let sheet = $state<ActiveSheet | null>(null);
 	let sharing = $state<SharingSheet>();
 	let calendar = $state<CalendarScreen>();
@@ -172,6 +173,7 @@
 				onOpenRegion={() => (sheet = 'region')}
 				onOpenSharing={() => (sheet = 'sharing')}
 				onOpenPrivacy={() => (sheet = 'privacy')}
+				onOpenBackup={onExitPartnerControl ? undefined : () => (sheet = 'backup')}
 				onOpenSettings={() => (sheet = 'settings')}
 				{onSignIn}
 				{onSignOut}
@@ -209,6 +211,9 @@
 		{onSaved}
 		onClose={closeSheet}
 	/>
+{/if}
+{#if sheet === 'backup' && !onExitPartnerControl}
+	<BackupSheet {signedIn} {locale} onClose={closeSheet} {onSaved} />
 {/if}
 <FertilitySettingsSheet
 	open={sheet === 'settings'}
