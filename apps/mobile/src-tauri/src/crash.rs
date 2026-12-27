@@ -67,9 +67,13 @@ pub fn sanitize_message(input: &str) -> String {
             continue;
         }
         let lower = raw.to_ascii_lowercase();
-        if lower == "bearer" || lower.starts_with("bearer:") {
+        if lower == "bearer" || lower == "bearer:" {
             tokens.push("Bearer".to_owned());
             redact_next = true;
+            continue;
+        }
+        if lower.starts_with("bearer:") {
+            tokens.push("Bearer [redacted]".to_owned());
             continue;
         }
         if raw.contains('@')
@@ -129,6 +133,10 @@ mod tests {
         assert!(!out.contains("eyJhbGciOi"));
         assert!(!out.contains("12345678"));
         assert!(out.contains("failed for [redacted]"));
+        assert_eq!(
+            sanitize_message("auth Bearer:secret123 ok"),
+            "auth Bearer [redacted] ok"
+        );
     }
 
     #[test]
