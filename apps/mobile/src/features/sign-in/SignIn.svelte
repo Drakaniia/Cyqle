@@ -7,14 +7,12 @@
 
 	let {
 		onSignedIn,
-		onSkip,
 		onBack,
 		backLabel,
 		partner = false,
 		fromOnboarding = false
 	}: {
 		onSignedIn: () => Promise<void> | void;
-		onSkip?: () => Promise<void> | void;
 		onBack?: () => void;
 		backLabel?: string;
 		partner?: boolean;
@@ -128,13 +126,6 @@
 			await core.signInWithGoogle();
 			await onSignedIn();
 		});
-
-	const skip = () =>
-		run(async () => {
-			if (onSkip) {
-				await onSkip();
-			}
-		});
 </script>
 
 <main class="screen">
@@ -188,11 +179,6 @@
 		<button class="btn wide" type="button" disabled={busy} onclick={google}>
 			Continue with Google
 		</button>
-		{#if onSkip}
-			<button class="btn wide" type="button" disabled={busy} onclick={skip}>
-				Skip for now
-			</button>
-		{/if}
 		{#if onBack && backLabel}
 			<button class="link" type="button" disabled={busy} onclick={back}>
 				<ArrowLeft size={17}/> {backLabel}

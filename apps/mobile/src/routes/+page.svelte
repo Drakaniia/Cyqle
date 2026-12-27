@@ -252,20 +252,6 @@
 		await enterHome();
 	}
 
-	async function handleSkipSignIn() {
-		await core.enterGuestMode();
-		guest = true;
-		if (pendingOnboarding) {
-			const pending = pendingOnboarding;
-			pendingOnboarding = null;
-			await core.setLifeStage(pending.stage);
-			if (pending.lastStart !== null || pending.typicalLength !== null) {
-				await trackingStore.saveCycleBasics(pending.lastStart, pending.typicalLength);
-			}
-		}
-		await enterHome();
-	}
-
 	async function loadMe() {
 		try {
 			me = await core.getMe();
@@ -361,7 +347,6 @@
 		bind:this={signIn}
 		fromOnboarding={pendingOnboarding !== null}
 		onSignedIn={handleSignedIn}
-		onSkip={!partner && !signedIn && !guest && (!setupStarted || pendingOnboarding) ? handleSkipSignIn : undefined}
 		backLabel={guest ? 'Back to profile' : undefined}
 		onBack={guest || !signedIn ? returnFromSignIn : undefined}
 	/>
