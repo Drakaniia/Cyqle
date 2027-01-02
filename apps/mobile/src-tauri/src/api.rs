@@ -4,6 +4,9 @@ mod data_rights;
 mod sharing;
 mod tracking;
 
+#[cfg(test)]
+mod auth_tests;
+
 use crate::error::{Error, Result};
 use api_types::{Me, Platform, Problem, TokenPair};
 use base64::Engine;
@@ -237,10 +240,25 @@ impl Api {
     }
 
     async fn finish_neon_sign_in(&self, resp: Response) -> Result<TokenPair> {
+        let session_token = Self::neon_session(resp).await?;
+        self.refresh(&session_token).await
+    }
+
+    async fn neon_session(resp: Response) -> Result<String> {
         if !resp.status().is_success() {
             return Err(neon_problem(resp).await);
         }
-        let header_token = extract_session_token(&resp);
+        // The JSON token can be unsigned. Preserve Neon's signed cookie verbatim
+        // for the initial /token exchange, subsequent refreshes and sign-out.
+        if let Some(cookie) = neon_session_cookie(&resp) {
+            return Ok(cookie);
+        }
+        let header_token = resp
+            .headers()
+            .get("set-auth-token")
+            .and_then(|v| v.to_str().ok())
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
         let body: NeonAuthResponse = resp.json().await.unwrap_or(NeonAuthResponse {
             token: None,
             url: None,
@@ -252,11 +270,10 @@ impl Api {
         {
             return Err(Error::Api("Google Sign-In Redirect Unsupported".into()));
         }
-        let session_token = body
-            .token
+        body.token
+            .filter(|s| !s.is_empty())
             .or(header_token)
-            .ok_or_else(|| Error::internal("Neon Auth did not return a session token"))?;
-        self.refresh(&session_token).await
+            .ok_or_else(|| Error::internal("Neon Auth did not return a session token"))
     }
 
     /// The account settings and their version (the `ETag`, for `PATCH /v1/me`).
@@ -329,22 +346,14 @@ fn neon_url(path: &str) -> String {
     format!("{}{path}", NEON_AUTH_URL.trim_end_matches('/'))
 }
 
-fn extract_session_token(resp: &Response) -> Option<String> {
-    if let Some(tok) = resp
-        .headers()
-        .get("set-auth-token")
-        .and_then(|v| v.to_str().ok())
-        .filter(|s| !s.is_empty())
-    {
-        return Some(tok.to_string());
-    }
+fn neon_session_cookie(resp: &Response) -> Option<String> {
     for value in resp.headers().get_all("set-cookie") {
         let Ok(cookie) = value.to_str() else {
             continue;
         };
         if let Some(rest) = cookie.split(';').next()
             && let Some((name, val)) = rest.split_once('=')
-            && name.contains("session_token")
+            && (name == "session_token" || name.ends_with(".session_token"))
             && !val.is_empty()
         {
             return Some(rest.to_string());
