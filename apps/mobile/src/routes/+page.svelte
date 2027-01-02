@@ -381,7 +381,7 @@
 <style>
 	@media (prefers-reduced-motion: no-preference) {
 		.restore { animation: restore var(--slide); }
-		.restore :global(.question.arrive) { animation: none; }
+		.restore :global(.question) { animation: none; }
 		@keyframes restore { from { transform: translateX(-20%); opacity: 0; } }
 	}
 </style>

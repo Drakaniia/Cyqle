@@ -48,28 +48,42 @@
 	<h1>{t('onboarding.length')}</h1>
 	<p class="muted">{t('onboarding.lengthHelp')}</p>
 	<div class="length">
-		<button class="icon-btn" aria-label="One day less" disabled={(length ?? 28) <= 18} onclick={() => length = Math.min(60, Math.floor(length ?? 28) - 1)}><Minus/></button>
-		<label><input aria-label={t('onboarding.cycle.typicalLength')} type="number" inputmode="numeric" min="18" max="60" placeholder="–" bind:value={length} />days</label>
-		<button class="icon-btn" aria-label="One day more" disabled={(length ?? 28) >= 60} onclick={() => length = Math.max(18, Math.floor(length ?? 28) + 1)}><Plus/></button>
+		<button class="icon-btn" aria-label="One day less" disabled={(length ?? 28) <= 18} onclick={() => length = (length ?? 28) - 1}><Minus/></button>
+		<div class="ruler">
+			<input aria-label={t('onboarding.cycle.typicalLength')} aria-valuetext={length ? `${length} days` : 'Not set'}
+				type="range" min="18" max="60" step="1" value={length ?? 28}
+				oninput={(event) => length = Number(event.currentTarget.value)} />
+			<div class="numbers" aria-hidden="true"><span>18</span><span>39</span><span>60</span></div>
+		</div>
+		<button class="icon-btn" aria-label="One day more" disabled={(length ?? 28) >= 60} onclick={() => length = (length ?? 28) + 1}><Plus/></button>
 	</div>
-	{#if length !== undefined && (!Number.isInteger(length) || length < 18 || length > 60)}
-		<p class="error" role="alert">Enter a whole number between 18 and 60.</p>
-	{:else}
-		<p class="muted">{t('onboarding.lengthSkip')}</p>
-	{/if}
+	<p class="muted">{t('onboarding.lengthSkip')}</p>
 {/if}
 
 <style>
 	.month, .length { display: flex; justify-content: space-between; align-items: center; }
-	.month { margin-top: 14px; }
+	.month { margin-top: 4px; }
 	.icon-btn { background: var(--surface); }
 	.dates { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px 0; text-align: center; }
 	.dates span { color: var(--muted); font-size: .82rem; }
 	.dates button { width: min(100%, 44px); margin: auto; height: 44px; border-radius: 50%; font-weight: 580; }
 	.dates button.today { background: var(--butter); color: #211d2b; }
-	.dates button[aria-pressed=true] { background: var(--text); color: var(--bg); animation: pop 320ms var(--spring); }
-	.length { margin-block: clamp(12px, 4dvh, 48px); gap: 12px; }
-	.length label { display: grid; place-content: center; text-align: center; border-radius: 50%; background: var(--blush); aspect-ratio: 1; max-width: 208px; min-width: 0; }
-	.length input { background: transparent; border: 0; padding: 0; text-align: center; font-size: 4.25rem; font-weight: 700; line-height: 1; appearance: textfield; }
-	input::-webkit-inner-spin-button { appearance: none; }
+	.dates button[aria-pressed=true] { background: var(--accent); color: var(--accent-text); animation: pop 320ms var(--spring); }
+	.length { gap: 10px; margin-block: 12px; }
+	.ruler { flex: 1; position: relative; }
+	.numbers { position: absolute; inset: 100% 6px auto; display: flex; justify-content: space-between; color: var(--muted); font-size: .8rem; }
+	.ruler input[type=range] {
+		display: block; cursor: grab; appearance: none; width: 100%; padding: 0; margin: 0;
+		border: none; touch-action: none; background: transparent;
+	}
+	.ruler input:active { cursor: grabbing; }
+	input::-webkit-slider-runnable-track {
+		height: 21px;
+		background: repeating-linear-gradient(to right, var(--muted) 0 1px, transparent 1px calc(100% / 42));
+	}
+	input::-webkit-slider-thumb {
+		appearance: none; width: 16px; height: 38px; margin-top: -9px; border-radius: 12px;
+		background: var(--accent); box-shadow: 0 0 0 3px var(--bg);
+	}
+	@media (max-height: 740px) { .dates button { height: 40px; } }
 </style>
