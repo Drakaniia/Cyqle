@@ -42,6 +42,7 @@
 		"vite": "^8.3.8"
 	},
 	"dependencies": {
+		"@fontsource-variable/fraunces": "^6.0.3",
 		"@fontsource-variable/outfit": "^5.3.1",
 		"@lucide/svelte": "^1.94.0",
 		"@tauri-apps/api": "^2.13.0",

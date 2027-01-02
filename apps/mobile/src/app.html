@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#fff9f7" />
     <script>
       (function () {
         var mode = 'light';
@@ -27,7 +27,7 @@
         var scheme = document.querySelector('meta[name="color-scheme"]');
         if (scheme) scheme.setAttribute('content', mode === 'system' ? 'light dark' : resolved);
         var theme = document.querySelector('meta[name="theme-color"]');
-        if (theme) theme.setAttribute('content', resolved === 'dark' ? '#15131c' : '#ffffff');
+        if (theme) theme.setAttribute('content', resolved === 'dark' ? '#21161d' : '#fff9f7');
         if (window.CyqleAppearance && window.CyqleAppearance.setTheme) {
           window.CyqleAppearance.setTheme(resolved, mode);
         }

@@ -2,8 +2,8 @@ export type Appearance = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
 
 const STORAGE_KEY = 'cyqle.appearance';
-const DARK_BG = '#15131c';
-const LIGHT_BG = '#ffffff';
+const DARK_BG = '#21161d';
+const LIGHT_BG = '#fff9f7';
 
 declare global {
 	interface Window {
@@ -54,8 +54,9 @@ function syncDocument(mode: Appearance, resolved: ResolvedTheme): void {
 	}
 }
 
-let mode = $state<Appearance>(readStoredMode());
-let resolved = $state<ResolvedTheme>(resolveTheme(mode));
+const initialMode = readStoredMode();
+let mode = $state<Appearance>(initialMode);
+let resolved = $state<ResolvedTheme>(resolveTheme(initialMode));
 let initialized = false;
 
 export const appearance = {
