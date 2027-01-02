@@ -129,7 +129,12 @@
 </script>
 
 <main class="screen">
-	<Brand />
+	<header>
+		{#if (onBack && !backLabel) || step !== 'email'}
+			<button class="icon-btn" aria-label={t('common.back')} onclick={back} disabled={busy}><ArrowLeft size={21}/></button>
+		{/if}
+		<Brand/>
+	</header>
 	<div class="spacer"></div>
 	{#key step}
 	<div class="auth arrive" style:--travel={previous ? '-26px' : '26px'}>
@@ -137,7 +142,7 @@
 		<h1>{partner ? t('signIn.partnerTitle') : fromOnboarding ? 'Save your cycle profile' : 'Welcome to Cyqle'}</h1>
 		<p class="muted">
 			{partner ? t('signIn.partnerSubtitle') : fromOnboarding
-				? 'Sign in to save your setup and keep your cycle data safe across devices.'
+				? 'Sign in to save your choices and sync them across devices.'
 				: 'Sign in to keep your cycle data safe across devices.'}
 		</p>
 		<form
@@ -316,7 +321,16 @@
 </main>
 
 <style>
-	main { overflow: clip; }
+	main {
+		overflow: clip;
+		background: radial-gradient(ellipse 95% 38% at 50% 0%, var(--blush), transparent), var(--bg);
+	}
+	header { display: flex; align-items: center; gap: 10px; }
+	header button { background: var(--paper); }
+	:global([dir=rtl]) header :global(svg) { transform: scaleX(-1); }
+	h1 { font-size: clamp(2.15rem, 9.5vw, 2.8rem); }
+	.btn:not(.primary) { background: var(--paper); border: 1px solid var(--line); }
+	.otp-box.filled { animation: pop 260ms var(--spring); }
 	.auth { display: grid; gap: 14px; }
 	.otp { position: relative; }
 	.otp-input {

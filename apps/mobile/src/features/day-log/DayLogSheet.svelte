@@ -416,15 +416,16 @@
 	.log { gap: 24px; }
 	.log-head, .tag-row, .actions, summary { display: flex; align-items: center; gap: 10px; }
 	.log-head { justify-content: space-between; }
+	.log-head button { background: var(--surface); }
 	:global([dir=rtl]) .log-head :global(svg) { transform: scaleX(-1); }
 	h1 { font-size: 1.7rem; text-align: center; }
-	.log :global(h2), .label-head { font-size: 1.25rem; font-weight: 660; }
+	.log :global(h2), .label-head { font: 510 1.42rem var(--display); letter-spacing: -.035em; }
 	.log :global(.chips) { display: flex; flex-wrap: wrap; gap: 8px; }
 	.log :global(.chip) { min-height: 44px; padding: 8px 15px; background: var(--surface); border-radius: 24px; font-size: .93rem; font-weight: 510; display: inline-flex; align-items: center; gap: 5px; }
-	.log :global(.chip[aria-pressed=true]) { background: var(--lilac); box-shadow: inset 0 0 0 1.5px var(--text); font-weight: 610; }
+	.log :global(.chip[aria-pressed=true]) { background: var(--blush); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 570; animation: pop 260ms var(--spring); }
 	summary { list-style: none; font-weight: 610; padding: 16px; background: var(--ice); border-radius: 16px; cursor: pointer; }
 	summary::-webkit-details-marker { display: none; }
-	summary :global(svg:last-child) { margin-inline-start: auto; }
+	summary :global(svg:last-child) { margin-inline-start: auto; transition: transform 220ms var(--ease-out); }
 	details[open] summary :global(svg:last-child) { transform: rotate(180deg); }
 	details :global(.group) { margin-top: 20px; }
 	.conflict { padding: 16px; border-radius: var(--radius); background: var(--blush); }

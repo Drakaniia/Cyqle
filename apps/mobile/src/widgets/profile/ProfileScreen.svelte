@@ -183,14 +183,14 @@
 		gap: 14px;
 		width: 100%;
 		text-align: start;
-		background: var(--lilac);
+		background: linear-gradient(115deg, var(--blush), var(--lilac));
 		border-radius: 26px;
 		padding: 18px;
 		transition: transform 120ms var(--ease-out), background-color 140ms var(--ease-out);
 	}
 	.account:active { transform: scale(.985); }
 	.identity { min-width: 0; }
-	.identity h2 { font-size: 1.28rem; overflow-wrap: anywhere; }
+	.identity h2 { font-size: 1.5rem; overflow-wrap: anywhere; }
 	.identity p, .copy small {
 		display: block;
 		font-size: .88rem;
@@ -207,15 +207,15 @@
 	}
 	.group { display: grid; gap: 8px; }
 	.group-title {
-		font-size: .92rem;
-		font-weight: 650;
-		color: var(--muted);
+		font-size: 1.28rem;
+		font-weight: 490;
 		padding-inline: 4px;
 	}
 	.rows {
 		display: grid;
 		border-radius: 22px;
-		background: var(--surface);
+		background: var(--paper);
+		border: 1px solid var(--line);
 		overflow: hidden;
 	}
 	.row {
@@ -259,8 +259,9 @@
 		transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
 	}
 	.theme-option.active {
-		background: var(--text);
-		color: var(--bg);
+		background: var(--accent);
+		color: var(--accent-text);
+		animation: pop 300ms var(--spring);
 	}
 	.theme-option:focus-visible { outline-offset: -2px; }
 	.copy { min-width: 0; }
@@ -273,6 +274,6 @@
 		border-radius: 50%;
 	}
 	:global([dir=rtl]) .row > :global(svg) { transform: scaleX(-1); }
-	strong { font-weight: 630; font-size: 1rem; display: block; }
+	strong { font-weight: 560; font-size: 1rem; display: block; }
 	.action { margin-top: 4px; }
 </style>

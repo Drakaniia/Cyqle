@@ -76,7 +76,7 @@
 				<p class="muted">{t('home.period.ongoing', { start: formatShortDate(ongoing.start, locale) }, locale)}</p>
 			{/if}
 			<button class="btn primary period" disabled={busy || trackingStore.offline} onclick={togglePeriod}>
-				<Droplet size={19} fill="var(--rose)" stroke="var(--rose)"/>
+				<Droplet size={19} fill="currentColor"/>
 				{ongoing ? t('home.period.end') : t('home.period.start')}
 			</button>
 		{/if}
@@ -84,6 +84,12 @@
 			<button class="btn" onclick={() => onOpenLog(today)}><Plus size={18}/>{t('mode.ttcQuickLog')}</button>
 		{/if}
 		{#if mode === 'perimenopause'}<p class="muted">{t('mode.perimenopauseNote')}</p>{/if}
+
+		{#if mode !== 'ttc'}
+			<button class="check-in" onclick={() => onOpenLog(today)}>
+				<Plus size={19}/>{mode === 'pregnancy' ? t('home.logToday') : t('home.symptoms')}
+			</button>
+		{/if}
 
 		<div class="section-title">
 			<h2>{t('nav.insights')}</h2>
@@ -105,10 +111,8 @@
 				</button>
 			</div>
 			{#if mode === 'ttc' || mode === 'period'}<FertileCard {forecast} {locale}/>{/if}
-		{:else}
-			<button class="empty" onclick={() => onOpenLog(today)}>
-				<Plus />{mode === 'pregnancy' ? t('home.logToday') : t('home.symptoms')} <ArrowUpRight size={18}/>
-			</button>
+		{:else if mode !== 'pregnancy'}
+			<p class="muted">{t('insights.emptyCards', undefined, locale)}</p>
 		{/if}
 		{#if tracking.synced}<small class="muted">{t('home.lastSynced')}</small>{/if}
 	{/if}
@@ -116,22 +120,22 @@
 
 <style>
 	.home { display: flex; flex-direction: column; gap: 15px; }
-	header, .section-title, .month, .mode, .empty { display: flex; align-items: center; }
+	header, .section-title, .month, .mode { display: flex; align-items: center; }
 	header { margin-inline-end: -9px; }
 	h1 { margin-inline-end: auto; display: flex; }
-	.month, .mode { min-height: 44px; gap: 8px; padding-inline: 10px; font-weight: 620; }
-	.mode { margin: 5px auto -11px; border-radius: 32px; padding-inline: 18px; background: var(--surface); font-size: .94rem; }
-	.period { align-self: center; min-height: 46px; margin-top: -7px; padding-inline: 24px; }
-	p, .home > small { text-align: center; }
+	.month, .mode { min-height: 44px; gap: 8px; padding-inline: 10px; font-weight: 540; }
+	.mode { margin: -4px auto -10px; border-radius: 32px; color: var(--accent); font-size: .96rem; }
+	.period { min-height: 54px; margin: -4px 0 0; }
+	.check-in { min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 7px; font-weight: 570; color: var(--accent); margin-block: -9px; }
+	p, .home > small { text-align: start; font-size: .94rem; }
 	.section-title { justify-content: space-between; margin-bottom: -8px; }
 	.section-title h2 { font-size: 1.65rem; }
 	.summaries { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-	.summary, .empty { border-radius: 22px; padding: 16px; background: var(--blush); text-align: start; }
+	.summary { border-radius: 22px; padding: 16px; background: var(--blush); text-align: start; }
 	.summary { display: flex; flex-direction: column; gap: 5px; }
 	.summary span { font-size: .9rem; margin-top: 10px; }
 	.summary strong { line-height: 1.13; font-size: 1.2rem; letter-spacing: -.02em; }
 	.summary small { margin-top: auto; }
-	.phase, .empty { background: var(--lilac); }
-	.empty { gap: 10px; font-weight: 550; }
-	.empty :global(svg:last-child) { margin-inline-start: auto; }
+	.phase { background: var(--ice); }
+
 </style>

@@ -33,58 +33,25 @@
 		padding: 5px;
 		border: 1px solid var(--line);
 		border-radius: 999px;
-		background: var(--bg);
-		box-shadow: 0 8px 24px #24142e1c, 0 2px 5px #24142e0a;
+		background: var(--paper);
+		box-shadow: 0 6px 26px #631c3617;
 		container-type: inline-size;
 	}
-	.rail {
-		--extra: clamp(52px, 25vw - 28px, 80px);
-		--direction: 1;
-		display: flex;
-		position: relative;
-	}
+	.rail { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: relative; --direction: 1; }
 	:global([dir=rtl]) .rail { --direction: -1; }
 	.rail::before {
-		content: '';
-		position: absolute;
-		inset-block: 0;
-		inset-inline-start: 0;
-		width: calc((100% - var(--extra)) / 5 + var(--extra));
-		border-radius: 999px;
-		background: var(--blush);
-		transform: translateX(calc(var(--direction) * var(--index) * (100% - var(--extra))));
-		transition: transform var(--slide);
+		content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: 20%;
+		border-radius: 26px; background: var(--blush);
+		transform: translateX(calc(var(--direction) * var(--index) * 100%));
+		transition: transform 380ms var(--spring);
 	}
 	button {
-		position: relative;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-height: 48px;
-		flex: 1 1 0px;
-		border-radius: 999px;
-		font-size: .9rem;
-		font-weight: 620;
+		position: relative; display: grid; place-items: center; align-content: center; gap: 2px;
+		min-height: 50px; border-radius: 28px; font-size: clamp(.68rem, 3vw, .76rem); font-weight: 540;
 		color: var(--muted);
-		transition: flex-basis var(--slide), color 150ms;
 	}
-	button[aria-current] { flex-basis: var(--extra); color: var(--accent); }
-	button:active { background: var(--surface); transform: scale(.96); }
-	button :global(svg) { flex: none; }
-	span {
-		overflow: hidden;
-		white-space: nowrap;
-		max-width: 0;
-		opacity: 0;
-		transition: max-width var(--slide), opacity 120ms;
-	}
-	button[aria-current] span {
-		max-width: calc(100% - 28px);
-		opacity: 1;
-	}
-	span::before { content: ''; display: inline-block; width: 7px; }
-	@container (width < 292px) or (width < 18rem) {
-		.rail { --extra: 0px; }
-		span { display: none; }
-	}
+	button[aria-current] { color: var(--accent); font-weight: 650; }
+	button[aria-current] :global(svg) { animation: pop 320ms var(--spring); }
+	button:active { transform: scale(.94); }
+	@container (width < 17rem) { button { font-size: .64rem; } }
 </style>

@@ -46,9 +46,9 @@
 </section>
 
 <style>
-	h2 { margin-block: 4px 10px; text-align: center; font-size: 1.05rem; font-weight: 620; color: var(--muted); }
+	h2 { margin-block: 4px 10px; text-align: start; font-size: 1.42rem; font-weight: 500; }
 	.grid { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); }
-	button { position: relative; display: grid; place-items: center; min-height: clamp(44px, 12vw, 56px); font-weight: 580; }
+	button { position: relative; display: grid; place-items: center; min-height: clamp(44px, 12vw, 56px); font-weight: 480; }
 	.band { position: absolute; inset-inline: 0; height: 32px; }
 	.period { background: var(--rose); }
 	.fertile { background: var(--sky); }
@@ -57,7 +57,7 @@
 	.end { border-start-end-radius: 20px; border-end-end-radius: 20px; margin-inline-end: 2px; }
 	.num { position: relative; min-width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; }
 	.period + .num, .fertile + .num { color: #211d2b; }
-	button[aria-current] .num { color: #211d2b; font-weight: 720; background: var(--butter); }
+	button[aria-current] .num { color: var(--accent-text); font-weight: 640; background: var(--accent); }
 	button[aria-pressed=true] .num { outline: 2px solid var(--text); outline-offset: 1px; animation: pop 360ms var(--spring); }
 	.marks { position: absolute; inset-block-start: calc(50% + 16px); font-size: 12px; line-height: 1; font-weight: 800; }
 </style>

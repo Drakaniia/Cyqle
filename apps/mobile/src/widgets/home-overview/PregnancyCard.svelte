@@ -54,7 +54,7 @@
 		</span>
 	</div>
 
-	<div class="bloom"><Bloom size={82} color="#b6a9ff"/></div>
+	<div class="bloom"><Bloom size={108} color="#f47b50" detailed/></div>
 	<p class="headline">{t('pregnancy.weekDay', { weeks, days }, locale)}</p>
 
 	<p class="due">
@@ -104,6 +104,7 @@
 		font-weight: 700;
 		color: var(--accent);
 	}
+	.bloom { display: grid; place-items: center; }
 	.bloom, .headline, .due { text-align: center; }
 	.headline {
 		margin: 0;

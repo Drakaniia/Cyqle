@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { core, errorText } from '#shared/api/core.ts';
+	import Bloom from '#shared/ui/Bloom.svelte';
 	import { t } from '#shared/i18n/index.ts';
 	import { trackingStore } from '#entities/tracking/model.svelte.ts';
 	import type { Me } from '#entities/tracking/types.ts';
@@ -26,6 +27,7 @@
 	const unit = $derived(effectiveMe?.units.temperature ?? 'c');
 	const mode = $derived(tracking?.current_mode ?? 'period');
 
+	let patterns = $state(false);
 	let pdfBusy = $state(false);
 	let pdfStatus = $state<string | null>(null);
 	let pdfErr = $state<string | null>(null);
@@ -116,46 +118,55 @@
 			</article>
 		{/if}
 
-		<StatRings stats={tracking.insights} {locale} />
-		<svg class="wave" viewBox="0 0 288 10" aria-hidden="true">
-			<path d="M0 5 q6 -7 12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 " fill="none" stroke="var(--line)" stroke-width="3"/>
-		</svg>
-		<FlowMatrix cycles={tracking.cycles} logs={tracking.logs} today={tracking.today} {locale} />
-		{#if cards.length > 0}
-			<details>
-				<summary>{t('insights.details')}</summary>
-				<p>{t('insights.explain')}</p>
-			<ul class="cards">
-				{#each cards as text (text)}
-					<li class="insight-card">{text}</li>
-				{/each}
-			</ul>
-			</details>
-		{:else}
-			<p class="muted">{t('insights.emptyCards', undefined, locale)}</p>
-		{/if}
-
-		{#if mode === 'ttc' || (mode !== 'perimenopause' && tracking.bbt.length > 0) || mode === 'period'}
-			<BbtChart readings={tracking.bbt} shift={tracking.bbt_shift} {unit} {locale} />
-		{/if}
-
-		<CycleLengthChart
-			history={tracking.insights.history}
-			mean={tracking.insights.cycle_length?.mean ?? null}
-			{locale}
-		/>
-
-		<FlowAndSymptomCharts
-			logs={tracking.logs}
-			symptomByPhase={tracking.symptom_by_phase}
-			{locale}
-		/>
-
-		<CycleHistoryList
-			cycles={tracking.cycles}
-			outliers={forecast?.outliers ?? []}
-			{locale}
-		/>
+		<div class="views" role="group" aria-label="Insight view">
+			<button aria-pressed={!patterns} onclick={() => patterns = false}>Cycle history</button>
+			<button aria-pressed={patterns} onclick={() => patterns = true}>Daily patterns</button>
+		</div>
+		{#key patterns}
+			<div class="report">
+				{#if patterns}
+					<FlowMatrix cycles={tracking.cycles} logs={tracking.logs} today={tracking.today} {locale} />
+					<FlowAndSymptomCharts
+						logs={tracking.logs}
+						symptomByPhase={tracking.symptom_by_phase}
+						{locale}
+					/>
+					{#if mode === 'ttc' || (mode !== 'perimenopause' && tracking.bbt.length > 0) || mode === 'period'}
+						<BbtChart readings={tracking.bbt} shift={tracking.bbt_shift} {unit} {locale} />
+					{/if}
+				{:else}
+					{#if tracking.insights.cycle_length || tracking.insights.period_length}
+						<StatRings stats={tracking.insights} {locale} />
+					{:else}
+						<div class="begin">
+							<Bloom size={102} spread={tracking.cycles.length ? .87 : .58} detailed/>
+							<p>{t('insights.emptyCards', undefined, locale)}</p>
+						</div>
+					{/if}
+					{#if cards.length > 0}
+						<details>
+							<summary>{t('insights.details')}</summary>
+							<p>{t('insights.explain')}</p>
+							<ul class="cards">
+								{#each cards as text (text)}
+									<li class="insight-card">{text}</li>
+								{/each}
+							</ul>
+						</details>
+					{/if}
+					<CycleLengthChart
+						history={tracking.insights.history}
+						mean={tracking.insights.cycle_length?.mean ?? null}
+						{locale}
+					/>
+					<CycleHistoryList
+						cycles={tracking.cycles}
+						outliers={forecast?.outliers ?? []}
+						{locale}
+					/>
+				{/if}
+			</div>
+		{/key}
 	{/if}
 </section>
 
@@ -163,7 +174,18 @@
 	.insights { display: flex; flex-direction: column; gap: 24px; }
 	header { display: grid; grid-template-columns: auto 1fr auto; align-items: center; margin-inline: -8px; }
 	h1 { text-align: center; font-size: clamp(1.42rem, 6.9vw, 1.86rem); }
-	.wave { width: 85%; margin: 6px auto; }
+	.views { display: flex; border-bottom: 1px solid var(--line); }
+	.views button { flex: 1; min-height: 46px; color: var(--muted); font-weight: 560; position: relative; }
+	.views button[aria-pressed=true] { color: var(--accent); }
+	.views button::after {
+		content: ''; position: absolute; inset: auto 0 -1px; height: 3px; background: var(--accent);
+		transform: scaleX(0); transition: transform 240ms var(--ease-out); border-radius: 4px;
+	}
+	.views button[aria-pressed=true]::after { transform: scaleX(1); }
+	.report { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 24px; animation: reveal 240ms var(--ease-out); }
+	.begin { display: grid; justify-items: center; padding-block: 16px; gap: 16px; }
+	.begin p { text-wrap: balance; text-align: center; max-width: 32ch; }
+	@keyframes reveal { from { opacity: 0; transform: translateY(8px); } }
 	details, .clinician { padding: 6px 16px; border-radius: 18px; background: var(--surface); }
 	summary { padding-block: 11px; cursor: pointer; font-weight: 600; }
 	details p, .cards { color: var(--muted); font-size: .94rem; }

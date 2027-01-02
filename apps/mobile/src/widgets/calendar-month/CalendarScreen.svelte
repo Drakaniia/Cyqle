@@ -40,6 +40,7 @@
 
 	let startIdx = $state(0);
 	let endIdx = $state(0);
+	let toolbar: HTMLElement;
 	let root = $state<HTMLElement>();
 	let topSentinel = $state<HTMLElement>();
 	let bottomSentinel = $state<HTMLElement>();
@@ -62,7 +63,12 @@
 	async function scrollToMonth(idx: number, behavior: 'auto' | 'smooth' | 'instant' = 'auto') {
 		await tick();
 		const el = root?.querySelector<HTMLElement>(`[data-month="${idx}"]`);
-		el?.scrollIntoView({ block: 'start', behavior });
+		const panel = scrollContainer();
+		if (!panel || !el) return;
+		const pinned = getComputedStyle(toolbar).position === 'sticky';
+		const inset = pinned ? toolbar.offsetHeight + parseFloat(getComputedStyle(panel).paddingTop) : 0;
+		const offset = el.getBoundingClientRect().top - panel.getBoundingClientRect().top - inset;
+		panel.scrollBy({ top: offset - 8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : behavior });
 	}
 
 	function ensureRange(center: number) {
@@ -233,19 +239,21 @@
 </script>
 
 <section class="calendar" bind:this={root}>
-	<header>
-		<h1>{t('calendar.title')}</h1>
-		<button type="button" class="link today-btn" onclick={jumpToToday}>{t('common.today')}</button>
-	</header>
-	<div class="legend">
-		<span class="period">{t('calendar.legend.period')}</span>
-		<span class="predicted">{t('calendar.legend.predicted')}</span>
-		{#if tracking?.current_mode !== 'perimenopause'}<span class="fertile">{t('calendar.legend.fertile')}</span>{/if}
-		{#if tracking?.current_mode !== 'perimenopause'}<span class="glyph">◇ {t('calendar.legend.ovulation')}</span>{/if}
-		<span class="glyph">• {t('calendar.legend.logged')}</span>
-	</div>
-	<div class="weekdays" aria-hidden="true">
-		{#each weekdays as wd, i (i)}<span>{wd}</span>{/each}
+	<div class="toolbar" bind:this={toolbar}>
+		<header>
+			<h1>{t('calendar.title')}</h1>
+			<button type="button" class="link today-btn" onclick={jumpToToday}>{t('common.today')}</button>
+		</header>
+		<div class="legend">
+			<span class="period">{t('calendar.legend.period')}</span>
+			<span class="predicted">{t('calendar.legend.predicted')}</span>
+			{#if tracking?.current_mode !== 'perimenopause'}<span class="fertile">{t('calendar.legend.fertile')}</span>{/if}
+			{#if tracking?.current_mode !== 'perimenopause'}<span class="glyph">◇ {t('calendar.legend.ovulation')}</span>{/if}
+			<span class="glyph">• {t('calendar.legend.logged')}</span>
+		</div>
+		<div class="weekdays" aria-hidden="true">
+			{#each weekdays as wd, i (i)}<span>{wd}</span>{/each}
+		</div>
 	</div>
 	<div class="sentinel" bind:this={topSentinel} aria-hidden="true"></div>
 	<div class="months">
@@ -345,20 +353,24 @@
 
 <style>
 	.calendar, .months { display: grid; gap: 14px; }
-	.calendar { overflow: clip; overflow-clip-margin: 5px; }
+	.toolbar {
+		display: grid; gap: 9px; position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2;
+		background: var(--bg); box-shadow: 0 -36px var(--bg);
+	}
 	.months { gap: 26px; }
 	.month-slot { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 52px); }
 	.sentinel { height: 1px; }
 	header, .legend, .actions { display: flex; align-items: center; gap: 10px; }
 	header { justify-content: space-between; }
-	h1 { font-size: 1.82rem; }
-	.today-btn { min-height: 44px; padding-inline: 8px; }
-	.legend { justify-content: flex-start; flex-wrap: wrap; color: var(--muted); font-size: .8rem; gap: 8px 12px; }
+	h1 { font-size: 2.15rem; }
+	.today-btn { min-height: 44px; padding-inline: 20px; background: var(--blush); border-radius: 30px; }
+	.legend { flex-wrap: wrap; color: var(--muted); font-size: .8rem; gap: 3px 10px; justify-content: center; }
 	.legend span:not(.glyph)::before { display: inline-block; content: ''; height: 10px; width: 10px; border-radius: 50%; margin-inline-end: 5px; }
 	.period::before { background: var(--rose); }
 	.predicted::before { background: var(--blush); border: 1px dashed var(--accent); }
 	.fertile::before { background: var(--sky); }
-	.weekdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-weight: 610; font-size: .8rem; padding-block: 10px; background: var(--bg); position: sticky; top: env(safe-area-inset-top, 0px); z-index: 2; border-bottom: 1px solid var(--line); }
+	.weekdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-weight: 610; font-size: .8rem; padding-block: 8px; color: var(--muted); border-bottom: 1px solid var(--line); }
+	@media (max-height: 510px) { .toolbar { position: static; } }
 	.detail-meta { font-weight: 600; color: var(--muted); font-size: .95rem; }
 	p { font-size: .87rem; }
 	.actions { flex-wrap: wrap; gap: 8px; }

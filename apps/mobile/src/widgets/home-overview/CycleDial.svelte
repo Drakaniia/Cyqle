@@ -68,28 +68,29 @@
 </script>
 
 <div class="dial" bind:this={dial} class:opening>
-	<svg viewBox="0 0 320 320" class="wheel" aria-hidden="true">
-		{#if opening}
-			<mask id={maskId}>
-				<circle class="sweep" cx="160" cy="160" r="134" transform="rotate(-90 160 160)"
-					fill="none" stroke="white" stroke-width="26" stroke-linecap="round" pathLength="1" />
-			</mask>
-		{/if}
-		<g mask={opening ? `url(#${maskId})` : undefined} fill="none" stroke-width="24" stroke-linecap="round">
-			<circle cx="160" cy="160" r="134" stroke="var(--line)" />
-			{#if forecast}
+	<div class="petals" class:empty={!forecast}>
+		<Bloom size={320} detailed spread={forecast ? .77 : 1} turn={360 * (day - 1) / count}/>
+	</div>
+	{#if forecast}
+		<svg viewBox="0 0 320 320" class="wheel" aria-hidden="true">
+			{#if opening}
+				<mask id={maskId}>
+					<circle class="sweep" cx="160" cy="160" r="134" transform="rotate(-90 160 160)"
+						fill="none" stroke="white" stroke-width="18" stroke-linecap="round" pathLength="1" />
+				</mask>
+			{/if}
+			<g mask={opening ? `url(#${maskId})` : undefined} fill="none" stroke-width="14" stroke-linecap="round">
+				<circle cx="160" cy="160" r="134" stroke="var(--paper)" />
 				<path d={arc(0, Math.min(count - 1, Math.max(.01, forecast.period_length - 1)))} stroke="var(--rose)"/>
 				{#if blueEnd >= blueStart}
 					<path d={arc(blueStart, blueEnd + .01)} stroke="var(--sky)" />
 				{/if}
-			{/if}
-		</g>
-		{#each Array(count).keys() as i (i)}
-			{@const dot = point(i, 111)}
-			<circle class="dot" style:--position={i / count} cx={dot.x} cy={dot.y} r={i === day - 1 && forecast ? 3 : 1.65}
-				fill={forecast && i < forecast.period_length ? 'var(--rose)' : i >= blueStart && i <= blueEnd ? 'var(--sky)' : 'var(--line)'}/>
-		{/each}
-		{#if forecast}
+			</g>
+			{#each Array(count).keys() as i (i)}
+				{@const dot = point(i, 118)}
+				<circle class="dot" style:--position={i / count} cx={dot.x} cy={dot.y} r={i === day - 1 ? 3 : 1.65}
+					fill={i < forecast.period_length ? 'var(--rose)' : i >= blueStart && i <= blueEnd ? 'var(--sky)' : 'var(--muted)'}/>
+			{/each}
 			{#if ovulationDay >= 0 && ovulationDay < count}
 				{@const ovulation = point(ovulationDay)}
 				<g class="ovulation" style:--position={ovulationDay / count}>
@@ -104,8 +105,8 @@
 				<circle cx={marker.x} cy={marker.y} r="19" fill="var(--bg)" stroke="var(--line)" stroke-width="1" />
 				<text x={marker.x} y={marker.y + 6} fill="var(--text)" font-size="17" font-weight="700" text-anchor="middle">{day}</text>
 			</g>
-		{/if}
-	</svg>
+		</svg>
+	{/if}
 	<div class="readout">
 		{#if forecast}
 			<span class="cycle">{t('home.cycleDay', { day }, locale)}</span>
@@ -115,7 +116,6 @@
 			{/if}
 			<button onclick={onInsights}><ChartNoAxesColumn size={15}/> {t('home.statistics')}</button>
 		{:else}
-			<Bloom size={54} />
 			<strong class="empty">{t('home.dial.empty')}</strong>
 			<span>{t('home.dial.prompt')}</span>
 			<button onclick={onCalendar}>{t('home.choose')}</button>
@@ -124,15 +124,19 @@
 </div>
 
 <style>
-	.dial { position: relative; width: min(100%, 43dvh, 372px); min-width: min(100%, 282px); margin: 0 auto; container-type: inline-size; }
-	.wheel { width: 100%; display: block; overflow: visible; }
+	.dial { position: relative; aspect-ratio: 1; width: min(100%, 41dvh, 360px); min-width: min(100%, 282px); margin: 0 auto; container-type: inline-size; }
+	.petals { position: absolute; inset: 4%; opacity: .4; }
+	.petals.empty { inset: -1%; opacity: 1; }
+	.petals :global(svg) { width: 100%; height: auto; }
+	.opening .petals { animation: bloom 720ms var(--ease-out); }
+	.wheel { position: relative; width: 100%; display: block; overflow: visible; }
 	.marker { filter: drop-shadow(0 3px 5px #39304b30); }
-	.readout { position: absolute; inset: 17%; display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center; font-size: clamp(.87rem, 4.6cqi, 1.05rem); line-height: 1.25; }
+	.readout { position: absolute; inset: 18%; background: var(--bg); border-radius: 50%; box-shadow: 0 3px 18px #68163817; display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center; font-size: clamp(.87rem, 4.6cqi, 1.05rem); line-height: 1.25; }
 	.cycle { color: var(--accent); font-size: .88em; font-weight: 620; margin-bottom: 3cqi; }
-	strong { font-size: 12.5cqi; font-weight: 760; letter-spacing: -.055em; line-height: 1.12; }
+	strong { font-size: 12.5cqi; font-family: var(--display); font-weight: 510; letter-spacing: -.055em; line-height: 1.12; }
 	strong.wide { font-size: 9.5cqi; }
-	strong.empty { font-size: 8cqi; margin: 4px 0; }
-	button { position: relative; display: flex; align-items: center; gap: 5px; font-size: .88em; font-weight: 580; background: var(--surface); padding: 7px 14px; border-radius: 24px; margin-top: 3.4cqi; }
+	strong.empty { font-size: 8.2cqi; margin: 4px 0; }
+	button { position: relative; display: flex; align-items: center; gap: 5px; font-size: .88em; font-weight: 580; background: var(--blush); color: var(--accent); padding: 8px 14px; border-radius: 24px; margin-top: 3.4cqi; }
 	button::after { content: ''; position: absolute; inset: -6px 0; }
 	.readout { padding-inline: 3%; }
 
